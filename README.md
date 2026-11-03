@@ -105,4 +105,5 @@ context measurements and their limitations are separate in
 - [Optional planning templates](docs/templates.md) and [tmux workflow](docs/tmux-workflow.md)
 - [Historical audit of the August harness](docs/frontier-harness-audit.md)
 - [Model assumptions and retirement tests](docs/model-assumptions.md)
+- [External skills and how to install them](docs/external-skills.md)
 - [Third-party attribution](THIRD_PARTY_NOTICES.md)

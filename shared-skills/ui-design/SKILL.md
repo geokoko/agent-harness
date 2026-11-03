@@ -49,7 +49,10 @@ plugin-provided skill may carry a plugin prefix. For example:
   `web-design-guidelines`.
 
 Other design skills in the list qualify too. Load them only for the subtask they
-cover, and continue with this contract when none is installed.
+cover, and continue with this contract when none is installed. If a named skill
+would clearly help but is not installed, say so once and point to
+`docs/external-skills.md` in the agent-harness repository; never install it
+yourself.
 
 ## Build or polish the requested interface
 
