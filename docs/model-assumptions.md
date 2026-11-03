@@ -61,6 +61,15 @@ native output keeps such constraints, scopes subtree rules and reports
 dispositions unprompted. Probe its loader reference again after a client
 upgrade.
 
+`security-audit` is a third-party copy, unevaluated here. It supplies the
+full-audit machinery `review` lacks: a coverage ledger, isolated hunters,
+independent verifiers and schema-checked findings
+([evidence](build-evidence.md#security-audit-addition)). Compare a scoped,
+agent-budgeted run with a `review` security pass on the same target. Retire it
+if verified findings, coverage honesty and false positives do not improve
+enough to justify the extra agents, or if an upstream update drops the sandbox
+and no-live-probe rules reviewed at the recorded commit.
+
 For a weaker model, narrow the task and make its acceptance checks explicit; add
 a targeted instruction only after reproducing the failure. Clients without native
 opt-in skills can read one selected contract directly. Use the client's supported

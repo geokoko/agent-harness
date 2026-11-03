@@ -25,8 +25,8 @@ references to that requirement below describe the historical build policy.
 Each client registry exposes every shared contract. Shared bodies hold common
 behavior; native metadata controls discovery. Four retain explicit invocation;
 notes, CPO, CTO, decision-review, ui-design, docs-update, browser-qa,
-skill-eval, ci-repair, consult, learn-by-building, project-catchup and
-agents-md-modernizer use normal discovery. There is no global
+skill-eval, ci-repair, consult, learn-by-building, project-catchup,
+agents-md-modernizer and security-audit use normal discovery. There is no global
 router, fixed model table, custom graph launcher or new persistent state engine.
 Hooks remain deferred; installed native permissions are not claimed equivalent.
 
@@ -285,6 +285,33 @@ reference no longer says a nested file is never seen. The review also moved
 the every-session root rule from the reference into the contract, limited
 REWRITE reasons to ones the original or repository supplies, and covered
 personal or global files. These wording changes were not re-evaluated.
+
+## Security-audit addition
+
+On 2026-10-24 the owner asked to add Cloudflare's
+[`security-audit`](https://github.com/cloudflare/security-audit-skill) skill.
+Before copying it, Claude Code (`claude-opus-5-5`) reviewed commit
+`c1c8a8c1471069fb0e188eeaff69b8e8db6564a8`: the full `SKILL.md`; the domain
+references, scanned for external URLs, hidden Unicode and install, fetch or
+exfiltration instructions, with none found; and both validators, which import
+only Node's `fs`, `path` and `util`, read the given JSON file and write
+nothing. Only the upstream test files spawn `node`. The directory is copied
+unchanged with the upstream `LICENSE`; the MIT notice is in
+[third-party notices](../THIRD_PARTY_NOTICES.md). Its default output,
+`~/security-audit-skill/<repo>/run-<N>`, is outside this repository and the
+audited target.
+
+The description triggers on any security question, but the skill stays in
+guidance mode unless a full audit, pen test or report is explicitly requested.
+A standard full run starts four reconnaissance agents, a hunter per ledger
+unit, critics per wave and one or two verifiers per candidate; `quick`, scoped
+and agent-budgeted runs bound that. Target code runs only in an OS sandbox
+without network, with an empty environment and a read-only target; without
+one, runtime-dependent leads stay `needs_validation`.
+
+`scripts/test-helpers` passed all 19 tests, `git diff --check` passed and the
+upstream validator tests passed 65 of 65 on Node 22.23.1. ShellCheck is not
+installed. Discovery, audit quality and cost are not evaluated.
 
 ## Validation boundaries
 

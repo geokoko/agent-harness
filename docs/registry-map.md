@@ -48,6 +48,7 @@ Claude uses `/name`, except the review entry is `/evidence-review`.
 | `consult` | Read-only, fresh-context opinion from a different actual model, reconciled and verified by the current agent | Consult another or a named model; second opinion from one |
 | `project-catchup` | Read-only return briefing: roadmap/WIP, relevant collaborator changes since a baseline, orientation to named areas | Return to a project after time away; not retrospectives or plain explanations |
 | `agents-md-modernizer` | Reduce repository agent-instruction files to non-inferable project constraints, with verified commands/paths and a disposition report | Audit, simplify or modernize AGENTS.md, CLAUDE.md or related instruction files |
+| `security-audit` | Vendored Cloudflare audit: guidance by default; an explicit full audit uses a coverage ledger, independent verifiers, sandbox-only execution and validated findings outside the target | Security questions, vulnerability research, codebase audits or pen tests |
 | `handoff` | Portable task state tied to actual revision, evidence and authority | Explicit selection |
 | `ship` | Precisely authorized publication and evidence of completed checks | Explicit selection |
 | `deploy-verify` | Verify an already-triggered deployment and requested bounded monitoring | Explicit selection |
@@ -71,6 +72,10 @@ predecessor.
 `project-catchup` subsequently reworks the old weekly-review/retro use case into
 a return-to-project briefing with an explicit baseline and personal scope.
 `agents-md-modernizer` is likewise new, with no source predecessor.
+The owner later added `security-audit`, copied unchanged from Cloudflare's
+upstream skill ([notice](../THIRD_PARTY_NOTICES.md#cloudflaresecurity-audit-skill)).
+It reuses the August entry's name for a different source; scoped security
+review stays in `review`'s security reference.
 
 The four inherited opt-in contracts remain opt-in. Selection and publication
 are separate: invoking `ship` does not create authority beyond the request.
@@ -130,7 +135,7 @@ Destination names are semantic migrations, not installed compatibility aliases.
 | `retro` | Weekly retrospective from commit history | — | Both | — | — | `project-catchup` for returning to work; same destination as `engineering-weekly-review`. Period retrospectives remain direct requests. |
 | `review` | Evidence and report-only review contract | — | — | — | Codex | **Keep `review`** from the Codex rebuild, strengthened by selected evidence requirements from the Claude proposal and the September line. |
 | `scrape` | Read-only page-data extraction into one JSON document | Both | Both | Both | — | Direct extraction task; requested schema, one validated JSON document when requested, honest incomplete results. |
-| `security-audit` | OWASP Top 10 and STRIDE audit with quote-verified findings | Both | — | Both | — | `review` → [security reference](../shared-skills/review/references/security.md); same destination as September’s `cso`. |
+| `security-audit` | OWASP Top 10 and STRIDE audit with quote-verified findings | Both | — | Both | — | Full audits: the vendored Cloudflare **`security-audit`**, which reuses this name. Scoped review: `review` → [security reference](../shared-skills/review/references/security.md), September’s `cso` destination. |
 | `ship` | Pre-push checklist, then push and PR creation | Both | Both | Both | Both | **Keep `ship`** with actual-change validation and explicit publication authority. |
 | `spec` | Turn vague intent into a backlog-ready issue specification | Both | Both | — | — | Direct specification task plus optional [template](templates.md); observable acceptance criteria. |
 | `test-first-development` | One vertical slice at a time, red-green-refactor | Both | — | Both | — | Requested TDD mode plus optional [testing guidance](templates.md); no universal test-seam approval gate. |
