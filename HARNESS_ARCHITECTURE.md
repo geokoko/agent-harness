@@ -46,13 +46,13 @@ measurements are not measured token or billing savings.
 [shared-skills/](shared-skills/) contains the canonical bodies for
 `note-creation`, `review`, `decision-review`, `cpo`, `cto`, `ui-design`,
 `docs-update`, `browser-qa`, `skill-eval`, `ci-repair`, `consult`,
-`learn-by-building`, `project-catchup`, `agents-md-modernizer`,
+`learn-by-building`, `quiz`, `project-catchup`, `agents-md-modernizer`,
 `security-audit`, `handoff`, `ship` and `deploy-verify`. `security-audit` is a
 third-party copy kept unchanged; see [notices](THIRD_PARTY_NOTICES.md).
 Their frontmatter contains only `name` and `description`. Notes, product
 leadership, technical leadership, decision review, frontend design,
 documentation updates, browser QA, skill evaluation, CI repair, cross-model
-consultation, guided learning, project catch-up, agent-instruction
+consultation, guided learning, quizzing, project catch-up, agent-instruction
 modernization and security auditing support native discovery.
 Decision-review includes office-hours brainstorming and a learning/fun project
 mode; only requested decisions require a verdict. Review, handoff, shipping and

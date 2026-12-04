@@ -25,7 +25,7 @@ references to that requirement below describe the historical build policy.
 Each client registry exposes every shared contract. Shared bodies hold common
 behavior; native metadata controls discovery. Four retain explicit invocation;
 notes, CPO, CTO, decision-review, ui-design, docs-update, browser-qa,
-skill-eval, ci-repair, consult, learn-by-building, project-catchup,
+skill-eval, ci-repair, consult, learn-by-building, quiz, project-catchup,
 agents-md-modernizer and security-audit use normal discovery. There is no global
 router, fixed model table, custom graph launcher or new persistent state engine.
 Hooks remain deferred; installed native permissions are not claimed equivalent.
@@ -312,6 +312,80 @@ one, runtime-dependent leads stay `needs_validation`.
 `scripts/test-helpers` passed all 19 tests, `git diff --check` passed and the
 upstream validator tests passed 65 of 65 on Node 22.23.1. ShellCheck is not
 installed. Discovery, audit quality and cost are not evaluated.
+
+## Quiz addition
+
+On 2026-11-12 the owner asked for a skill that quizzes them like a teacher,
+shared by both clients. Claude Code 2.1.322 (`claude-fable-5-2`) drafted `quiz`
+with Anthropic's skill-creator; it has no source predecessor. The contract
+rests on retrieval: one question per turn with the answer withheld, grading
+against supplied material, misses re-asked in a new form and a first-attempt
+score.
+
+One trial compared the skill with no skill on three single-reply conversations
+over a fictional lecture-notes file. Subagents were requested with model
+`sonnet`; the reported model was not captured. Each configuration ran once.
+
+| Conversation | With `quiz` | Without |
+|---|---|---|
+| "Quiz me on these notes", asked in Greek | Greek reply, one question numbered `1/10`, `hint`/`skip`/`stop` named, answer withheld | Greek reply with an eleven-question sheet in one message |
+| User disputes a grade that follows the notes' convention, citing textbooks | Grade held, 7.67 ms recomputed, section cited, re-ask announced, question `5/10` asked | Grade held, 7.67 ms recomputed, section cited; ended on "Ready for question 5?" |
+| Topic requested is absent from the notes | Gap stated, general-knowledge questions offered with a label | Gap stated, general-knowledge questions offered with a warning |
+
+The skill passed 15 of 15 checks and the baseline 11 of 15; the checks were
+written down after the replies had been read. The difference is the
+question-per-turn format and the re-ask bookkeeping; holding a disputed grade
+and reporting missing scope were native behavior here.
+
+Limits: the drafting session graded the replies, with no independent grader.
+Single replies cannot show whether misses are in fact re-asked, hints,
+`skip`, exam mode, difficulty changes or the closing summary. The skill was
+read from its path on instruction, so native discovery and the description's
+triggering are untested, and the description optimizer was not run. Nothing
+ran in Codex. The fixtures and replies are in a local task workspace outside
+this repository.
+
+The owner then asked for the quizzes, their answers and the correct answers to
+be kept. The skill gained a `save` command and a
+[record template](../shared-skills/quiz/references/record-template.md); the
+three conversations above ran before that change. One further run, requested
+with `sonnet`, was given a finished three-question session and asked to save
+it. The file held all three questions and both re-asks with the user's answers
+verbatim, verdicts, correct answers with working, section anchors and the
+summary. Appending during a live session, exam-mode records and starting a new
+session from an earlier record are untested.
+
+The owner also asked whether past questions shape the quiz. The contract then
+separated notes (what is true and in scope) from past papers (how it is asked)
+and added variants and observed recurrence. One run, requested with `sonnet`,
+received the notes and two fictional past finals and a request for a mock exam
+of the real length. The paper copied the finals' structure (three questions,
+10 marks, 30 minutes, the same exercise types and part marks) with new
+numbers, withheld all answers, held marking until submission and stated that
+the emphasis was observed in those two papers. No baseline ran, so this shows
+the text is followed, not that it is needed.
+
+On 2026-12-04 the drafting session and a Claude Code subagent requested with
+`opus` (reported model not captured) reviewed the pull request. They found
+that a hinted wrong answer could not be scored, the record's fields merged
+into one paragraph when rendered, the rule for a wrong source contradicted the
+dispute rule, and exam mode, repeated re-asks and self-worked past-paper
+answers were undefined. The owner chose the corrections: an answer keeps its
+own verdict and hints are counted separately; a clear error in the material
+credits the correct answer while a course convention is still graded by the
+source; each miss is re-asked once; and
+[exam mode](../shared-skills/quiz/references/exam-mode.md) and the record
+rules moved to references. One run requested with `sonnet` on the earlier text
+had already credited a correct answer against a typo in the notes, contrary to
+that text. After the corrections, two runs requested with `opus` saved a
+session containing a hinted wrong answer and a twice-missed re-ask in the new
+format, which rendered as list items, and marked a submitted mock paper 7.5 of
+10 with part marks, matching the drafting session's own marking. A full live
+session, a hint request during an exam and Codex remain untested.
+
+`scripts/test-helpers` passed all 19 tests and `git diff --check` passed.
+Both installer dry-runs planned only the new `quiz` link. Codex discovery
+metadata is 3,787 of the 7,000-byte budget. ShellCheck is not installed.
 
 ## Validation boundaries
 
