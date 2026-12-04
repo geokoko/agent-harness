@@ -365,6 +365,24 @@ numbers, withheld all answers, held marking until submission and stated that
 the emphasis was observed in those two papers. No baseline ran, so this shows
 the text is followed, not that it is needed.
 
+On 2026-12-04 the drafting session and a Claude Code subagent requested with
+`opus` (reported model not captured) reviewed the pull request. They found
+that a hinted wrong answer could not be scored, the record's fields merged
+into one paragraph when rendered, the rule for a wrong source contradicted the
+dispute rule, and exam mode, repeated re-asks and self-worked past-paper
+answers were undefined. The owner chose the corrections: an answer keeps its
+own verdict and hints are counted separately; a clear error in the material
+credits the correct answer while a course convention is still graded by the
+source; each miss is re-asked once; and
+[exam mode](../shared-skills/quiz/references/exam-mode.md) and the record
+rules moved to references. One run requested with `sonnet` on the earlier text
+had already credited a correct answer against a typo in the notes, contrary to
+that text. After the corrections, two runs requested with `opus` saved a
+session containing a hinted wrong answer and a twice-missed re-ask in the new
+format, which rendered as list items, and marked a submitted mock paper 7.5 of
+10 with part marks, matching the drafting session's own marking. A full live
+session, a hint request during an exam and Codex remain untested.
+
 `scripts/test-helpers` passed all 19 tests and `git diff --check` passed.
 Both installer dry-runs planned only the new `quiz` link. Codex discovery
 metadata is 3,787 of the 7,000-byte budget. ShellCheck is not installed.

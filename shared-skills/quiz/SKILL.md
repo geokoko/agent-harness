@@ -24,12 +24,17 @@ Read supplied material before the first question. It is then both syllabus and
 answer key: ask only what it covers, grade against what it says, and keep an
 anchor (file, page or section) for every answer. When the requested scope is
 not in the material, say what is missing; continue from general knowledge only
-if the user agrees, and label those questions. When you think the source is
-wrong, grade by the source and say so with your reason, because the exam
-follows the course. Extracted PDF text can corrupt formulas; inspect the
-rendered page where it looks doubtful. When the request names material you
-cannot find ("my lecture notes"), ask which files instead of quizzing from
+if the user agrees, and label those questions. When the request names material
+you cannot find ("my lecture notes"), ask which files instead of quizzing from
 general knowledge under its name.
+
+When the source disagrees with what you know, decide which kind of difference
+it is. A convention, definition or notation of the course is graded by the
+source, and you say so, because the exam follows the course. A clear error,
+such as a typo, an arithmetic slip or a line that contradicts the rest of the
+material, is not: credit the correct answer, point to the error and suggest
+checking it with the lecturer. Extracted PDF text can corrupt formulas; inspect
+the rendered page where it looks doubtful.
 
 Sort the material by what it is. Notes, slides and textbook chapters say what
 is true and in scope; past papers and exercise sets show how it gets asked.
@@ -39,7 +44,8 @@ that recur across the supplied papers, and say that this emphasis is observed
 in those papers, not a prediction. Ask past questions themselves as well as
 variants with new numbers or a changed condition: a variant shows whether the
 method was learned or the answer remembered. With papers only, the papers set
-the scope and you work out the answers yourself.
+the scope and you work out the answers yourself; present them as your worked
+solutions, not as the official key.
 
 Without material, quiz from what you know. Leave out questions whose answer you
 cannot establish with confidence, and say when a point is disputed or depends
@@ -85,31 +91,33 @@ If they are right, concede at once and correct the score. If not, keep the
 grade and show the exact point where the answer fails. Insistence is not
 evidence.
 
-- `hint`: one nudge that narrows the search without giving the answer; score
-  the answer as hinted.
+- `hint`: one nudge that narrows the search without giving the answer. Grade
+  the answer that follows on its own result and note that it used a hint.
 - `skip` or "I don't know": score a miss, teach the point briefly, re-ask later.
 - A real question from the user: answer it, then resume. If answering would
   give away the open question, say so and let them choose.
 
-Re-ask every missed or hinted item later in the session, after a few other
+Re-ask each missed or hinted item once, later in the session, after a few other
 questions and in a different form: new numbers, the reverse direction, a fresh
 example. Repeating an answer straight after its explanation shows short-term
-memory only.
+memory only. Label it as a re-ask of its question (`Re-ask of 4`) instead of
+giving it a new number. A second miss goes into the gaps; do not ask it a third
+time.
 
 ## Exam mode
 
-When the user asks for a mock exam or for no feedback until the end, give the
-whole paper at once unless they want it question by question, hold all grading
-until they submit, then mark every answer. Use the real exam's
-structure, marks and time limit when known. You cannot enforce time: state the
-limit and let the user time themselves.
+When the user asks for a mock exam or for no feedback until the end, follow
+[exam mode](references/exam-mode.md): the whole paper, no hints, and no grading
+until they submit.
 
 ## Finish
 
 End after the planned questions and their re-asks, or when the user says
 `stop`. Close with:
 
-- the first-attempt score: correct, partly correct, missed, hinted;
+- the first-attempt score: correct, partly correct and missed, where missed
+  means incorrect or skipped;
+- how many answers used a hint, and how those were graded;
 - the specific gaps, meaning what the user did not know or confused, each with
   where to review it in the source;
 - re-ask results, reported separately from the score;
@@ -120,15 +128,6 @@ Claim only what the sample shows: ten questions do not prove exam readiness.
 ## Record
 
 Write nothing to disk unless asked. When the user says `save` or otherwise
-wants the quiz kept, write it where they say; without a path, ask once. Follow
-the [record template](references/record-template.md): every question and
-re-ask with the user's answer as they wrote it, the verdict, and the correct
-answer with its reason and anchor, then the closing summary.
-
-Asked at the start, append each entry once it is graded, so an interrupted
-session keeps what was done. Asked later, write the whole session from the
-conversation. A file write is visible to the user, so a question's correct
-answer enters the record only after they have answered it, and in exam mode
-only after marking.
-
-When the user supplies an earlier record, start from its misses.
+wants the quiz kept, follow the [record rules](references/record-template.md)
+and write the file where they say; without a path, ask once. When the user
+supplies an earlier record, start from its misses.

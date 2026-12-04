@@ -45,8 +45,8 @@ demonstrated notes improve observably.
 
 `quiz` assumes a plain "quiz me" request does not hold the retrieval format by
 itself. One small trial supports that for the opening turn only: without the
-skill, `claude-sonnet-5-5` sent the whole question sheet at once; holding a
-disputed grade and reporting missing scope were already native
+skill, a model requested as `sonnet` sent the whole question sheet at once;
+holding a disputed grade and reporting missing scope were already native
 ([evidence](build-evidence.md#quiz-addition)). On real study sessions, check
 that misses are re-asked in a new form and that the closing score matches the
 answers given. Retire it when a plain request asks one question per turn,
