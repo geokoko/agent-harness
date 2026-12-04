@@ -38,6 +38,7 @@ Claude uses `/name`, except the review entry is `/evidence-review`.
 | `review` | Evidence-backed assessment; clarify ambiguous focus with multiple choice | Explicit selection; Claude `evidence-review` |
 | `decision-review` | Open-ended brainstorming and builder exploration; bounded decisions use relevant product/viability/technical lenses | Brainstorming, project-idea exploration or a bounded decision request |
 | `learn-by-building` | Guided learning inside authorized work: user-first on decisions the user owns, reviewed user code, explained-versus-demonstrated notes | A request to learn from, or be guided through, a task |
+| `quiz` | Teacher-style testing on a topic or supplied material: withheld answers, source-anchored grading, re-asked misses, first-attempt score, optional saved record | A request to be quizzed, tested, drilled or examined, or a mock exam; not notes, question banks or build coaching |
 | `cpo` | Product leadership, marketing/growth and authorized concrete execution | Narrow product-lead mandate |
 | `cto` | Technical leadership, priorities/readiness and authorized concrete execution | Narrow technical-lead mandate |
 | `ui-design` | Visual direction, responsive pages/components and authorized polish | Design, build, redesign or polish a web interface |
@@ -76,6 +77,9 @@ The owner later added `security-audit`, copied unchanged from Cloudflare's
 upstream skill ([notice](../THIRD_PARTY_NOTICES.md#cloudflaresecurity-audit-skill)).
 It reuses the August entry's name for a different source; scoped security
 review stays in `review`'s security reference.
+The owner then requested `quiz`, a new skill with no source predecessor. It
+scores what the user can recall, which `learn-by-building` deliberately does
+not, and it tests material rather than writing it as `note-creation` does.
 
 The four inherited opt-in contracts remain opt-in. Selection and publication
 are separate: invoking `ship` does not create authority beyond the request.
