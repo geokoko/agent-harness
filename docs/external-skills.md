@@ -1,10 +1,10 @@
 # External skills
 
-These skills are used by the harness but are not copied into it. They stay in
-their authors' repositories and are installed with those repositories' own
-tools. [ui-design](../shared-skills/ui-design/SKILL.md) loads them when they
-are installed and works without them. Agents never install them; the owner
-runs the commands below.
+Optional external skills used by the harness without copying them into this
+repository—currently UI and design skills loaded on demand by
+[ui-design](../shared-skills/ui-design/SKILL.md) when installed. Each skill
+stays in its author's repository and is installed with their own tools;
+`ui-design` works without them, and agents never install them.
 
 | Skill | Author and source | Used for |
 |---|---|---|
@@ -16,9 +16,9 @@ runs the commands below.
 ## Install
 
 The [`skills` CLI](https://github.com/vercel-labs/skills) installs the first
-three sources for both clients. Choose the symlink method when asked: it keeps
-one copy in `~/.agents/skills/` (read by Codex) and links it from
-`~/.claude/skills/`.
+three sources for all clients. Choose the symlink method when asked: it keeps
+one copy in `~/.agents/skills/` (read by both Codex and Antigravity) and links
+it from `~/.claude/skills/`.
 
 ```bash
 npx skills add emilkowalski/skills -g -a claude-code -a codex \
@@ -32,8 +32,9 @@ npx skills add pbakaus/impeccable -g -a claude-code -a codex --skill impeccable
 npx skills add vercel-labs/agent-skills -g -a claude-code -a codex --skill web-design-guidelines
 ```
 
-`frontend-design` comes from the Claude Code plugin. Codex has no plugin, so
-it takes the same skill from `anthropics/skills`:
+`frontend-design` comes from the Claude Code plugin. Codex and Antigravity have
+no equivalent plugin, so they take the same skill from `anthropics/skills` (into
+`~/.agents/skills/`):
 
 ```text
 /plugin install frontend-design@claude-plugins-official   # in Claude Code

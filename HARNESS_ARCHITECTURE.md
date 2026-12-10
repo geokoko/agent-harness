@@ -1,9 +1,10 @@
 # Harness architecture
 
 The model chooses the strategy. The native client runs tools, enforces execution
-permissions and preserves sessions. This repository contributes specialist
-contracts, a short optional preference file, two installers and local checks.
-It contains no agent loop, scheduler, model router, database or MCP server.
+permissions, and preserves sessions. This repository supplies specialist skill
+contracts, an optional personal working agreement, two safe installers, and
+local contract checks—no agent loop, scheduler, model router, database, or MCP
+server.
 
 ```mermaid
 flowchart LR
@@ -20,141 +21,117 @@ flowchart LR
   C -. explicit export .-> D[Portable handoff]
 ```
 
-## Context lifecycle
+## Context layers
 
-The layers have different lifetimes:
+Each layer has its own lifetime:
 
-1. **Personal invariants:** optional [shared/AGENTS.md](shared/AGENTS.md), linked
-   by the client-specific instruction paths. It records authority, preservation
-   of unrelated work, coding preferences, completion and truthful applied/prepared
-   status. It also preserves explicit shipping authority.
-2. **Project facts:** the target repository's instructions, commands and domain
-   documentation. No global stack guess or mandatory repository-wide scan.
-3. **Task:** current objective, constraints, authority and acceptance criteria.
-4. **Skill:** native selection, a small contract, then relevant references.
-5. **Evidence:** targeted source/tool reads, executed checks and artifacts that
-   inform the next decision.
+1. **Personal invariants:** optional [shared/AGENTS.md](shared/AGENTS.md),
+   exposed via `claude/CLAUDE.md`, `codex/AGENTS.md`, and
+   `antigravity/GEMINI.md`. It defines scope, preservation of unrelated work,
+   explicit shipping authority, implementation preferences, validation, and
+   accurate status reporting.
+2. **Project facts:** the target repository's own instruction files, commands,
+   and docs. No global stack assumptions or mandatory repo-wide scans.
+3. **Task:** current objective, constraints, authority, and acceptance criteria.
+4. **Skill:** native discovery, a compact contract, then only the references
+   needed for that task.
+5. **Evidence:** targeted reads, executed checks, and artifacts informing the
+   next step.
 
-Native clients own history, compaction, retrieval and caching. Keep invariant
-material stable, use ordinary tool results for changing evidence, and avoid
-preloading references or recording progress in global instructions. No timer
-forces resets or summaries. Cached content still occupies context; source-byte
-measurements are not measured token or billing savings.
+Native clients own history, compaction, retrieval, and caching. Keep invariant
+text stable, leave changing evidence in ordinary tool results, and avoid
+preloading references or tracking task progress in global rules. Cached content
+still occupies context; source bytes are a size proxy, not measured tokens or
+billing.
 
-## Skill lifecycle and provider differences
+## Skill lifecycle and client differences
 
-[shared-skills/](shared-skills/) contains the canonical bodies for
-`note-creation`, `review`, `decision-review`, `cpo`, `cto`, `ui-design`,
-`docs-update`, `browser-qa`, `skill-eval`, `ci-repair`, `consult`,
-`learn-by-building`, `quiz`, `project-catchup`, `agents-md-modernizer`,
-`security-audit`, `handoff`, `ship` and `deploy-verify`. `security-audit` is a
-third-party copy kept unchanged; see [notices](THIRD_PARTY_NOTICES.md).
-Their frontmatter contains only `name` and `description`. Notes, product
-leadership, technical leadership, decision review, frontend design,
-documentation updates, browser QA, skill evaluation, CI repair, cross-model
-consultation, guided learning, quizzing, project catch-up, agent-instruction
-modernization and security auditing support native discovery.
-Decision-review includes office-hours brainstorming and a learning/fun project
-mode; only requested decisions require a verdict. Review, handoff, shipping and
-deployment verification remain opt-in.
+[shared-skills/](shared-skills/) holds the canonical body for every skill in
+[the catalog](README.md#skill-catalog) (`security-audit` is vendored unchanged;
+see [notices](THIRD_PARTY_NOTICES.md)). Shared frontmatter contains only `name`
+and `description`.
 
-Codex registry entries are relative directory links. Each opt-in source has
-`agents/openai.yaml` with `allow_implicit_invocation: false`. Claude's four small
-entrypoints instead use `disable-model-invocation: true` and link `contract.md`
-and any reference directory to their canonical sources. Claude exposes the
-review contract as `/evidence-review`, avoiding the bundled `/review` alias;
-Codex retains `$review`. The other skills are direct links. These native controls
-have different context semantics; there is no forced parity, generated adapter
-pipeline or meta-router.
+Four skills are opt-in contracts: `review` (`evidence-review` in Claude Code),
+`handoff`, `ship`, and `deploy-verify`. All other skills in `shared-skills/` use
+native discovery. Each client enforces discovery with its own native mechanism:
 
-Security/history exposure, measured onboarding, browser performance, rendered UI
-and behavioral verification have conditional review references. Product and
-technical leadership retain useful September references; deployment monitoring
-and topic-note formatting also have conditional references. Optional planning
-formats live in [templates](docs/templates.md). These preserve evidence and
-deliverable standards without restoring mandatory agent graphs or stage gates.
-Frontend direction, implementation and polish have a dedicated contract; a UI
-audit uses the review evidence contract. Documentation requests have a shortcut
-that creates or updates files. Browser QA executes real user journeys; skill
-evaluation compares observable outcomes and discovery; CI repair traces a
-specific failed run to a verified local repair. These are requested shortcuts,
-not mandatory stages in ordinary implementation, planning or debugging. When
-review focus is unclear, ask a concise multiple-choice question before the
-substantive review rather than running every specialist objective.
-Invocation policy is a discovery control, not execution authorization.
+- **Codex (`codex-skills/`):** relative directory symlinks into
+  `shared-skills/`. The four opt-in sources include `agents/openai.yaml` with
+  `allow_implicit_invocation: false`; invoke them explicitly with `$review`,
+  `$handoff`, `$ship`, or `$deploy-verify`.
+- **Claude Code (`claude-skills/`):** direct symlinks for auto-discoverable
+  skills, and four thin adapter directories with `disable-model-invocation: true`
+  linking `contract.md` and `references/` to the shared source. The review
+  adapter is named `/evidence-review` to avoid colliding with Claude's bundled
+  `/review` command.
+- **Antigravity (`agy`):** automatically discovers `~/.agents/skills/` (the same
+  directory populated by `scripts/install-codex`), invoking skills as `/<name>`.
+  Because Antigravity ignores Codex's `agents/openai.yaml`, the four opt-in
+  contracts remain auto-discoverable in Antigravity alongside the rest of the
+  catalog. Antigravity also ships its own built-in `/grill-me` slash command.
 
-## Brain and hands
+Invocation controls govern discovery, not execution authority. Specialist
+references (`review/references/*`, `cpo/references/*`, `cto/references/*`,
+`deploy-verify/references/monitor.md`, `note-creation/references/note-template.md`,
+`quiz/references/*`, `ui-design/references/*`,
+`agents-md-modernizer/references/loaders.md`) load on demand only when the
+specific request calls for them. Optional planning formats live in
+[docs/templates.md](docs/templates.md).
 
-Model selection belongs to the client's active session. There is no provider
-mapping file, stage model hierarchy, effort ladder or task classifier. A provider
-change therefore does not require rewriting portable contracts. API protocol
-compatibility remains the client's responsibility.
+## Model choice, tools, and delegation
 
-Use the tools actually exposed by that session. Native discovery and programmatic
-composition may reduce repeated tool definitions and round trips; their
-availability is not inferred from an API feature announcement. This repository
-adds no overlapping tool wrappers. Tool errors, state inspection and ordinary
-retry behavior belong to the client/model rather than a fixed retry graph.
+Model and effort selection belong to the active client session—no model mapping
+table, stage ladder, or task classifier lives here. Use the tools actually
+exposed in that session; API feature announcements do not establish that a local
+client provides a tool.
 
-Native subagents are useful for independent exploration, isolated review or
-separable implementation. There is no required reviewer, fixed panel or phase
-schedule. Concurrent edits use distinct worktrees when appropriate;
-worktrees share Git metadata and may share ports, services and credentials.
-An explicit independent comparison preserves separate candidates until ready,
-then compares actual diffs and evidence. No custom launcher is required.
-A requested [consult](shared-skills/consult/SKILL.md) starts a different model
-in a fresh conversation without write-capable tools, through a separate client
-or a different-model subagent; a same-model agent does not satisfy it.
+Native subagents are useful for independent exploration, isolated review, or
+separable implementation, with no required panel or fixed phase schedule.
+Concurrent edits use separate worktrees when helpful; worktrees share Git
+metadata and may share ports, services, and credentials. A requested
+[consult](shared-skills/consult/SKILL.md) runs a different model in a fresh,
+enforced read-only context via CLI or a qualifying different-model subagent.
 
-The shell helpers only install links and execute checks. Installation errors
-name conflicts, exit nonzero and preserve existing files. They are local commands,
-not a new tool server or orchestration layer.
+The shell scripts (`scripts/install-codex`, `claude-skills/install.sh`,
+`scripts/test-helpers`) only create verified links and run local checks.
+Installation conflicts exit nonzero before creating any links and never modify
+existing files.
 
-## State, memory and recovery
+## State, memory, and recovery
 
-Native session resume is the default. Git, implementation files, tests and
-artifacts retain durable facts. No transcript journal, `.agent-state` protocol,
-routing-history store or automatic cross-task memory ingestion is prescribed.
+Native session continuation is the default. Durable facts live in Git, source
+files, tests, and requested artifacts—not in a custom journal or state store.
 
-When explicitly requested, [handoff](shared-skills/handoff/SKILL.md) writes a
-concise snapshot to a requested/existing path, otherwise `HANDOFF.md` with a
-collision-safe task-specific alternative. It records objective, authorized scope,
-repository/worktree/revision, changed paths, decisions, checks, useful failed
-attempts and next action. Logs stay in linked artifacts, not copied prose.
-
-A receiving session reconciles the snapshot with live Git state. Saved results
-are evidence about their recorded revision; saved authority is historical
-context, not fresh permission. Another worktree needs an accessible artifact
-or patch because uncommitted files are not shared. Existing personal state is
-read only when selected and never automatically deleted or converted.
+When explicitly requested, [handoff](shared-skills/handoff/SKILL.md) exports a
+concise, revision-linked snapshot to the requested/existing path (otherwise
+`HANDOFF.md` or a collision-safe task filename). A receiving session reconciles
+the snapshot against live Git state: saved checks apply only to their recorded
+revision, and saved authority is historical context, not fresh permission.
 
 ## Permissions
 
-User authorization and execution permission are separate. Already authorized
-local work should not stop at invented approval stages. External publication,
-production actions and messages require authority for that action plus access
-allowed by the host. Skills cannot grant or revoke that access.
+User authorization and host execution permissions are separate. Authorized local
+work proceeds without invented approval gates; external publication, production
+actions, and messages require both explicit user authority and host permission.
+Skills cannot grant or revoke host access.
 
-[Native permission examples](docs/providers.md) are **unapplied**. The removed
-careful/freeze hooks are not silently replaced with equivalent enforcement.
-Workspace write access still permits destructive edits within that workspace;
-a selected-directory freeze requires an appropriately narrower tested boundary.
-Command patterns do not cover every equivalent script or tool implementation.
-Hook coverage and trust behavior vary by client. Check effective settings before
-claiming a denied action cannot execute.
+[docs/providers.md](docs/providers.md) provides **unapplied** permission and
+sandbox examples for Codex, Claude Code, and Antigravity. Workspace write access
+still allows destructive edits inside the workspace, command-prefix rules do not
+cover every equivalent script or API call, and hook enforcement varies by client
+(e.g., Codex lacks blocking `PreToolUse` `ask`; Antigravity user/workspace
+`hooks.json` hooks fail open on error). Verify effective host settings before
+relying on a restriction.
 
-## Evaluation and observability
+## Validation and observability
 
-[scripts/test-helpers](scripts/test-helpers) runs shell validation when available
-and deterministic tests with isolated destinations. Checks protect installer,
-metadata, symlink and artifact contracts; they do not establish model competence.
-The [evaluation record](evals/README.md) keeps structural and native-discovery
-evidence and a summary of the removed historical coding comparison of the Codex
-rebuild, which does not measure this integrated candidate. Local checks cannot establish
-model-task superiority.
+[scripts/test-helpers](scripts/test-helpers) validates shell syntax (plus
+ShellCheck when installed) and runs deterministic unit tests over isolated
+temporary destinations covering installer conflict guards, symlink paths,
+metadata, opt-in policies, and installed Markdown references. Structural checks
+do not prove model competence.
 
-Native transcripts and usage counters supply observability for model runs.
-Record measured values and missing data separately; do not infer cost, latency
-or model success from instruction bytes. Keep the smallest mechanism consistent
-with the evidence, and apply the [retirement tests](docs/model-assumptions.md)
-after meaningful model or client changes.
+Native client transcripts and usage counters provide model-run observability.
+Record measured values and missing data separately; keep the smallest mechanism
+supported by evidence, and retire any skill whose behavior becomes native after
+model or client upgrades.

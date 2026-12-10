@@ -1,51 +1,62 @@
 # Native client configuration
 
-The clients supply the agent loop, model selection, tools, sessions, compaction,
-worktrees and execution permissions. This repository supplies portable contracts
-and native discovery metadata. No provider mapping file or API adapter is needed.
-Keep the selected session model unless the task gives a reason to change it.
-Model availability and effort behavior depend on the client and account; see the
-[dated evidence](frontier-harness-audit.md#evidence-and-its-limits).
+Claude Code, Codex, and Antigravity supply the agent loop, model selection,
+tools, sessions, compaction, worktrees, and execution permissions. This
+repository supplies portable contracts and native discovery metadata—no provider
+mapping file or API adapter is needed. Keep the active session model unless the
+task gives a concrete reason to change it.
 
 ## Discovery and tools
 
-Codex links every canonical source. Its four opt-in contracts use
-`agents/openai.yaml` with `allow_implicit_invocation: false`. Claude instead uses
-four small `disable-model-invocation: true` entrypoints, each linking a shared
-contract and any references; `note-creation`, `decision-review`, `cpo`, `cto`,
-`ui-design`, `docs-update`, `browser-qa`, `skill-eval`, `ci-repair`,
-`consult`, `learn-by-building`, `quiz`, `project-catchup`,
-`agents-md-modernizer` and `security-audit` link directly and support native
-discovery. The review
-adapter is `/evidence-review` in Claude to avoid its bundled `/review` alias,
-and `$review` in Codex. These controls remove accidental activation without
-imposing identical client behavior.
-[Codex skills](https://learn.chatgpt.com/docs/build-skills),
-[Claude skills](https://code.claude.com/docs/en/skills).
+- **Codex (`codex-skills/`):** links every canonical source into
+  `~/.agents/skills/`. The four opt-in contracts (`review`, `handoff`, `ship`,
+  `deploy-verify`) carry `agents/openai.yaml` with
+  `allow_implicit_invocation: false`; invoke them with `$review`, `$handoff`,
+  `$ship`, or `$deploy-verify`. All other skills in [the catalog](../README.md#skill-catalog)
+  use native discovery. [Codex skills](https://learn.chatgpt.com/docs/build-skills).
+- **Claude Code (`claude-skills/`):** links auto-discoverable skills directly
+  into `~/.claude/skills/`, and wraps the four opt-in contracts in thin adapters
+  with `disable-model-invocation: true` (`/evidence-review` avoids Claude's
+  bundled `/review` alias). [Claude skills](https://code.claude.com/docs/en/skills).
+- **Antigravity (`agy`):** automatically discovers `~/.agents/skills/` (the
+  directory populated by `scripts/install-codex`), exposing skills as `/<name>`
+  under a shared 20,000-token customization budget alongside custom subagents,
+  workflows, and MCP tools. Because Antigravity ignores `agents/openai.yaml`,
+  the four opt-in contracts remain auto-discoverable in Antigravity unless
+  explicitly overridden. Antigravity also ships a built-in `/grill-me` slash
+  command and loads project rules cumulatively from `AGENTS.md`, `GEMINI.md`,
+  and `.agents/rules/*.md` (24,000-byte per-file cap; 20,000-token aggregate
+  rules budget). Global personal rules live under `~/.gemini/` (see
+  [antigravity/GEMINI.md](../antigravity/GEMINI.md) and
+  [installation](install.md)).
+  [Antigravity skills](https://antigravity.google/docs/skills),
+  [Antigravity rules](https://antigravity.google/docs/rules).
 
-Use the available browser, shell, MCP and discovery tools according to their own
-contracts. API support for programmatic calling, tool search or computer use
-does not establish that a local client exposes it. Linking a skill neither
-installs integrations nor grants accounts or tool access.
+Use the tools actually exposed by the session according to their contracts. API
+support for programmatic calling, tool search, or computer use does not
+establish that a local client exposes it, and linking a skill neither installs
+integrations nor grants access.
 
-For `browser-qa`, the owner selects Chrome through each client's browser MCP:
-the GPT/Codex Chrome integration in Codex, and Claude in Chrome in Claude Code.
-Discover the current tools and select Chrome explicitly. Do not silently use the
-in-app browser or install a separate browser driver when that connection is
-missing; report the unavailable verification and obtain authorization for any
-alternative. Existing project tests may supplement the requested Chrome run.
-See the [GPT/Codex browser extension](https://learn.chatgpt.com/docs/chrome-extension)
-and [Claude in Chrome](https://code.claude.com/docs/en/chrome). These are routing
-instructions, not evidence that either extension is connected in a given session.
+For `browser-qa`:
+- **GPT/Codex:** use the [GPT/Codex browser extension](https://learn.chatgpt.com/docs/chrome-extension).
+- **Claude Code:** use [Claude in Chrome](https://code.claude.com/docs/en/chrome).
+- **Antigravity:** use Antigravity's built-in browser capability when available
+  (or a configured Chrome MCP if preferred); see
+  [Antigravity browser](https://antigravity.google/docs/ide/browser).
+
+If the active client's browser integration is unavailable, report the blocker
+instead of installing a separate browser driver or silently substituting another
+stack.
 
 ## Permission examples — UNAPPLIED
 
-Checked against opened official documentation on **2026-09-29**. These examples
-have not been installed or validated against the user's effective client
-configuration. Review supported options and merge deliberately with local and
-managed policy. Installing this harness does not apply them.
+Codex and Claude Code examples were checked against official docs on
+**2026-09-29**; Antigravity examples were checked against `agy 1.5.28` and
+official docs on **2026-12-10**. None of these examples are installed or applied
+by this repository—review and merge deliberately with your local and managed
+settings.
 
-### Codex: workspace edits, restricted reads and reviewed escalation
+### Codex: workspace edits, restricted reads, and reviewed escalation
 
 Example `config.toml` for a client supporting permission profiles:
 
@@ -65,14 +76,11 @@ extends = ":workspace"
 enabled = false
 ```
 
-The inherited profile permits workspace and temporary-file writes while retaining
-protected metadata paths. Other reads are limited to the runtime baseline.
-Grant read access to exact installed-skill source paths if needed. Permission
-profiles are beta and do not compose with legacy `sandbox_mode` settings; remove
-conflicts before relying on a profile. [Codex profiles](https://learn.chatgpt.com/docs/permissions).
-
-The reviewer setting sends required approvals to the user. Ordinary actions
-inside the boundary need no extra harness checkpoint.
+This profile permits workspace and temporary-file writes while protecting
+metadata paths and restricting other reads to the runtime baseline. Grant read
+access to exact installed-skill source paths if needed. Permission profiles are
+beta and do not compose with legacy `sandbox_mode` settings; remove conflicts
+before relying on a profile. [Codex profiles](https://learn.chatgpt.com/docs/permissions),
 [Approval configuration](https://learn.chatgpt.com/docs/agent-approvals-security).
 
 For an additional command-specific prompt, a native `rules/*.rules` example is:
@@ -86,10 +94,10 @@ prefix_rule(
 )
 ```
 
-Validate a rule using
-`codex execpolicy check --rules PATH_TO_RULES -- git push origin HEAD`.
-A prefix rule matches command invocations, not every equivalent API call or
-script. [Codex rules](https://learn.chatgpt.com/docs/agent-configuration/rules).
+Validate with
+`codex execpolicy check --rules PATH_TO_RULES -- git push origin HEAD`. Prefix
+rules match command invocations, not every equivalent script or API call.
+[Codex rules](https://learn.chatgpt.com/docs/agent-configuration/rules).
 
 ### Claude Code: local edits with tool approvals and sandboxed commands
 
@@ -111,39 +119,57 @@ Example project `.claude/settings.json`:
 }
 ```
 
-This example permits local edits, adds a file-read fence, and prompts for the
-listed command/tool forms. Replace broad MCP prompts with the actual tool-level
-policy needed after inspecting installed schemas. Shell patterns are not a
-complete semantic authorization boundary.
-[Claude permissions](https://code.claude.com/docs/en/permissions).
-
-The sandbox example fails startup when required support is unavailable and
-disables model-requested unsandboxed retries. Empty `allowedDomains` supplies no
-preapproved hosts itself; other settings and approved hosts can expand access.
-Host approval does not distinguish reading from writing to that service.
-The Bash sandbox's default read policy can still expose sensitive files or
-environment variables; file-tool fences are not a universal credential vault.
-Review native credential/read restrictions for the actual environment and use
-narrow service credentials. Inspect `/permissions` and `/sandbox` before relying
-on the resulting boundary.
+This example permits local edits, adds a file-read fence, and prompts on listed
+commands/tools. Replace `mcp__*` with exact tool rules after inspecting
+installed schemas. Empty `allowedDomains` preapproves no hosts itself, though
+other settings can expand access; Bash sandboxes can still expose readable local
+files or environment variables. Inspect `/permissions` and `/sandbox` before
+relying on the boundary.
+[Claude permissions](https://code.claude.com/docs/en/permissions),
 [Claude sandbox](https://code.claude.com/docs/en/sandboxing).
 
-## What these examples do not guarantee
+### Antigravity (`agy`): sandboxed modes and `action(target)` rules
 
-Removing `careful`, `freeze`, `guard` and `unfreeze` removes their exact warning
-and Edit/Write interception behavior. These examples do **not** provide an
-equivalent selected-subdirectory freeze or universal destructive-command warning.
-Workspace write permission still allows destructive edits inside the workspace.
-Worktrees isolate file changes, not credentials, shared Git metadata or services.
+In an interactive `agy` CLI session, press `Shift+Tab` to cycle execution modes
+(`default` → `accept-edits` → `auto` → `plan`), or launch with `--mode auto --sandbox`
+(auto mode requires the OS terminal sandbox and may be restricted on managed
+org accounts). Manage rules interactively via `/permissions` or `/config`.
 
-A required narrower boundary belongs in native filesystem/tool policy or a
-suitable sandbox, then needs harmless denied-read/write/network checks in the
-target client. Tool hooks can provide additional checks, but coverage and trust
-requirements differ. Codex currently excludes some paths from hooks and does not
-support `PreToolUse` `ask` as a blocking approval result; do not copy Claude hook
-schemas blindly. [Codex hooks](https://learn.chatgpt.com/docs/hooks),
-[Claude hooks](https://code.claude.com/docs/en/hooks).
+Example `~/.gemini/antigravity-cli/settings.json` permission rules (unapplied):
 
-Native history remains with its client. Use `handoff` only for a requested
-portable transfer, and preserve old state files. A saved instruction or
-historical authorization cannot alter active host permissions.
+```json
+{
+  "permissions": {
+    "deny": ["command(git push --force)", "command(rm -rf /)"],
+    "ask": ["command(git push)", "command(gh)", "mcp(*)"]
+  }
+}
+```
+
+Antigravity evaluates `action(target)` rules strictly in **`Deny` > `Ask` > `Allow`**
+order (supported actions include `write_file(...)`, `command(...)`, and
+`mcp(...)`—bare tool names without parentheses are ignored, as verified against
+`agy 1.5.28`). Session-only overrides can be passed via `agy --settings '{...}'`.
+[Antigravity permissions](https://antigravity.google/docs/permissions),
+[Antigravity sandbox](https://antigravity.google/docs/sandbox),
+[Antigravity CLI reference](https://antigravity.google/docs/cli/reference).
+
+## Limits of these boundaries
+
+- Workspace write permission still allows destructive edits inside the
+  workspace; a subdirectory freeze requires an explicitly narrower, tested
+  filesystem boundary.
+- Worktrees isolate file changes, not credentials, shared Git metadata, ports,
+  or running services.
+- Shell command-pattern rules do not catch every equivalent script, interpreter,
+  or API call.
+- Hook schemas and enforcement differ by client: Codex excludes some paths and
+  does not support blocking `PreToolUse` `ask`; Antigravity user/workspace
+  `hooks.json` hooks log errors and **fail open** (only org-required
+  `PreToolUse` hooks, sandbox refusals, and MCP/SDK policy hooks fail closed).
+  Test any hook or permission rule with harmless denied probes before relying on
+  it. [Codex hooks](https://learn.chatgpt.com/docs/hooks),
+  [Claude hooks](https://code.claude.com/docs/en/hooks),
+  [Antigravity hooks](https://antigravity.google/docs/hooks).
+- Native session history stays with its client. Saved handoffs or historical
+  instructions never override active host permissions.

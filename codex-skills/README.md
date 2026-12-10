@@ -1,27 +1,29 @@
-# Codex skills
+# Codex (and Antigravity) skills
 
 Relative directory links resolve to canonical sources in
-[shared-skills/](../shared-skills/). See [the catalog](../README.md).
-`note-creation`, `decision-review`, `cpo`, `cto`, `ui-design`, `docs-update`,
-`browser-qa`, `skill-eval`, `ci-repair`, `consult`, `learn-by-building`,
-`quiz`, `project-catchup`, `agents-md-modernizer` and `security-audit` support
-native discovery.
-The other four sources
-carry `agents/openai.yaml` with `allow_implicit_invocation: false`: request
-`$review`, `$handoff`, `$ship` or `$deploy-verify` explicitly.
+[shared-skills/](../shared-skills/); see [the catalog](../README.md#skill-catalog).
 
-Only `name` and `description` appear in shared skill frontmatter. Bodies and
-relevant references load when selected; no root router or model mapping is
-required. Invocation policy does not authorize external actions.
+- **Opt-in contracts:** `review`, `handoff`, `ship`, and `deploy-verify` carry
+  `agents/openai.yaml` with `allow_implicit_invocation: false`. In Codex, invoke
+  them explicitly with `$review`, `$handoff`, `$ship`, or `$deploy-verify`.
+- **Native discovery:** every other skill in `shared-skills/` is discoverable
+  from its description and can also be invoked explicitly with `$<name>`.
+- **Antigravity sharing:** Antigravity (`agy`) automatically discovers skills in
+  `~/.agents/skills/` as `/<name>`. Because Antigravity ignores
+  `agents/openai.yaml`, the four opt-in contracts remain auto-discoverable in
+  Antigravity.
+
+Shared skill frontmatter contains only `name` and `description`. Bodies and
+references load on demand; invocation policy never authorizes external actions.
 
 ```bash
 scripts/install-codex --dry-run
 scripts/install-codex --apply
 ```
 
-The installer requires Bash and GNU coreutils (`ln -T`, `realpath -m`); stock
-macOS/BSD utilities are insufficient. Add `--global-agents` to include the optional personal instruction link after
-reviewing its content. Existing files and foreign links are never replaced.
-See [installation/update steps](../docs/skill-migration.md) and
-[native permissions](../docs/providers.md). Model choice, tool access, MCP and
-session continuation belong to the client.
+Requires Bash and GNU coreutils (`ln -T`, `realpath -m`); stock macOS/BSD
+utilities are insufficient. Pass `--global-agents` to also link
+[codex/AGENTS.md](../codex/AGENTS.md) into `${CODEX_HOME:-$HOME/.codex}`.
+Existing files and foreign links are never replaced. See
+[installation and updates](../docs/install.md) and
+[native client configuration](../docs/providers.md).
