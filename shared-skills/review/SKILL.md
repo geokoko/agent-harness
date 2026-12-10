@@ -5,31 +5,35 @@ description: Apply the personal evidence and report-only contract to an explicit
 
 # Review contract
 
-Infer the intended review from the request, selected artifact and existing
+Infer the intended review from the request, selected artifact, and existing
 context. If it remains unclear, ask what kind of review the user wants before
-starting the substantive assessment. Use the client's multiple-choice question
-interface when available; otherwise show a short numbered menu. Offer a few
-relevant choices, such as code correctness, UI/UX, security, performance or a
-broader review, and allow the user to describe another focus or combine choices.
-Do not silently run every specialist review. A clear request such as "review
-this diff for security" needs no repeated selection question.
+starting the substantive assessment—use the client's multiple-choice interface
+when available, otherwise a short numbered menu (e.g., code correctness, UI/UX,
+security, performance, or a broader review, plus custom/combined focus). Do not
+silently run every specialist review. A clear request such as "review this diff
+for security" needs no repeated selection question.
 
-Report findings without editing source unless fixes are also requested. Identify
-the reviewed base, head or working-tree diff, including relevant untracked files.
-Verify that the comparison base resolves and matches the requested scope; do
-not assume a branch named main or master exists. Disclose stale or unavailable
-evidence. For a dependency stack, check descendants and relevant open-PR overlap
-before presenting an already-fixed defect as outstanding. Deduplicate by failure
-claim and consequence, not by filename or matching title alone.
+## Evidence and scope rules
 
-An actionable finding includes located evidence, a concrete failure scenario,
-its consequence, and the smallest useful correction. Verify claimed missing
-behavior through relevant callers, middleware, and generated constructs;
-grep absence alone is insufficient. Distinguish introduced defects, pre-existing
-problems, and unresolved suspicions. Do not report tool-enforced style choices.
-For new enum/status/type values, trace sibling-value consumers outside the diff
-when they may depend on an exhaustive list. Coverage claims identify actual
-tests and assertions; plausible but unreproduced concerns stay separate.
+- **Report only:** report findings without editing source unless fixes are also
+  requested. Review grants no publication authority.
+- **Pin exact scope:** identify the reviewed base, head, or working-tree diff,
+  including relevant untracked files. Verify that the comparison base resolves
+  and matches the requested scope; do not assume a branch named `main` or
+  `master` exists. Disclose stale or unavailable evidence.
+- **Check surrounding context:** verify claimed missing behavior through
+  relevant callers, middleware, and generated constructs; grep absence alone is
+  insufficient. For new enum/status/type values, trace sibling-value consumers
+  outside the diff when they may depend on an exhaustive list.
+- **Account for stacked work:** for a dependency stack, check descendants and
+  relevant open-PR overlap before reporting an already-fixed defect. Deduplicate
+  by failure claim and consequence, not by filename or title alone.
+- **Structure each finding:** include located evidence, a concrete failure
+  scenario, its consequence, and the smallest useful correction. Distinguish
+  introduced defects, pre-existing problems, and unresolved suspicions. Skip
+  tool-enforced style choices.
+- **Ground coverage claims:** name actual tests and assertions; keep plausible
+  but unreproduced concerns separate.
 
 Read a reference only for the requested specialist objective:
 
@@ -42,6 +46,5 @@ Read a reference only for the requested specialist objective:
 Order confirmed findings by impact, then state the validation performed and
 remaining scope limits. No findings means no actionable defect was established,
 not that correctness was proved. Ordinary review needs no panel, fixed number
-of rounds, or repair phase. Review does not authorize publication. When the
-user asks to post findings to a GitHub pull request, follow
-[GitHub pull request reviews](references/github-pr.md).
+of rounds, or repair phase. When the user asks to post findings to a GitHub pull
+request, follow [GitHub pull request reviews](references/github-pr.md).

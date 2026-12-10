@@ -1,8 +1,8 @@
 # Design direction and preferences
 
-Use the user's brief and existing approved design system first. These preferences
-preserve the useful direction-setting intent of the former design-consult and
-design-review skills; they are not a compliance checklist or an automatic ban list.
+Use the user's brief and existing approved design system first. These
+preferences guide visual direction and polish; they are not a compliance
+checklist or an automatic ban list.
 
 - Give the interface a recognizable identity through purposeful type, composition,
   content and imagery. Choose typography deliberately; an existing system font
