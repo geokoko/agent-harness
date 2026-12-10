@@ -11,26 +11,28 @@ and findings; application edits and project test additions require matching
 scope. Existing authorization persists. Ask only when an unresolved target,
 account, or action boundary would change what can safely be tested.
 
-## Use the client's Chrome MCP
+## Use the client's browser integration
 
-Run interactive QA in Chrome through the active client's browser MCP:
+Run interactive QA in a real browser through the active client's integration:
 - In GPT/Codex, use the GPT/Codex Chrome integration.
 - In Claude Code, use Claude in Chrome.
+- In Antigravity, use Antigravity's built-in browser capability when available
+  (or a configured Chrome MCP if preferred).
 
 Discover and follow that integration's current tools and instructions; tool names
-and connection setup belong to the client. Select Chrome explicitly, preserving
-unrelated tabs and sessions. If the required integration is unavailable, report
-the blocker and leave browser verification pending. Do not silently substitute
-the in-app browser, another browser, or a separate automation stack. A different
-route needs the user's authorization. Existing regression tests and static
-checks can supplement, but do not establish that this Chrome journey ran.
+and connection setup belong to the client. Preserve unrelated tabs and sessions.
+If the client's integration is unavailable, report the blocker and leave browser
+verification pending. Do not silently substitute another browser or install a
+separate automation stack; a different route needs the user's authorization.
+Existing regression tests and static checks can supplement, but do not establish
+that this browser journey ran.
 
 ## Establish the journey and environment
 
 Identify the affected journey, its expected result, starting state, relevant
 roles, and environment. A smoke test checks the affected main path; a requested
 journey sweep covers its relevant alternate and failure paths. State the depth
-actually exercised. Use the actual application, the client's Chrome MCP,
+actually exercised. Use the actual application, the client's browser integration,
 test framework, fixtures, and startup instructions. Inspect enough code or docs
 to understand the flow and available test data; do not replace the app with a
 mock page or install a new browser stack merely to complete the check.

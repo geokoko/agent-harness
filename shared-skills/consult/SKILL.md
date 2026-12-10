@@ -26,14 +26,18 @@ brief and output in a new temporary directory outside the checkout. Check local
 
 - Claude: `claude -p --restricted --strict-mcp-config --tools Read,Grep,Glob,WebSearch,WebFetch --no-session-persistence --model MODEL --output-format json <BRIEF >OUT`
 - Codex: `codex exec --ignore-user-config --ignore-rules --sandbox read-only --ephemeral -C REPO -m MODEL - <BRIEF >OUT`
+- Antigravity: `agy --sandbox --disable-slash-commands --model MODEL --output-format json --settings '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)"]}}' -p "$(cat BRIEF)" >OUT` (run with `REPO` as working directory; deny rules override `allow` rules, blocking file writes/edits, shell commands, and MCP tools while allowing file reads)
 - A native subagent qualifies only when it runs a different model, inherits no
   conversation and has no write-capable tools.
 
 For Codex, `--ignore-user-config` skips only user configuration;
 `--ignore-rules` skips user/project command rules that could bypass the sandbox.
-Inspect remaining project/system/managed configuration and disable write-capable
-integrations, hooks and command rules for this invocation before launch. If an
-enforced read-only setup cannot be established, report the consultation as unavailable.
+For Antigravity, `--settings` applies session-only overrides and does not
+suppress persistent conversation history or browser/hook integrations—inspect
+remaining project/system/managed configuration and disable any other
+write-capable integrations, hooks, or command rules for this invocation before
+launch. If an enforced read-only setup cannot be established, report the
+consultation as unavailable.
 
 ## Brief
 

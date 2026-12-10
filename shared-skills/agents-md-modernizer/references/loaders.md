@@ -1,13 +1,13 @@
 # Instruction-file loading
 
 Verified with codeword probes on 2026-10-05 against Claude Code 2.1.289 and
-codex-cli 0.160.0, and consistent with each client's documentation. The Claude
-Code entries were probed again on 2026-10-09 against 2.1.295. For another
-client, or when behavior looks different, probe again: give the root file and a
-nested file distinct codewords, open a file in the nested directory with the
-Read tool, then ask a fresh session which codewords it was given. Use a capable
-model; a small one can miss instructions attached to a tool result and report a
-false negative.
+codex-cli 0.160.0 (Claude Code re-probed 2026-10-09 on 2.1.295), and on
+2026-12-10 against Antigravity CLI (`agy`) 1.5.28, consistent with each
+client's documentation. For another client, or when behavior looks different,
+probe again: give the root file and a nested file distinct codewords, open a
+file in the nested directory with the file-read tool, then ask a fresh session
+which codewords it was given. Use a capable model; a small one can miss
+instructions attached to a tool result and report a false negative.
 
 ## Claude Code
 
@@ -37,12 +37,31 @@ false negative.
 - `CLAUDE.md` is not read unless listed in `project_doc_fallback_filenames`. The
   combined instructions are capped, 32 KiB by default.
 
+## Antigravity (`agy`)
+
+- At launch it walks from the working directory up to the repository root (the
+  folder containing `.git`), cumulatively loading `AGENTS.md`, `GEMINI.md`, and
+  `.agents/rules/*.md` (e.g., `trigger: always_on`) along that path. Both
+  `AGENTS.md` and `GEMINI.md` in the same directory load together; rules are
+  deduplicated by resolved path.
+- Opening a file inside a subdirectory with `read_file` from a root session did
+  not load that subdirectory's `AGENTS.md` or `GEMINI.md` (probed on `agy`
+  1.5.28).
+- Per Antigravity's customization docs (not live-mutated on host): global rules
+  live under `~/.gemini/` (e.g., `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`,
+  or `~/.gemini/config/rules/`). Each rule file is capped at 24,000 bytes
+  (truncated on line boundaries), and always-on/global rules share a
+  20,000-token rules budget before demotion to file-path pointers.
+
 ## Consequences
 
 - A nested file scopes reliably only for sessions that start in that subtree
-  (Codex) or open its files with the Read tool (Claude Code). Keep one pointer
-  line in the root that names it.
+  (Codex and Antigravity) or open its files with the Read tool (Claude Code).
+  Keep one pointer line in the root that names it.
 - A rule that must hold in every session, such as a security, data-loss or
   compatibility boundary, stays in the root even when it concerns one subtree.
 - Where the root has a `CLAUDE.md`, a nested `AGENTS.md` needs a sibling
   `CLAUDE.md` importing it. In an `AGENTS.md`-only repository it does not.
+- Because Antigravity loads both `AGENTS.md` and `GEMINI.md` cumulatively, do
+  not copy `AGENTS.md` into a sibling `GEMINI.md`; keep one shared `AGENTS.md`
+  unless Antigravity-specific rules are needed.

@@ -60,9 +60,9 @@ Determine each file's actual scope and whether its content is unique before
 consolidating. Prefer one shared source when the clients in use can load it;
 keep client-specific content only when it is truly client-specific.
 Compatibility files and symlinks are not deleted or duplicated on assumption.
-[Loader behavior](references/loaders.md) records what Claude Code and Codex
-were verified to load; probe any other client before relying on a file it may
-not read.
+[Loader behavior](references/loaders.md) records what Claude Code, Codex, and
+Antigravity were verified to load; probe any other client before relying on a
+file it may not read.
 
 ## Verify
 
