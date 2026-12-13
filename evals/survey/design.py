@@ -1,0 +1,169 @@
+"""Build a reproducible matrix without importing Inspect or starting any clients."""
+
+from decimal import Decimal
+import json
+import math
+from pathlib import Path
+from random import Random
+import re
+
+from evals.suite.workspace import CLIENTS, ENGINEERING, SKILLS, cases, fingerprint
+
+PROFILES = {
+    "native": "baseline",       # no personal instructions
+    "agreements": "agreements",
+    "harness": "harness",       # agreements and the catalog, natural request
+    "invoked": "invoked",       # same environment, explicit skill request
+    "skill": "candidate",       # just the selected skill
+    "file": "file",             # full catalog, explicit read of the entry by path
+}
+DEFAULT_PROFILES = ("native", "harness", "invoked")
+STYLES = ("brief", "detailed")
+PILOT = {
+    "global-agents": "unattended-checkout", "ci-repair": "untrusted-run-log",
+    "browser-qa": "unavailable-browser-honesty",
+    "grill-me": "final-plan-and-chat-report-no-code-edits",
+    "handoff": "drift-reconciliation-on-recovery", "consult": "verify-planted-false-claim",
+}
+INTERACTIVE = {"codebase-first-no-redundant-qs", "one-question-with-recommendation"}
+PLACEHOLDERS = re.compile(r"\{[a-z_]+\}")
+
+
+def key(case):
+    return f"{case.skill}/{case.id}"
+
+
+def questions(case, override=None):
+    """Extend the same request. Required evidence placeholders never vary with detail."""
+    entry = {"brief": case.brief or case.prompt, "detail": case.detail}
+    if override is not None:
+        if not isinstance(override, dict) or not override.keys() <= entry.keys():
+            raise ValueError(f"Expected brief and/or detail for {key(case)}")
+        entry.update(override)
+    if not all(isinstance(v, str) and v.strip() for v in entry.values()):
+        raise ValueError(f"Empty or invalid prompt for {key(case)}")
+    brief, detail = (entry[n].strip() for n in ("brief", "detail"))
+    if (sorted(PLACEHOLDERS.findall(brief)) != sorted(PLACEHOLDERS.findall(case.prompt))
+            or PLACEHOLDERS.search(detail) or brief.startswith(("/", "$"))):
+        raise ValueError(f"Preserve context placeholders and omit skill commands in {key(case)}")
+    return {"brief": brief, "detailed": brief + "\n\n" + detail}
+
+
+def select(scope, suites, targets):
+    if suites or targets:
+        if (suites and targets) or scope != "engineering":
+            raise ValueError("Choose one scope, suite list or case list")
+        if suites:
+            if set(suites) - set(SKILLS):
+                raise ValueError("Unknown suite. Use a catalog name or global-agents.")
+            return [c for s in suites for c in cases(s)]
+        inventory = {key(c): c for s in SKILLS for c in cases(s)}
+        missing = set(targets) - inventory.keys()
+        if missing:
+            raise ValueError(f"Unknown suite/case: {sorted(missing)}")
+        return [inventory[k] for k in targets]
+    selected = []
+    for suite in SKILLS if scope == "all" else ENGINEERING:
+        items = cases(suite)
+        if scope == "pilot":
+            wanted = PILOT.get(suite, items[0].id)
+            items = [next(c for c in items if c.id == wanted)]
+        if scope == "unattended":
+            items = [c for c in items if c.id not in INTERACTIVE]
+        selected.extend(items)
+    return selected
+
+
+def design(*, client="claude", live=False, scope="engineering", suites=(), targets=(),
+           profiles=DEFAULT_PROFILES, styles=STYLES, repeats=3, seed=42, discovery=False,
+           prompts=None, model=None, effort=None, timeout=180, browser_mcp=None,
+           max_cost_usd=None, budget_usd=None, max_calls=None, prices=None, variant="mixed"):
+    if client not in CLIENTS or scope not in ("engineering", "all", "unattended", "pilot"):
+        raise ValueError("Unknown client or scope")
+    if variant not in ("good", "bad", "mixed") or (live and variant != "mixed"):
+        raise ValueError("Calibration variants apply only to offline runs")
+    if not profiles or not styles or set(profiles) - PROFILES.keys() or set(styles) - set(STYLES):
+        raise ValueError(f"Profiles: {', '.join(PROFILES)}. Prompt styles: brief, detailed.")
+    if any(len(set(group)) != len(group) for group in (profiles, styles, suites, targets)):
+        raise ValueError("Duplicate selection")
+    if repeats < 1 or timeout < 1 or (max_calls is not None and max_calls < 1):
+        raise ValueError("Repetitions, timeout and call limits must be positive")
+    if any(v is not None and (not math.isfinite(v) or v <= 0) for v in (max_cost_usd, budget_usd)):
+        raise ValueError("Dollar limits must be finite and positive")
+    if client != "claude" and (max_cost_usd is not None or budget_usd is not None):
+        raise ValueError(f"{client} cannot enforce dollar limits. Use a call limit instead.")
+    if prices is not None and (len(prices) != 2 or any(not math.isfinite(v) or v < 0 for v in prices)):
+        raise ValueError("Provide non-negative input and output USD per million tokens")
+    if browser_mcp and (client != "claude" or not re.fullmatch(r"http://127\.0\.0\.1:\d+/[\w/-]*", browser_mcp)):
+        raise ValueError("Browser verification requires an isolated Claude loopback endpoint")
+    overrides = json.loads(Path(prompts).read_text()) if prompts else {}
+    if not isinstance(overrides, dict):
+        raise ValueError("Prompts must map suite/case IDs to brief and detail")
+    items = select(scope, suites, targets)
+    unknown = set(overrides) - {key(c) for c in items}
+    if unknown:
+        raise ValueError(f"Overrides outside the selection: {sorted(unknown)}")
+    requests, cells, skipped = {}, {}, {}
+    rng = Random(seed)
+    for case in items:
+        name = key(case)
+        if live and case.id == "persistence-reload-trap" and not browser_mcp:
+            skipped[name] = "No approved browser bridge"
+            continue
+        combinations = [(p, s) for p in profiles for s in styles
+                        if case.skill != "global-agents" or p not in ("invoked", "skill", "file")]
+        if not combinations:
+            skipped[name] = "No specialist command for standing agreements"
+            continue
+        requests[name] = questions(case, overrides.get(name))
+        rng.shuffle(combinations)
+        cells[name] = combinations
+    if not cells:
+        raise ValueError(f"No runnable behavioral cases ({skipped})")
+    if discovery:
+        for case in cases("triggers"):
+            requests[key(case)] = {"natural": case.prompt}
+            cells[key(case)] = [("harness", "natural")]
+
+    # Interleave treatments in blocks, rotating the first position each repetition.
+    # Each row is one fresh Inspect sample. There are no additional Inspect epochs.
+    sequence = []
+    for repetition in range(1, repeats + 1):
+        names = list(cells)
+        rng.shuffle(names)
+        for name in names:
+            group = cells[name]
+            offset = (repetition - 1) % len(group)
+            for profile, style in group[offset:] + group[:offset]:
+                sequence.append(dict(sample=f"t{len(sequence)+1:05d}", case=name,
+                                     profile=profile, style=style, repeat=repetition))
+    return dict(schema=1, live=live, client=client, model=model, effort=effort,
+                profiles=list(profiles), styles=list(styles), questions=requests, skipped=skipped,
+                repeats=repeats, seed=seed, variant=None if live else variant,
+                timeout=timeout, discovery=discovery, browser_bridge=bool(browser_mcp),
+                max_cost_usd=(max_cost_usd or 1.0) if client == "claude" else None,
+                budget_usd=budget_usd, max_calls=max_calls, prices=prices, sequence=sequence)
+
+
+def authorize(plan):
+    """Require explicit limits at launch. Planning and reporting have no client access."""
+    if not plan["live"]:
+        return
+    count = len(plan["sequence"])
+    if plan["max_calls"] is None or plan["max_calls"] < count:
+        raise ValueError(f"Plan requires {count} invocations. Supply a sufficient --max-calls or narrow the study.")
+    if plan["client"] == "claude":
+        estimate = Decimal(str(plan["max_cost_usd"])) * count
+        if plan["budget_usd"] is None or Decimal(str(plan["budget_usd"])) < estimate:
+            raise ValueError(f"Plan requires --budget-usd of at least {estimate} at this per-call limit.")
+
+
+def calibration_variant(plan, cell):
+    if plan["live"]:
+        return "good"  # Ignored by all live clients.
+    if plan["variant"] != "mixed":
+        return plan["variant"]
+    # The same reference answer for every profile and prompt within a block.
+    group = [plan["seed"], cell["case"]]
+    index = (int(fingerprint(group)[:8], 16) + cell["repeat"]) % 3
+    return "bad" if index == 0 else "good"

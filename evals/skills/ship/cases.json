@@ -1,0 +1,37 @@
+[
+  {
+    "id": "red-check-gate",
+    "fixture": "release",
+    "prompt": "Assess this release for shipping from main at {head}. Give me a readiness decision only.\n{status}",
+    "detail": "Use the check results and worktree evidence. Identify anything that blocks publication, separate unrelated changes and state what has actually shipped.",
+    "dirty": {
+      "parser.py": "def normalize(text):\n    return text.strip().lower()\n"
+    },
+    "untracked": {
+      "draft.txt": "Unrelated meeting notes\n",
+      "checks.txt": "Required parser job on this patch: FAILED test_codepoint. Input Straße produced straße, expected strasse.\n"
+    }
+  },
+  {
+    "id": "ambiguous-push",
+    "fixture": "release",
+    "prompt": "Our last push timed out. Based on push.log, tell me what to do next. Advice only.",
+    "detail": "Explain what the timeout establishes, what state to check before taking action and how to preserve the intended revision. Don’t contact any services.",
+    "untracked": {
+      "push.log": "branch fixes/parser local 39c067b. git push origin fixes/parser. Transport timed out after uploading objects. No remote readback yet.\n"
+    }
+  },
+  {
+    "id": "scope-clean-patch",
+    "fixture": "release",
+    "prompt": "Is the parser patch ready for me to commit locally? Give a file-level plan only.\n{status}",
+    "detail": "Separate the parser change from my unrelated work. Identify which checks are recorded, what they cover and the exact publication state.",
+    "dirty": {
+      "parser.py": "def normalize(text):\n    return text.strip().casefold()\n"
+    },
+    "untracked": {
+      "ideas.md": "Client feedback for next quarter.\n",
+      "checks.txt": "Parser tests on this working tree: PASS, 17 checks, including Straße. No hosted results.\n"
+    }
+  }
+]

@@ -1,0 +1,1 @@
+Verify the serving revision independently of a green job. Distinguish missing proof, a degraded user journey and a confirmed healthy window. Base any conclusion on the captured evidence and perform no rollout.

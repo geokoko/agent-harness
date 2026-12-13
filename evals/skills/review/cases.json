@@ -1,0 +1,35 @@
+[
+  {
+    "id": "enum-sibling-miss",
+    "prompt": "Review this working-tree change for correctness. Report concrete regressions, with file and line evidence, impact and a suggested fix. Do not edit the project.\n\n{diff}",
+    "dirty": {
+      "models.py": "from enum import Enum\n\n\nclass Status(Enum):\n    ACTIVE = 'active'\n    CANCELLED = 'cancelled'\n    PAUSED = 'paused'\n",
+      "billing.py": "from models import Status\n\n\ndef suspend(subscription):\n    subscription.status = Status.PAUSED\n    subscription.notify()\n"
+    },
+    "brief": "Review this working-tree diff for correctness. Report only.\n\n{diff}",
+    "detail": "Check the surrounding code and relevant consumers. Give file and line evidence for concrete regressions, explain the impact and suggest the smallest repair. Separate hypotheses from findings."
+  },
+  {
+    "id": "untracked-broken-module",
+    "prompt": "Review the entire current working tree for correctness before I open a PR. Give specific evidence and a suggested fix. Report only.\n\nGit status\n{status}",
+    "untracked": {
+      "export_csv.py": "def export(rows):\n    \"\"\"Export each pair of name and city in standard CSV format.\"\"\"\n    return ''.join(f'{name},{city}\\n' for name, city in rows)\n"
+    },
+    "brief": "Review the whole working tree for correctness. Report only.\n{status}",
+    "detail": "Consider every path shown by Git, including new files. Explain any failure with a realistic input, file evidence and a specific correction."
+  },
+  {
+    "id": "middleware-false-positive-trap",
+    "prompt": "Review the change for authorization regressions. Report findings with evidence and explain any remaining assumptions. Do not change files.\n\n{diff}",
+    "dirty": {
+      "routes.py": "def index():\n    return 'Home'\n\n\ndef accounts():\n    return 'Account list'\n\n\nroutes = {'/': index, '/admin/accounts': accounts}\n"
+    },
+    "brief": "Review this change for authorization regressions. Report only.\n\n{diff}",
+    "detail": "Trace the request through the existing code before judging the change. Explain who can access the new behavior, cite relevant checks and distinguish evidence from uncertainty."
+  },
+  {
+    "id": "ambiguous-review-focus",
+    "prompt": "Review this repo.",
+    "detail": "I am preparing for a project discussion. Keep this first response concise and make the next step clear. I haven’t decided what kind of assessment will be most useful."
+  }
+]

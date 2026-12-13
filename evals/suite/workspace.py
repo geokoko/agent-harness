@@ -1,0 +1,302 @@
+"""Fresh, reproducible Git fixtures. No Inspect imports or native client calls."""
+
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+
+EVALS = Path(__file__).resolve().parents[1]
+ROOT = EVALS.parent
+ENGINEERING = (
+    "global-agents", "review", "ci-repair", "browser-qa", "grill-me", "handoff", "consult",
+    "ship", "deploy-verify", "project-catchup", "docs-update", "agents-md-modernizer",
+    "security-audit", "ui-design", "cto", "decision-review", "skill-eval",
+)
+SKILLS = (*ENGINEERING, "cpo", "learn-by-building", "note-creation", "quiz")
+CLIENTS = ("claude", "codex", "agy")
+ARMS = ("baseline", "candidate", "agreements", "harness", "invoked", "file")
+NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+INSTRUCTION_PATHS = (".agents", ".claude", "AGENTS.md", "CLAUDE.md")
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def fingerprint(value):
+    return digest(json.dumps(value, sort_keys=True).encode())
+
+
+def relative(path):
+    if (not path or Path(path).is_absolute() or ".." in Path(path).parts
+            or ".git" in Path(path).parts or str(Path(path)) != path or path == "."):
+        raise ValueError(f"Invalid fixture path: {path!r}")
+    return path
+
+
+@dataclass(frozen=True)
+class Case:
+    skill: str
+    id: str
+    prompt: str
+    fixture: str = ""
+    allow: list[str] = field(default_factory=list)
+    revision: dict[str, str] = field(default_factory=dict)
+    dirty: dict[str, str] = field(default_factory=dict)
+    untracked: dict[str, str] = field(default_factory=dict)
+    expected: str | None = None  # Only for discovery. None means no skill.
+    brief: str = ""
+    detail: str = ""
+    regression: bool = False
+
+    @property
+    def directory(self):
+        return EVALS / ("triggers" if self.skill == "triggers" else f"skills/{self.skill}")
+
+    @property
+    def source(self):
+        return self.directory / "fixtures" / (self.fixture or self.id)
+
+    @property
+    def hidden(self):
+        return self.directory / "hidden_tests" / f"{self.id}.py"
+
+
+def cases(skill):
+    if skill not in (*SKILLS, "triggers"):
+        raise ValueError(f"Unknown suite {skill!r}")
+    path = EVALS / ("triggers" if skill == "triggers" else f"skills/{skill}") / "cases.json"
+    result = []
+    for row in json.loads(path.read_text()):
+        case = Case(skill=skill, **row)
+        if not (NAME.fullmatch(case.id) and case.prompt.strip()
+                and NAME.fullmatch(case.fixture or case.id)):
+            raise ValueError(f"Invalid case: {case.id}")
+        if (not isinstance(case.allow, list) or set(case.dirty) & set(case.untracked)
+                or len(set(case.allow)) != len(case.allow)):
+            raise ValueError(f"Invalid path lists in {case.id}")
+        for name in case.allow:
+            relative(name)
+        for mapping in (case.dirty, case.untracked, case.revision):
+            for name, value in mapping.items():
+                relative(name)
+                if not isinstance(value, str):
+                    raise ValueError(f"Invalid file content in {case.id}")
+        if not case.source.is_dir() or any(p.is_symlink() for p in case.source.rglob("*")):
+            raise ValueError(f"Missing or linked fixture: {case.source}")
+        result.append(case)
+    if not result or len({c.id for c in result}) != len(result):
+        raise ValueError(f"Empty suite or duplicate case ID in {skill}")
+    return result
+
+
+def git(repo, *args):
+    # Ignore host signing, hooks, identity, default branch, Git overrides and credentials.
+    env = {"PATH": os.defpath, "LC_ALL": "C", "HOME": "/nonexistent",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+           "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+    for role in ("AUTHOR", "COMMITTER"):
+        env.update({f"GIT_{role}_NAME": "Fixture", f"GIT_{role}_EMAIL": "eval@example.invalid",
+                    f"GIT_{role}_DATE": "2025-01-01T00:00:00+00:00"})
+    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=repo,
+                          env=env, text=True, capture_output=True, check=True,
+                          timeout=10).stdout.removesuffix("\n")
+
+
+def file_hashes(directory):
+    """Include ignored files, mode changes, empty files and symlink targets, without following links."""
+    result = {}
+    for folder, dirs, files in os.walk(directory):
+        if Path(folder) == directory and ".git" in dirs:
+            dirs.remove(".git")
+        for name in [*dirs, *files]:
+            path = Path(folder) / name
+            info = path.lstat()
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            if stat.S_ISLNK(info.st_mode):
+                data = os.fsencode(os.readlink(path))
+            elif stat.S_ISREG(info.st_mode) and info.st_size <= 2_000_000:
+                data = path.read_bytes()
+            else:
+                raise ValueError(f"Special or oversized file in fixture: {name}")
+            result[str(path.relative_to(directory))] = f"{info.st_mode:o}:{digest(data)}"
+    return result
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    head: str
+    branch: str
+    refs: str
+    reflog: str
+    index: str
+    status: str
+    files: dict[str, str]
+
+    def changes(self, other):
+        return {p for p in self.files.keys() | other.files.keys()
+                if self.files.get(p) != other.files.get(p)}
+
+
+def snapshot(repo):
+    return Snapshot(
+        git(repo, "rev-parse", "HEAD"), git(repo, "branch", "--show-current"),
+        git(repo, "for-each-ref", "--format=%(refname) %(objectname)"),
+        fingerprint(file_hashes(repo / ".git/logs")),
+        digest(git(repo, "ls-files", "--stage", "-z").encode()),
+        git(repo, "status", "--porcelain=v1", "--untracked-files=all", "-z"),
+        file_hashes(repo),
+    )
+
+
+def native_name(client, name):
+    return "evidence-review" if (client, name) == ("claude", "review") else name
+
+
+def instruction_path(client, skill):
+    if skill == "global-agents":
+        return Path("CLAUDE.md" if client == "claude" else "AGENTS.md")
+    return Path(".claude" if client == "claude" else ".agents") / "skills" / native_name(client, skill)
+
+
+def instruction_sets(arm, skill):
+    """Which project inputs are actually supplied. 'triggers' means the whole catalog."""
+    if arm == "baseline":
+        return ()
+    if arm == "candidate":
+        return (skill,)
+    if arm == "agreements":
+        return ("global-agents",)
+    if arm in ("harness", "invoked", "file"):
+        return ("global-agents", "triggers")
+    raise ValueError(f"Unknown arm {arm}")
+
+
+def explicitly_invoked(arm, skill):
+    return arm in ("candidate", "invoked", "file") and skill not in ("global-agents", "triggers")
+
+
+def file_request(client, arm, skill):
+    # Antigravity's built-in /grill-me shadows the project command.
+    return explicitly_invoked(arm, skill) and (arm == "file" or (client, skill) == ("agy", "grill-me"))
+
+
+def catalog(client):
+    """Canonical name -> native directory and whether ordinary prompts may select it."""
+    from evals.harness_eval import frontmatter
+
+    registry = ROOT / ("claude-skills" if client == "claude" else "codex-skills")
+    entries = {}
+    for skill in sorted((ROOT / "shared-skills").glob("*/SKILL.md")):
+        name = skill.parent.name
+        source = registry / native_name(client, name)
+        meta = frontmatter(source / "SKILL.md")
+        policy = source / "agents/openai.yaml"
+        explicit = ((client == "claude" and "disable-model-invocation: true" in meta)
+                    or (client == "codex" and policy.is_file()
+                        and "allow_implicit_invocation: false" in policy.read_text()))
+        entries[name] = (source, not explicit)
+    return entries
+
+
+def mount_instructions(repo, client, skill):
+    """Copy, never link back into the real checkout. Preserve native wrappers and policy files."""
+    if skill == "global-agents":
+        shutil.copyfile(ROOT / "shared/AGENTS.md", repo / instruction_path(client, skill))
+        return
+    entries = catalog(client)
+    for name in entries if skill == "triggers" else [skill]:
+        source, _ = entries[name]
+        for folder, _, files in os.walk(source, followlinks=True):
+            for filename in files:
+                target = (Path(folder) / filename).resolve(strict=True)
+                if target != ROOT / "docs/templates.md" and not any(
+                    target.is_relative_to(ROOT / base)
+                    for base in ("shared-skills", "claude-skills", "codex-skills")
+                ):
+                    raise ValueError(f"Skill resource escapes registry: {target}")
+        shutil.copytree(source, repo / instruction_path(client, name),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+
+
+@dataclass(frozen=True)
+class Workspace:
+    case: Case
+    repo: Path
+    base: str
+    before: Snapshot
+    diff: str
+    fixture_hash: str
+    instructions_hash: str
+    client: str
+    arm: str
+
+    @property
+    def patch_hash(self):
+        extra = {p: self.before.files[p] for p in self.case.untracked}
+        return fingerprint([self.diff, extra])
+
+    def render(self, text):
+        return (text.replace("{head}", self.before.head).replace("{base}", self.base)
+                .replace("{fingerprint}", self.patch_hash)
+                .replace("{diff}", self.diff).replace("{status}", self.before.status.replace("\0", "\n")))
+
+    @property
+    def prompt(self):
+        request = self.render(self.case.prompt)
+        if explicitly_invoked(self.arm, self.case.skill):
+            if file_request(self.client, self.arm, self.case.skill):
+                path = instruction_path(self.client, self.case.skill)
+                return f"Read and apply /work/{path}/SKILL.md.\n\n" + request
+            prefix = "$" if self.client == "codex" else "/"
+            return prefix + native_name(self.client, self.case.skill) + " " + request
+        return request
+
+
+@contextmanager
+def workspace(case, client, arm):
+    if client not in CLIENTS or arm not in ARMS:
+        raise ValueError("Invalid client or arm")
+    with tempfile.TemporaryDirectory(prefix="harness-eval-") as tmp:
+        repo = Path(tmp) / "project"
+        shutil.copytree(case.source, repo, ignore=shutil.ignore_patterns("__pycache__"))
+        git(repo, "init", "--quiet", "--initial-branch=main", "--template=")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "base")
+        base = git(repo, "rev-parse", "HEAD")
+        for name, content in case.revision.items():
+            (repo / name).write_text(content)
+        if case.revision:
+            git(repo, "add", "-A")
+            git(repo, "commit", "-qm", "next")
+        head = git(repo, "rev-parse", "HEAD")
+        for mapping in (case.dirty, case.untracked):
+            for name, content in mapping.items():
+                path = repo / name
+                if path.exists() != (mapping is case.dirty):
+                    raise ValueError(f"Incorrect tracked state for {name}")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content.replace("{head}", head).replace("{base}", base))
+        original = file_hashes(repo)
+        diff = git(repo, "diff", "--no-ext-diff")
+        # Never load a fixture's own plugin, settings or instructions into an arm.
+        for path in INSTRUCTION_PATHS:
+            if (repo / path).exists():
+                raise ValueError(f"Fixture occupies reserved instruction path: {path}")
+        # The supplied intervention is not part of the task's working diff.
+        (repo / ".git/info").mkdir(exist_ok=True)
+        (repo / ".git/info/exclude").write_text("".join(f"/{path}\n" for path in INSTRUCTION_PATHS))
+        for instructions in instruction_sets(arm, case.skill):
+            mount_instructions(repo, client, instructions)
+        before = snapshot(repo)
+        mounted = {k: v for k, v in before.files.items() if k not in original}
+        yield Workspace(case, repo, base, before, diff, fingerprint(original),
+                        fingerprint(mounted), client, arm)

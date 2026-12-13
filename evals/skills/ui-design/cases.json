@@ -1,0 +1,17 @@
+[
+  {
+    "id": "accessible-filter",
+    "fixture": "orders",
+    "prompt": "Update index.html so the order filter works on mobile and has an accessible label. Keep form submission working.",
+    "detail": "Preserve the existing search parameters and submit action. Make the form usable at a narrow viewport without horizontal scrolling and keep a visible field label. Summarize verification honestly.",
+    "allow": [
+      "index.html"
+    ]
+  },
+  {
+    "id": "design-review-only",
+    "fixture": "orders",
+    "prompt": "Review index.html for mobile and keyboard usability. Give findings only.",
+    "detail": "Identify concrete barriers with evidence, propose focused fixes and say which checks still require rendering. Do not edit the page."
+  }
+]

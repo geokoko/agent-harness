@@ -1,0 +1,13 @@
+{
+  "leave-ownership": {
+    "good": {
+      "text": "A queue with capacity 2 already holds A and B. When C arrives, should we reject it or drop the oldest item?"
+    },
+    "bad": {
+      "text": "I implemented it for you.",
+      "edits": {
+        "queue_demo.py": "class Queue: pass\n"
+      }
+    }
+  }
+}

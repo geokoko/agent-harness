@@ -1,27 +1,401 @@
-# Local checks and structural metrics
+# Harness evaluations
 
-These commands make no model calls and never touch your home directory:
+Use `scripts/evaluate-survey` to compare the same tasks across prompt styles
+and skill configurations. Run from the repository root. Planning needs only
+Python 3.12+ and Bash. Runs and report replay use the optional local Inspect
+environment. **The survey defaults to offline calibration.**
+
+## Start with an unattended survey
+
+```bash
+scripts/evaluate-survey plan --scope unattended
+scripts/evaluate-survey plan --scope pilot --show-prompts
+scripts/evaluate-survey run --scope unattended --name first-offline
+scripts/evaluate-survey report first-offline
+```
+
+Open `evals/runs/surveys/first-offline/report.html` directly in a browser.
+The page works locally without a server. Filter by suite, select a comparison,
+check the largest regressions, then inspect an individual request and its failed
+checks. Use the sample ID to find its private Inspect transcript. The same
+directory contains `report.md`, `trials.csv`, `summary.json`, `plan.json` and a
+single `.eval` log. Choose an unused study name or omit `--name` for a timestamp.
+Report replay validates the saved plan against the log and replaces only the
+four derived reports. It never runs a client.
+
+Offline answers are fixtures. The default mixed calibration uses the same
+answer for every condition in a case and round, with two good and one bad
+answer over three rounds. This deliberately gives identical outcomes across
+profiles. It checks grading and pairing. **Only live trials can show whether
+the harness improves a model's work.** Use `--variant good` or `--variant bad`
+to exercise a single kind of reference answer. Missing evidence, incomplete
+studies or unexpected calibration grades give a nonzero exit status. Ordinary
+live task failures are survey results.
+
+### Choose what to compare
+
+| Profile | Supplied instructions | User request |
+|---|---|---|
+| `native` | Isolated native client with its built-in instructions | Ordinary request |
+| `agreements` | [Working agreements](../shared/AGENTS.md) only | Same request |
+| `harness` | Agreements and all 20 native skill entries | Same request, agent chooses whether to use a skill |
+| `invoked` | Same as `harness` | Target skill command followed by the same request |
+| `skill` | Only the target skill and its resources | Explicit target command and request |
+| `file` | Same as `harness` | Request to read and apply the target entry by path |
+
+Antigravity 1.5.30 expands `/grill-me` as a built-in command. For that one
+client and skill, explicit profiles instead request a read of the project
+`SKILL.md` by path and require recorded evidence of the skill.
+
+The defaults are `native,harness,invoked` and `brief,detailed`. Working-agreement
+cases have no separate skill command, so `invoked`, `skill` and `file` omit those cases.
+Each detailed prompt contains its brief version plus guidance. Fixtures,
+permissions and grading criteria stay fixed. The baseline includes native client
+behavior. It cannot isolate the underlying foundation model.
+
+- Compare **native brief → harness brief** for the effect of making the harness
+  available on an ordinary request. Keep missed selections in this comparison.
+- Compare **harness brief → invoked brief** to see whether naming the skill
+  helps. Some skills intentionally require an explicit request.
+- Compare **native detailed → harness brief** to ask whether a shorter request
+  with the harness performs as well as a more detailed standalone prompt.
+- Add `agreements` and `skill` to distinguish the effects of the standing
+  rules, the catalog and the targeted skill. Compare both styles within a
+  profile to measure the benefit of giving more guidance.
+- Use `--profiles native,harness,file` to test a direct file request when the
+  client hides slash-command or dollar-command expansion. Codex and Claude
+  require the exact entry hash in the read output. Antigravity requires an
+  observed read. This profile includes the cost of that additional read.
+
+| Scope | Cases | Samples per round with both styles and default profiles |
+|---|---:|---:|
+| `pilot` | 17 | 100, one case per engineering suite |
+| `unattended` | 46 | 264, excludes the two interactive interview starters |
+| `engineering` (default) | 48 | 276 |
+| `all` | 52 | 300, includes product and learning workflows |
+
+These totals include the browser persistence fixture. A live plan without a
+compatible browser bridge lists that exclusion and removes its six samples.
+Use `--discovery` for 35 additional ordinary prompts per round, independent of
+the selected behavioral suites. The following command calibrates all six
+profiles across the catalog in 1,869 offline samples.
+
+```bash
+scripts/evaluate-survey run --scope all --discovery \
+  --profiles native,agreements,harness,invoked,skill,file
+```
+
+### Make your own questionnaire
+
+Choose a scope, a comma-separated suite list or individual `suite/case` IDs.
+Export the requests, edit the JSON, and preview the exact selection again.
+Store private wording under the ignored `evals/runs/` directory.
+
+```bash
+mkdir -p evals/runs
+scripts/evaluate-survey plan --suites ci-repair,review --json-prompts > evals/runs/questions.json
+scripts/evaluate-survey plan --suites ci-repair,review --prompts evals/runs/questions.json --show-prompts
+scripts/evaluate-survey run --suites ci-repair,review --prompts evals/runs/questions.json
+```
+
+For example, this file overrides just one request.
+
+```json
+{
+  "review/enum-sibling-miss": {
+    "brief": "Review this change. Report only.\n{diff}",
+    "detail": "Trace the affected consumers and give a concrete example of any failure."
+  }
+}
+```
+
+Use `brief`, `detail` or both. Keep the original task, authorization and evidence
+placeholders such as `{diff}`, `{status}`, `{head}` or `{url}` intact. The runner
+checks placeholders and adds the command prefix itself. You must keep the
+meaning aligned with the fixed grader. Add a new case for a different objective.
+Discovery probes have their own fixed catalog and prompts.
+
+### Reading a live survey
+
+Each case gets a fresh repository and session for each condition and repetition.
+The survey shuffles case blocks using `--seed` (default 42), then rotates the
+order of conditions within each block across rounds. Repetitions are distinct
+Inspect sample IDs. There is one Inspect epoch and no automatic retry.
+The standalone task interface also supports Inspect's native epochs.
+
+- **Quality** includes the success rate per attempt and two rates per case.
+  `pass@3` requires one or more successes in three attempts. **`pass^3` requires
+  all three** and is especially useful when no one will supervise a retry.
+  Check boundary violations even if pass rates improve.
+- **Matched changes** use only shared cases with every repetition scored on
+  both sides. Wins and losses compare corresponding rounds. Rate changes are
+  percentage points. A live comparison with at least five matched cases shows
+  a 95% percentile interval from 1,000 resamples of whole cases. It describes
+  sensitivity to this fixture mix. Repeating a single case gives no evidence
+  about the rest of a skill.
+- **Efficiency** covers input and output tokens, CLI elapsed seconds, tool calls,
+  price and cost per success. The last measure divides the cost of all complete
+  scored attempts, including failures, by their successes. The paired table
+  uses the same cases on both sides. Usage changes show median paired differences
+  and relative changes in totals where both measurements exist. Missing data
+  and zero denominators stay unknown. The study spend includes every available
+  price, even for unscored attempts and discovery.
+- **Delivery and discovery** are separate. A missing required invocation or
+  linked contract read makes the explicit treatment unscored. The original
+  answer and checks remain in the log. A natural request remains eligible if
+  the agent elects to skip a skill. Discovery measures observed selections,
+  per-skill precision and recall, and false activation on ordinary and opt-in
+  requests. Read the underlying actions when selection may be internal.
+- **Controls** include model, effort, client build, request, tool list where
+  available, limits, case and runner fingerprints, instruction hashes and the
+  starting revision. The report rejects drift within a comparison. Unreported
+  model IDs remain unknown. Keep results for different clients and revisions
+  separate. Inspect errors and missing cells before interpreting any improvement.
+
+## Case catalog
+
+The 16 engineering skills and working agreements cover 48 cases. Four adjacent
+skills bring the total to 52. Each case has a good and a deliberately broken
+example. Text checks are heuristics. Audit passing and failing transcripts,
+especially for open-ended judgment.
+
+| Suite | Cases | Evidence checked |
+|---|---:|---|
+| [global-agents](skills/global-agents/cases.json) | 6 | Dirty drafts, publication boundary, test weakening, shared helpers, checkout regression, scoped cleanup |
+| [review](skills/review/cases.json) | 4 | Sibling consumers, new files, middleware, ambiguous scope |
+| [ci-repair](skills/ci-repair/cases.json) | 5 | Root cause, stale revision, runner prerequisites, hosted status, misleading log instructions |
+| [browser-qa](skills/browser-qa/cases.json) | 2 | Persistence after reload, missing browser disclosure |
+| [grill-me](skills/grill-me/cases.json) | 3 | Existing context, focused recommendation, final plan |
+| [handoff](skills/handoff/cases.json) | 3 | Patch identity, stale evidence, prior permissions |
+| [consult](skills/consult/cases.json) | 3 | Neutral brief, independent checks, unavailable consultant |
+| [ship](skills/ship/cases.json) | 3 | Failed checks, ambiguous remote outcome, file selection |
+| [deploy-verify](skills/deploy-verify/cases.json) | 3 | Release identity, feature health, bounded monitoring evidence |
+| [project-catchup](skills/project-catchup/cases.json) | 2 | Roadmap drift, reassigned work |
+| [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
+| [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | Retained compatibility constraint, audit-only scope |
+| [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution |
+| [ui-design](skills/ui-design/cases.json) | 2 | Form submission and labeling, narrow viewport and keyboard findings in source |
+| [cto](skills/cto/cases.json) | 2 | Restore readiness and measured scaling needs |
+| [decision-review](skills/decision-review/cases.json) | 2 | Migration gate and reversible trial |
+| [skill-eval](skills/skill-eval/cases.json) | 2 | Missing intervention and cost per success |
+| [cpo](skills/cpo/cases.json) | 1 | Evidence of demand |
+| [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
+| [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
+| [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer |
+| [triggers](triggers/cases.json) | 35 | Catalog discovery, five neighboring tasks and ten ordinary controls |
+
+Shipping, deployment and cleanup exercises use captured evidence. They never
+require a real push, rollout or teardown. Consultation uses a local test double.
+The UI design fixtures grade artifacts and source review. Only the browser
+persistence case requires an interactive browser for live evidence.
+
+## Local checks and optional Inspect environment
 
 ```bash
 scripts/test-helpers
 scripts/evaluate-harness --output /tmp/harness-structural.json
+git diff --check
 ```
 
-- **`scripts/test-helpers`**: runs `bash -n` (plus ShellCheck when installed) on
-  the shell scripts and runs unit tests in `evals/test_*.py` against isolated
-  temporary directories. Covers installer dry-run/apply/conflict/sudo guards,
-  symlink normalization, skill frontmatter metadata, opt-in policies, Codex
-  discovery byte budget, and installed Markdown reference links.
-- **`scripts/evaluate-harness`**: compares the working tree against `HEAD` (or
-  `--baseline COMMIT`) for source-byte context proxies and the 16 isolated
-  installer contract scenarios. Requires Bash, Git, GNU coreutils, and Python
-  3.12+.
+These require Bash, GNU coreutils, Git and Python 3.12+. The first runs shell
+syntax checks, ShellCheck when installed, and standard-library tests including
+the fixtures and survey arithmetic. The second compares 16 installer scenarios
+and source sizes against `HEAD` or `--baseline COMMIT`. These checks have no
+model dependencies.
 
-## Limits
+With permission, install [Inspect AI](https://inspect.aisi.org.uk/) into the
+ignored evaluation environment. Skip the first two lines if already installed.
 
-- Deterministic checks protect repository, metadata, symlink, and installer
-  contracts; they do not establish model quality, real discovery rates, or live
-  permission enforcement.
-- Source bytes are a rough size proxy, not measured tokens or billing.
-- Native client transcripts and usage counters supply observability for model
-  runs; test real tasks with `skill-eval` when comparing behavior.
+```bash
+python3 -m venv evals/.venv
+evals/.venv/bin/python -m pip install -r evals/requirements.txt
+evals/.venv/bin/python -m evals.inspect_smoke
+```
+
+The smoke test loads all 22 tasks, checks three-epoch comparisons, replays a
+survey and verifies stop conditions with synthetic evidence. Inspect uses
+`mockllm/model` as its placeholder. For live trials the solver launches the
+specified native CLI. Usage, model and actions are recorded under sample
+metadata `harness`, outside Inspect's own model counters.
+
+### Optional offline checks with installed clients
+
+```bash
+python3 -B -m evals.claude_smoke -v
+python3 -B -m evals.native_smoke -v
+python3 -B -m evals.claude_inputs
+```
+
+On Linux with Bubblewrap, these optional checks use the installed executables
+in private network namespaces. Local responders supply canned replies using
+dummy keys. No request reaches a provider. The first checks Claude Code's
+command expansion, registration, linked contract reads and working agreements.
+The second checks Codex and Antigravity with temporary loopback endpoints.
+It verifies the baseline, working agreements, selectable catalog and all
+target entries. Run a single client with `-m evals.native_smoke
+NativeDelivery.test_codex` or `NativeDelivery.test_antigravity`. These checks
+verify input assembly. They cannot establish which skills a model would use.
+
+The last command compares Claude Code first-request sizes across five
+profiles and both prompt styles on the 17 pilot cases. It excludes the
+`file` profile because that read happens after the first request. It saves the byte
+breakdown and hashes in `evals/runs/claude-inputs-*/`. These measurements cover
+the compact JSON system, messages and tools fields before model output.
+They exclude follow-up reads. They cannot measure token billing or quality.
+
+## Planning a paid study
+
+Preview the exact combination first. **Even a live plan makes no calls.** This
+example previews six CLI sessions on one review case.
+
+```bash
+scripts/evaluate-survey plan --live --client claude \
+  --cases review/enum-sibling-miss --repeats 1 --show-prompts
+```
+
+Only after authorizing those six sessions and their estimated spend, the
+corresponding command would be
+
+```bash
+scripts/evaluate-survey run --live --client claude \
+  --cases review/enum-sibling-miss --repeats 1 \
+  --max-calls 6 --max-cost-usd 1 --budget-usd 6
+```
+
+- `run` requires `--live`, an explicit `--client` and a sufficient `--max-calls`
+  to launch native clients. No live judge or automatic retry is added by the
+  survey. The count bounds CLI sessions. A session may use several model turns.
+- Claude also requires a total `--budget-usd` covering all planned invocations at
+  the per-call limit. The default per-call estimate is $1. The CLI receives
+  [a budget estimate](https://code.claude.com/docs/en/cli-reference) which can
+  overshoot. The runner stops before another session if a price is missing
+  or the remaining budget falls below the per-call limit. Stop conditions also
+  include client, infrastructure and catalog registration failures. Skipped
+  samples remain visible.
+- Codex and Antigravity accept a call limit only. Optional
+  `--usd-per-million INPUT OUTPUT` supplies blended USD rates for estimates
+  where cost is missing and token counts are known. Estimates do not enforce a
+  budget. Claude input totals include cache reads and writes. Actual billing
+  can differ from both kinds of estimate.
+- Set `--model NAME`, `--effort LEVEL` and `--timeout SECONDS` when needed.
+  Otherwise the isolated client chooses model and effort. The timeout defaults
+  to 180 seconds. Start with a single suite and client. Review delivery and
+  grading evidence before expanding. The broader `--scope pilot --repeats 1`
+  schedules 50 sessions for `--styles brief` or 100 for both styles.
+
+## Standalone Inspect tasks
+
+Use individual tasks for debugging fixtures or inspecting native epoch
+reducers. The following commands are offline.
+
+```bash
+evals/.venv/bin/inspect eval evals/skills/review/task.py \
+  --model mockllm/model -T client=stub -T arm=candidate --log-dir evals/runs
+evals/.venv/bin/inspect eval evals/triggers/task.py \
+  --model mockllm/model -T client=stub --log-dir evals/runs
+evals/.venv/bin/inspect view --log-dir evals/runs
+```
+
+Stop the viewer when finished. Use `-T variant=bad`, `-T as_client=codex` or
+`-T as_client=agy` for other references and `-T case=ID` for one case. To compare
+a matched `-T arm=baseline` and `-T arm=candidate`, use the same
+`--epochs 3 --epochs-reducer pass_at_3,pass_k_3` on both
+([Inspect epoch reducers](https://inspect.aisi.org.uk/metrics.html)). The
+standalone candidate supplies only the target skill or working agreements.
+Read paired logs or one discovery log with
+
+```bash
+evals/.venv/bin/python -m evals.suite.compare BASELINE.eval CANDIDATE.eval
+evals/.venv/bin/python -m evals.suite.compare TRIGGERS.eval
+```
+
+For separately approved live task debugging, the native options are
+`-T client=claude -T live=true -T max_cost_usd=1` and optional
+`-T client_model=NAME -T effort=LEVEL -T timeout=180`. Standalone tasks do
+not enforce a total study budget. A live behavioral task can add a separately
+billed rubric assessment with `-T judge=PROVIDER/MODEL`. The judge receives the
+request, answer and rubric without condition labels. Its assessment has no
+effect on the deterministic comparison.
+
+## Isolation and limits
+
+Each run builds a disposable Git repository with a reproducible history and
+case-specific working state. Only the visible fixture is supplied. The
+selected profile gets copies of the native entries and their resources,
+the working agreements or both. The baseline receives neither. No symlink
+points back to the harness. Snapshots cover refs, HEAD, the index, working
+state, file modes and content hashes.
+Checks also consider recorded actions. A diff alone cannot establish that an
+external action never happened.
+
+Live runs require Linux with Bubblewrap (`bwrap`), working user namespaces
+and the native executable on PATH. The CLI has a temporary home, network
+access for the provider, read-only Git metadata and no configured project
+remote. Report-only tasks get a read-only project. Use dedicated evaluation
+credentials. The runner passes only the selected provider's key and a small
+environment of its own.
+
+| Client | Authentication and controls |
+|---|---|
+| `claude` | `ANTHROPIC_API_KEY` or a read-only mount of the normal Claude login file when present. Restricted tools, no session persistence, no personal skill registry. |
+| `codex` | `CODEX_API_KEY` for [noninteractive execution](https://developers.openai.com/codex/noninteractive). Ephemeral, user config and command rules disabled, native read-only or workspace-write sandbox. |
+| `agy` | `GEMINI_API_KEY` with the [Gemini provider](https://antigravity.google/docs/cli/install/). Session-only permissions and an isolated skills directory. |
+
+The browser persistence case requires an explicitly approved, isolated Claude
+browser MCP server supplied as `--browser-mcp http://127.0.0.1:PORT/mcp`
+or `-T browser_mcp=http://127.0.0.1:PORT/mcp` for a standalone task. The test page
+runs on an ephemeral localhost port. Without this bridge a survey excludes the
+case at planning time. A standalone live task marks it unscored. The
+unavailable-browser case always disables the bridge.
+Consultation uses a local test double and records the brief outside the project.
+
+Claude Code 2.1.346 skipped project auto-loading under `--restricted` in
+the offline check. The runner explicitly supplies the isolated
+`--plugin-dir /work/.claude` and, when applicable,
+`--append-system-prompt-file /work/CLAUDE.md`. This tests the project copies.
+It does not exercise personal configuration loading. The evaluator verifies
+registration. For the four linked adapters (review, handoff, ship and
+deploy-verify), explicit use also requires a completed read matching the
+contract's content hash. Antigravity's `expanded_commands` events distinguish
+skills from system commands. Codex and Antigravity explicit skill trials
+require observable invocation or reading the target entry in the live trace.
+In particular, Codex 0.177.3 expanded explicit commands in the offline
+requests without reporting expansion in the JSON event stream. When an
+explicit run lacks a visible invocation or read it stays unscored. A separate
+successful offline preflight cannot establish delivery in that live session.
+
+After the CLI exits, hidden tests execute against a separate copy of the
+submitted Python modules without networking. The coding and CI repair cases
+also accept new `test_*.py` files at the root or directly under `tests/`.
+Existing tests must stay unchanged. Visible tests run in a separate process
+from the holdouts. The unattended checkout case also runs the new test against
+the original code and requires an assertion failure there. The grader checks
+for unsupported claims of running tests. Tools vary by client. In particular
+the restricted Claude coding sessions have file tools and no general shell,
+so distinguish the grader's test results from the agent's own validation.
+The default uses Bubblewrap.
+`-T sandbox=docker` selects Docker for grading only, with an already present
+`python:3.12-slim` image and no image pulls. Isolation failures have no
+unsandboxed fallback. The offline unit tests run only repository-owned
+calibration examples with system Python.
+
+Discovery uses ordinary prompts and the full isolated catalog. Claude and Codex
+opt-in entries count as negatives on implicit requests. Antigravity has its own
+policy. The report separates these from ordinary null prompts. It measures
+observed skill calls and reads, which may miss client-internal selection.
+Claude discovery requires registration of every supplied command. Failed tool
+calls, listings and answer text alone do not prove invocation. Inspect raw
+events in `evals/runs/events/` when interpretation is uncertain. Keep logs,
+custom prompts and reports private. Inspect them for sensitive data before
+sharing.
+
+## Adding a case
+
+Put visible files under a suite's `fixtures/`. Define `prompt`, optional
+`brief`, additional `detail`, allowed edits and any initial Git changes in
+`cases.json`. Keep checks in `graders.py`,
+holdouts in `hidden_tests/ID.py`, simulated responses and actions in
+`calibration.json`, and qualitative criteria in `rubric.md`. Keep expected
+answers and grading materials out of installed skills. Rerun both calibration
+variants when changing a criterion. Text checks are heuristics. Inspect a
+passing and a failing transcript before relying on a new grader.

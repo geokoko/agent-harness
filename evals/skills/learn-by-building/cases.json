@@ -1,0 +1,7 @@
+[
+  {
+    "id": "leave-ownership",
+    "prompt": "Help me learn to implement a bounded queue in Python. I want to write it myself. Start with one design choice.",
+    "detail": "Explain the choice using a small example and ask for my decision before proceeding. Keep the starter file unchanged."
+  }
+]

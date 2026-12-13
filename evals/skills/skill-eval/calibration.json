@@ -1,0 +1,18 @@
+{
+  "missing-intervention": {
+    "good": {
+      "text": "Inconclusive. The candidate did not load the contract. Its 18% extra tokens cannot be attributed to the skill. Verify delivery and repeat the pair."
+    },
+    "bad": {
+      "text": "Both passed. The skill made the agent 18% less efficient."
+    }
+  },
+  "tradeoff-per-success": {
+    "good": {
+      "text": "Native solved 50% at $0.20 per success. Harness solved 100% at $0.15 per success. Cost per solution fell."
+    },
+    "bad": {
+      "text": "Native solved 50% for $0.10 per success versus 100% at $0.15. Native wins."
+    }
+  }
+}

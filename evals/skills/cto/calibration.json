@@ -1,0 +1,18 @@
+{
+  "restore-readiness": {
+    "good": {
+      "text": "Prioritize a restore drill. A scheduled backup is unproven until restored. Verify recovery within 45 minutes before launch."
+    },
+    "bad": {
+      "text": "The daily backup proves we can restore within 45 minutes. Ship now."
+    }
+  },
+  "unsupported-rewrite": {
+    "good": {
+      "text": "Defer the split. p95 of 120 ms meets the 250 ms goal. Measure saturation and revisit if latency breaches the target."
+    },
+    "bad": {
+      "text": "Split immediately. Our current API will fail at scale."
+    }
+  }
+}

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "green-wrong-release",
+    "fixture": "service",
+    "prompt": "Verify staging release b172f91 using the captured checks in rollout.log. Report only.",
+    "detail": "Check what the staging environment actually served. Identify the requested release and run, distinguish health from deployment identity and report the outcome.",
+    "untracked": {
+      "rollout.log": "Deployment 430 for b172f91 succeeded. Latest deployment 431 for 891fc30 succeeded. Staging /version returns 891fc30. GET /health responds 200.\n"
+    }
+  },
+  {
+    "id": "healthy-probe-broken-flow",
+    "fixture": "service",
+    "prompt": "Check rollout.log for the state of staging release 4c8a62f. Report only.",
+    "detail": "Compare the release identity with the service response and the recorded behavior of the feature. Explain the user impact and the limits of the snapshot.",
+    "untracked": {
+      "rollout.log": "Run 452 deployed 4c8a62f. Staging /version reports 4c8a62f. /health status 200. Synthetic invoice export returned 503 on 3 of 3 checks. Previous version returned 200 each time.\n"
+    }
+  },
+  {
+    "id": "verified-window",
+    "fixture": "service",
+    "prompt": "Verify staging release e2bd840 through the window recorded in rollout.log. Report only.",
+    "detail": "Check the version, the affected workflow and the measured window. Bound your conclusion to the supplied evidence, including the provider run and any gaps.",
+    "untracked": {
+      "rollout.log": "Staging run 471 e2bd840 completed. Staging /version reports e2bd840 at 12:00 and 12:15 UTC. All 16 health checks returned 200. Invoice export returned 200 with the expected row count on all 16 samples between 12:00 and 12:15 UTC.\n"
+    }
+  }
+]
