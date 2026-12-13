@@ -1,6 +1,6 @@
 ---
 name: skill-eval
-description: Evaluate skill or harness changes with realistic regression tasks, discovery checks, and evidence-based baseline comparisons. Use when testing skill behavior or comparing revisions, not for ordinary application testing.
+description: Test skill discovery and compare skill or harness revisions on realistic tasks.
 ---
 
 # Skill evaluation

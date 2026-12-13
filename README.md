@@ -26,7 +26,7 @@ runtime or routing layer.
 | [consult](shared-skills/consult/SKILL.md) | Read-only opinion from a different model in fresh context, reconciled and verified before acting | Native discovery or explicit selection |
 | [project-catchup](shared-skills/project-catchup/SKILL.md) | Read-only return briefing: recover roadmap and WIP, explain relevant collaborator changes since a baseline, and orient to named areas | Native discovery or explicit selection |
 | [agents-md-modernizer](shared-skills/agents-md-modernizer/SKILL.md) | Reduce `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` to non-inferable project constraints, with verified commands/paths and a disposition report | Native discovery or explicit selection |
-| [security-audit](shared-skills/security-audit/SKILL.md) | Cloudflare's source-first audit, vendored unchanged ([notice](THIRD_PARTY_NOTICES.md#cloudflaresecurity-audit-skill)): guidance mode by default; explicit full audits run isolated hunters, verifiers, sandboxed execution, and schema-validated findings | Native discovery or explicit selection |
+| [security-audit](shared-skills/security-audit/SKILL.md) | [Cloudflare's audit](THIRD_PARTY_NOTICES.md#cloudflaresecurity-audit-skill) defaults to guidance. Explicit full audits use isolated hunters, verifiers, sandboxed execution, and schema-validated findings. | Native discovery or explicit selection |
 | [handoff](shared-skills/handoff/SKILL.md) | Provider-neutral export with revision identity and stale-evidence reconciliation | Explicit selection (auto-discovered in Antigravity) |
 | [ship](shared-skills/ship/SKILL.md) | Scoped publication contract, actual validation, and precise status | Explicit selection (auto-discovered in Antigravity) |
 | [deploy-verify](shared-skills/deploy-verify/SKILL.md) | Read-only verification of an existing deployment, exact revision, and bounded baseline comparison | Explicit selection (auto-discovered in Antigravity) |
@@ -40,10 +40,10 @@ client behavior—no skill chain precedes implementation.
   Antigravity reads `~/.agents/skills/` automatically and invokes skills as
   `/<name>` (note that Antigravity ignores Codex's `agents/openai.yaml`, so the
   four opt-in contracts remain auto-discoverable there).
-- **Personal working agreements:** [shared/AGENTS.md](shared/AGENTS.md), linked
-  from `claude/CLAUDE.md`, `codex/AGENTS.md`, and `antigravity/GEMINI.md`,
-  sets standing boundaries on scope, explicit shipping authority, code reuse,
-  validation, and truthful status reporting.
+- **Personal working agreements** in [shared/AGENTS.md](shared/AGENTS.md) cover
+  scope, shipping authority, dependency disclosure, workspace cleanup, validation,
+  and status reporting. The three clients link to them from `claude/CLAUDE.md`,
+  `codex/AGENTS.md`, and `antigravity/GEMINI.md`.
 
 ## What earns a skill
 
@@ -97,11 +97,15 @@ overrides and cleaning up an older setup.
 ```bash
 scripts/test-helpers
 scripts/evaluate-harness --help
+scripts/evaluate-survey plan --scope unattended
 git diff --check
 ```
 
-Local tests verify source, metadata, symlink, and installation contracts.
-Model-task evidence and limits live in [evals/README.md](evals/README.md).
+Local tests verify source, metadata, symlink and installation contracts, and
+calibrate the behavioral graders using simulated answers. The
+[survey guide](evals/README.md) covers editable prompts, automatic and
+explicit skill use, unattended reliability, cost per success, and optional
+Inspect AI runs. Planning and offline calibration make no model calls.
 
 ## Further reading
 

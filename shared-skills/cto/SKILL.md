@@ -1,6 +1,6 @@
 ---
 name: cto
-description: Lead technical direction, architecture, operational readiness, or engineering priorities, with execution only within granted scope.
+description: Set technical direction, architecture, reliability and engineering priorities.
 ---
 
 # Technical leadership

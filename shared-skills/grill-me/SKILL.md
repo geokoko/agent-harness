@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: Interview the user one question at a time with a recommended answer to resolve every design decision before writing a plan or spec. Use when the user asks to be grilled or interviewed to align on a plan or design; not for open-ended brainstorming, study quizzing, or plain implementation requests.
+description: Interview the user on request, one design decision at a time, before a plan or spec.
 ---
 
 # Design interview

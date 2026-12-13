@@ -1,6 +1,6 @@
 ---
 name: project-catchup
-description: Brief a user returning to a project after time away, recovering their previous WIP and roadmap, reconciling them with relevant repository and collaborator changes since a baseline, and orienting them to areas they name. Not for period retrospectives or plain code-explanation requests.
+description: Brief a returning contributor on unfinished work, project changes and next steps.
 ---
 
 # Project catch-up

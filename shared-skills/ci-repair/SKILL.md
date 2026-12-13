@@ -1,6 +1,6 @@
 ---
 name: ci-repair
-description: Diagnose and repair failing CI checks or pipeline jobs using the failing revision, logs, and relevant local reproduction.
+description: Diagnose or fix failing CI jobs from the tested revision and logs.
 ---
 
 # CI repair contract

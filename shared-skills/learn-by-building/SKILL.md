@@ -1,6 +1,6 @@
 ---
 name: learn-by-building
-description: Guide the user through an already chosen engineering task they ask to learn from, where they make key design decisions or write code, or you implement and then explain the decisions; not for choosing what to build or plain implementation requests.
+description: Teach a chosen coding task through guided practice or a worked implementation.
 ---
 
 # Learn by building

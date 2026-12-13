@@ -4,6 +4,8 @@
 
 - Preserve unrelated user work. Authorization persists within its stated scope;
   a review or diagnosis alone does not authorize edits, publication, or deployment.
+- Investigate and report significant out-of-scope problems without changing them.
+- Explain why a new dependency is needed before adding it.
 - Use the client's execution permissions for access and consequential actions.
 - Never commit, push, create/change/close a PR, merge, deploy, install, or
   change personal client configuration without an explicit request for that
@@ -15,23 +17,21 @@
   in the installed review skill (`evidence-review` in Claude Code, `review` in
   Codex and Antigravity).
 
-## Code changes
+## Runtime and workspace hygiene
 
-*(These preferences apply to implementation; they do not limit planning,
-investigation, debugging, review, or validation.)*
-
-- Reuse suitable existing project code, standard-library/platform features, and
-  maintained libraries when they are correct.
-- When existing code is incorrect or a better architecture is possible, fix or
-  replace it with the better design and explain why.
-- Otherwise follow project conventions and pick the simplest implementation that
-  satisfies the task and the project's design policy.
-- Add an abstraction or dependency only when current requirements justify it;
-  explain a new dependency and its purpose before adding it.
-- Fix what the task touches properly, including cleanup required by the
-  project's design policy. If you spot a significant problem elsewhere,
-  investigate and report it instead of changing it unasked.
-- Handle errors explicitly; fix the shared cause and inspect affected callers.
+- Before starting local servers or containers, note what is already running;
+  never stop pre-existing services or delete volumes on pre-existing/default
+  stacks without explicit authority.
+- Start ephemeral dev/test containers without boot persistence (`--rm` and
+  `--restart=no`, never `unless-stopped` or `always`), and give task-owned
+  Compose stacks a unique project name (`-p`).
+- Before final handoff—including after failure or abandonment—stop and remove
+  every background server, disposable container/Compose stack (including its
+  task-scoped volumes via `down --volumes --remove-orphans`), and temp scratch
+  directory you created, unless the user explicitly asked to keep it running.
+- Remove any temporary git worktree you created once its commits are pushed,
+  merged, or discarded; if unmerged user-requested work remains there, keep it
+  and report its exact path and diff.
 
 ## Questions, validation, and reporting
 

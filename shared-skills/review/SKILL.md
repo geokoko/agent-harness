@@ -1,6 +1,6 @@
 ---
 name: review
-description: Apply the personal evidence and report-only contract to an explicitly requested review.
+description: Report evidence-backed findings for explicitly requested reviews.
 ---
 
 # Review contract

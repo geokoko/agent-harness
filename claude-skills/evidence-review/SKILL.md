@@ -1,6 +1,6 @@
 ---
 name: evidence-review
-description: Apply the personal evidence and report-only contract to an explicitly requested review of code, a diff, a plan or another artifact.
+description: Report evidence-backed findings for explicitly requested reviews.
 disable-model-invocation: true
 ---
 

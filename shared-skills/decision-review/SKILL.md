@@ -1,6 +1,6 @@
 ---
 name: decision-review
-description: Brainstorm and pressure-test product or project ideas, including learning and weekend projects, or review a bounded go/no-go decision.
+description: Brainstorm project ideas, pressure-test options or assess a go/no-go decision.
 ---
 
 # Decision review

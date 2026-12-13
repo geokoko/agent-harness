@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Apply the personal publication contract to explicitly authorized commit, push or pull-request work.
+description: Handle explicitly authorized commits, pushes and pull requests.
 disable-model-invocation: true
 ---
 

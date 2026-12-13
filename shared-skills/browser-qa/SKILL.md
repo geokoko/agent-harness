@@ -1,6 +1,6 @@
 ---
 name: browser-qa
-description: Exercise web-app user journeys in a real browser, reproduce failures, and create regression tests or fixes when requested.
+description: Test web journeys in a real browser, reproduce bugs and verify fixes.
 ---
 
 # Browser journey verification

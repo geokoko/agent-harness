@@ -1,6 +1,6 @@
 ---
 name: deploy-verify
-description: Apply read-only verification to an explicitly requested existing deployment or monitoring window.
+description: Run read-only checks or monitoring on an existing deployment on request.
 ---
 
 # Deployment verification contract
