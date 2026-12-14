@@ -66,6 +66,9 @@ def preview(plan, show=False):
         print("The client may overshoot an estimate. Actual billing is separate.")
     elif plan["live"]:
         print("This client has no native dollar cap. Only the invocation count is bounded.")
+        if plan["client"] == "codex" and any(c["profile"] in ("invoked", "skill") for c in plan["sequence"]):
+            print("Warning: Codex JSONL hides $skill expansion; live invoked/skill runs are blocked on launch. "
+                  "Use --profiles native,harness,file.")
     by_suite = {}
     for cell in plan["sequence"]:
         suite = cell["case"].split("/")[0]

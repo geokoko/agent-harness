@@ -28,7 +28,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (17, 100), "engineering": (48, 276), "unattended": (46, 264), "all": (52, 300),
+            "pilot": (17, 100), "engineering": (50, 284), "unattended": (48, 272), "all": (54, 308),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -38,7 +38,7 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1005)
+        self.assertEqual(len(full["sequence"]), 1029)
         self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 105)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 50)
@@ -75,7 +75,10 @@ class StudyDesign(unittest.TestCase):
         for client in ("codex", "agy"):
             with self.assertRaises(ValueError):
                 design(client=client, live=True, budget_usd=6)
-            authorize(design(client=client, live=True, max_calls=6, targets=[REVIEW], repeats=1))
+            profiles = ["native", "harness", "file"] if client == "codex" else ["native", "harness", "invoked"]
+            authorize(design(client=client, live=True, max_calls=6, targets=[REVIEW], profiles=profiles, repeats=1))
+        with self.assertRaisesRegex(ValueError, "Codex JSONL"):
+            authorize(design(client="codex", live=True, max_calls=6, targets=[REVIEW], repeats=1))
         one = design(live=True, suites=["browser-qa"])
         self.assertEqual(len(one["questions"]), 1)
         self.assertIn("browser-qa/persistence-reload-trap", one["skipped"])
@@ -119,7 +122,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 52)
+            self.assertEqual(len(json.loads(path.read_text())), 54)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):

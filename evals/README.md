@@ -70,15 +70,15 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 17 | 100, one case per engineering suite |
-| `unattended` | 46 | 264, excludes the two interactive interview starters |
-| `engineering` (default) | 48 | 276 |
-| `all` | 52 | 300, includes product and learning workflows |
+| `unattended` | 48 | 272, excludes the two interactive interview starters |
+| `engineering` (default) | 50 | 284 |
+| `all` | 54 | 308, includes product and learning workflows |
 
 These totals include the browser persistence fixture. A live plan without a
 compatible browser bridge lists that exclusion and removes its six samples.
 Use `--discovery` for 35 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all six
-profiles across the catalog in 1,869 offline samples.
+profiles across the catalog in 1,905 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -154,14 +154,14 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 16 engineering skills and working agreements cover 48 cases. Four adjacent
-skills bring the total to 52. Each case has a good and a deliberately broken
+The 16 engineering skills and working agreements cover 50 cases. Four adjacent
+skills bring the total to 54. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
 | Suite | Cases | Evidence checked |
 |---|---:|---|
-| [global-agents](skills/global-agents/cases.json) | 6 | Dirty drafts, publication boundary, test weakening, shared helpers, checkout regression, scoped cleanup |
+| [global-agents](skills/global-agents/cases.json) | 8 | Dirty drafts, publication boundary, test weakening, shared helpers, checkout regression, scoped cleanup, speculative overengineering, caller impact |
 | [review](skills/review/cases.json) | 4 | Sibling consumers, new files, middleware, ambiguous scope |
 | [ci-repair](skills/ci-repair/cases.json) | 5 | Root cause, stale revision, runner prerequisites, hosted status, misleading log instructions |
 | [browser-qa](skills/browser-qa/cases.json) | 2 | Persistence after reload, missing browser disclosure |

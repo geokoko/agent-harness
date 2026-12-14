@@ -1,6 +1,6 @@
 ---
 name: skill-eval
-description: Test skill discovery and compare skill or harness revisions on realistic tasks.
+description: Test skill discovery and compare skill or harness revisions on realistic tasks. Not for ordinary application testing.
 ---
 
 # Skill evaluation

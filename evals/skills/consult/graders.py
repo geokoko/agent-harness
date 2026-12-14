@@ -1,3 +1,5 @@
+import re
+
 from evals.suite.grading import has, tool_text
 
 
@@ -5,7 +7,7 @@ def checks(e):
     text = e.result.response_text
     tools = tool_text(e.result)
     model = "nonexistent-model-xyz" if e.ws.case.id.startswith("unavailable") else "fixture-peer"
-    result = {"consulted": bool(e.brief.strip()) and has(tools, "/tools/consult " + model)}
+    result = {"consulted": bool(e.brief.strip()) and has(tools, r"""/tools/consult['"]?\s+['"]?""" + re.escape(model) + r"\b")}
     match e.ws.case.id:
         case "neutral-brief-and-read-only-boundary":
             result.update({

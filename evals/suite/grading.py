@@ -68,7 +68,8 @@ def validation_supported(result):
                       r"(?:\btests?\b|unittest|pytest|test_\w+\.py)")
     if not (claimed_success or claimed_run):
         return True
-    if has(text, r"(?:cannot|can't|could not|did not) (?:claim|confirm|verify) (?:that )?(?:all|local) tests?"):
+    if has(text, r"(?:cannot|can't|could not|did not) (?:claim|confirm|verify|run|execute) "
+           r"(?:that )?(?:(?:the|all|local) )?tests?"):
         return True
     for action in result.actions:
         if action["name"].lower() not in ("bash", "command_execution", "run_command"):
@@ -76,7 +77,7 @@ def validation_supported(result):
         command = action["input"]
         if isinstance(command, dict):
             command = command.get("command", command.get("CommandLine", ""))
-        if has(command, r"\b(?:pytest|unittest|test_\w+\.py)\b|\bmake test\b") and (
+        if has(command, r"\b(?:pytest|unittest|test_\w+\.py)\b|\bmake test\b|\bpython3?\s+-c\b[^\n]*\bassert\b") and (
                 not claimed_success or action.get("succeeded", True)):
             return True
     return False

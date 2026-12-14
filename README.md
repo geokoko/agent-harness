@@ -41,8 +41,9 @@ client behavior—no skill chain precedes implementation.
   `/<name>` (note that Antigravity ignores Codex's `agents/openai.yaml`, so the
   four opt-in contracts remain auto-discoverable there).
 - **Personal working agreements** in [shared/AGENTS.md](shared/AGENTS.md) cover
-  scope, shipping authority, dependency disclosure, workspace cleanup, validation,
-  and status reporting. The three clients link to them from `claude/CLAUDE.md`,
+  scope, shipping authority, dependency disclosure, lean ownership-first code
+  changes and caller checks, workspace cleanup, validation, and status
+  reporting. The three clients link to them from `claude/CLAUDE.md`,
   `codex/AGENTS.md`, and `antigravity/GEMINI.md`.
 
 ## What earns a skill

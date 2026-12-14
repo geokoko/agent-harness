@@ -36,7 +36,7 @@ def selected(actions, client, expanded_skills=(), *, reads_only=False):
         elif tool in ("command_execution", "bash", "run_command"):
             command = args.get("command", args.get("CommandLine", "")) if isinstance(args, dict) else args
             # A directory listing or a quoted mention is not a skill load.
-            if not re.search(r"(?:^|[\s'\"])(?:cat|head|sed|less|more)\s", command):
+            if not re.search(r"(?:^|[\s'\"])(?:cat|head|sed|less|more|nl|awk|tail|bat)\s", command):
                 continue
             path = command
         else:

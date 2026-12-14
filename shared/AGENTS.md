@@ -17,6 +17,19 @@
   in the installed review skill (`evidence-review` in Claude Code, `review` in
   Codex and Antigravity).
 
+## Code changes
+
+- Optimize for clarity, low total complexity, and clean ownership—not line count
+  or clever compression. Reuse a fitting seam; refactor when patching would
+  duplicate behavior, weaken ownership, or hide the root cause.
+- Trace symptoms to the responsible mechanism and change the narrowest layer
+  that owns the behavior.
+- Omit speculative abstractions, modes, providers, config knobs, extensibility
+  hooks, and polish not required by the task.
+- Preserve public interfaces, failure behavior, ordering, and compatibility
+  unless the task scopes a change. When changing a signature, return value, or
+  behavior, inspect every caller.
+
 ## Runtime and workspace hygiene
 
 - Before starting local servers or containers, note what is already running;
@@ -36,8 +49,9 @@
 ## Questions, validation, and reporting
 
 - Batch material questions and use established context instead of asking again.
-- Complete the authorized outcome through relevant validation and repair any
-  regressions caused by your change.
-- Report the checkout/branch, actual check results, and remaining limits.
-  Distinguish prepared, applied, committed, pushed, and deployed states; when
-  using another worktree, include its path and a reviewable diff.
+- Run focused checks before wider gates, complete the authorized outcome through
+  relevant validation, and repair any regressions caused by your change.
+- Report the checkout/branch, actual check results (distinguishing pass, fail,
+  unavailable, and blocked), and remaining limits. Distinguish prepared,
+  applied, committed, pushed, and deployed states; when using another worktree,
+  include its path and a reviewable diff.

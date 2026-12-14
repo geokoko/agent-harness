@@ -1,6 +1,6 @@
 ---
 name: consult
-description: Get a read-only second opinion from a different model on request.
+description: Get an independent, read-only second opinion from a different model in a fresh context when asked to consult another or a named model.
 ---
 
 # Cross-model consultation

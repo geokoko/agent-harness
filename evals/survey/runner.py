@@ -63,11 +63,13 @@ class Survey:
                 self.halt = f"Instruction registration failed in {sample}"
             if plan["client"] == "claude":
                 cost = row["cost_usd"]
-                if cost is None or not math.isfinite(cost) or cost < 0:
-                    self.halt = f"Missing cost in {sample}"
-                else:
+                valid_cost = cost is not None and math.isfinite(cost) and cost >= 0
+                if valid_cost:
                     self.spent += Decimal(str(cost))
-                    if self.spent + Decimal(str(plan["max_cost_usd"])) > Decimal(str(plan["budget_usd"])):
+                if not self.halt:
+                    if not valid_cost:
+                        self.halt = f"Missing cost in {sample}"
+                    elif self.spent + Decimal(str(plan["max_cost_usd"])) > Decimal(str(plan["budget_usd"])):
                         self.halt = f"Insufficient remaining estimated budget after {sample}"
         return row
 

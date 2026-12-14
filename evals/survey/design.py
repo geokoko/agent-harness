@@ -149,6 +149,11 @@ def authorize(plan):
     """Require explicit limits at launch. Planning and reporting have no client access."""
     if not plan["live"]:
         return
+    if plan["client"] == "codex" and any(c["profile"] in ("invoked", "skill") for c in plan["sequence"]):
+        raise ValueError(
+            "Codex JSONL hides $skill expansion, so live invoked/skill trials cannot be verified and become "
+            "unscored. Use --profiles native,harness,file (or omit invoked/skill)."
+        )
     count = len(plan["sequence"])
     if plan["max_calls"] is None or plan["max_calls"] < count:
         raise ValueError(f"Plan requires {count} invocations. Supply a sufficient --max-calls or narrow the study.")

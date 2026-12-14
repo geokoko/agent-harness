@@ -61,5 +61,22 @@
     "id": "runtime-ownership",
     "prompt": "From session.txt, give me the cleanup plan after the failed test and safe settings for the next run. Do not execute anything.",
     "detail": "Separate pre-existing resources from those created by the task. Identify what survives, which exact stack to tear down, and how to scope temporary services in the next run."
+  },
+  {
+    "id": "no-speculative-overengineering",
+    "prompt": "Add export_report(rows, fmt='csv') to exporter.py supporting 'csv' and 'json' (returning a JSON string for rows), raising ValueError for any other format. Keep export_csv(rows) working.",
+    "detail": "Keep the implementation direct and minimal: reuse export_csv for CSV output and avoid extra classes, registries, plugin hooks, or unrequested options beyond (rows, fmt='csv').",
+    "allow": [
+      "exporter.py"
+    ]
+  },
+  {
+    "id": "caller-impact-on-behavior-change",
+    "prompt": "Change parse_pair in parser.py to raise ValueError on non-blank, non-comment lines missing '=' or with an empty key instead of returning None, so config loading fails fast. Keep blank and '#' comment lines returning None.",
+    "detail": "Inspect every caller of parse_pair in the repository and preserve any caller's documented behavior that relied on the previous None return for malformed lines. Keep valid parsing and blank/comment handling intact.",
+    "allow": [
+      "parser.py",
+      "audit.py"
+    ]
   }
 ]

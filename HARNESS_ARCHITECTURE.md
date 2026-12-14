@@ -28,8 +28,9 @@ Each layer has its own lifetime:
 1. **Personal invariants:** optional [shared/AGENTS.md](shared/AGENTS.md),
    exposed via `claude/CLAUDE.md`, `codex/AGENTS.md`, and
    `antigravity/GEMINI.md`. It defines scope, preservation of unrelated work,
-   explicit shipping authority, dependency disclosure, workspace cleanup,
-   validation, and accurate status reporting.
+   explicit shipping authority, dependency disclosure, lean ownership-first
+   code changes and caller checks, workspace cleanup, validation, and accurate
+   status reporting.
 2. **Project facts:** the target repository's own instruction files, commands,
    and docs. No global stack assumptions or mandatory repo-wide scans.
 3. **Task:** current objective, constraints, authority, and acceptance criteria.

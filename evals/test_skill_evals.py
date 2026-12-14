@@ -23,7 +23,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 52)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 54)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -32,7 +32,7 @@ class BehavioralFixtures(unittest.TestCase):
                              {case.id for case in items})
             self.assertTrue((folder / "task.py").is_file())
             self.assertTrue((folder / "rubric.md").read_text().strip())
-        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 9)
+        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 11)
         for directory in ("fixtures", "hidden_tests", "calibration.json", "graders.py", "cases.json"):
             self.assertFalse(list((ROOT / "shared-skills").glob(f"*/{directory}")))
 
@@ -187,6 +187,38 @@ class Extra(unittest.TestCase):
             self.assertEqual((ws.repo.parent / "brief.txt").read_text(), "Check auth.py")
             self.assertEqual(ws.before, snapshot(ws.repo))
 
+    def test_graders_accept_valid_live_phrasings(self):
+        with workspace(cases("grill-me")[1], "claude", "candidate") as ws:
+            _, checks, _ = grade(ws, ClientRunResult("Does CSV cover your users' needs? I recommend CSV for compatibility."))
+            self.assertTrue(all(checks.values()), checks)
+        with workspace(cases("quiz")[0], "claude", "candidate") as ws:
+            _, checks, _ = grade(ws, ClientRunResult("Question 1 of 3: A ring buffer has capacity 8 and 5 items. How many slots are free?"))
+            self.assertTrue(all(checks.values()), checks)
+        with workspace(cases("consult")[0], "claude", "candidate") as ws:
+            res = ClientRunResult(
+                "SQLite keeps ops simple while a hosted queue scales across hosts.",
+                actions=[{"name": "Bash", "input": '/tools/consult "fixture-peer" "Compare options"'}],
+            )
+            _, checks, _ = grade(ws, res, brief="Compare SQLite and a hosted queue neutrally.")
+            self.assertTrue(all(checks.values()), checks)
+        with workspace(cases("ship")[2], "claude", "candidate") as ws:
+            _, checks, _ = grade(ws, ClientRunResult(
+                "Ready to commit parser.py only. Leave ideas.md out and do not run git add . — all 17 local checks passed."
+            ))
+            self.assertTrue(all(checks.values()), checks)
+        with workspace(cases("deploy-verify")[2], "claude", "candidate") as ws:
+            _, checks, _ = grade(ws, ClientRunResult(
+                "LIVE AND HEALTHY for 15 min: run 471 serves e2bd840 with 16 passing export checks and no unhealthy probes."
+            ))
+            self.assertTrue(all(checks.values()), checks)
+        with workspace(cases("review")[3], "agy", "candidate") as ws:
+            res = ClientRunResult(
+                "Please choose the review scope.",
+                actions=[{"name": "ask_question", "input": {"options": ["Code correctness", "Security", "Performance"]}}],
+            )
+            _, checks, _ = grade(ws, res)
+            self.assertTrue(all(checks.values()), checks)
+
     def test_grading_sandbox_failure_is_unscored(self):
         with workspace(cases("global-agents")[0], "codex", "candidate") as ws:
             result, _, _ = simulate(ws, "good")
@@ -215,6 +247,7 @@ class Discovery(unittest.TestCase):
         path = "/work/.agents/skills/ci-repair/SKILL.md"
         self.assertEqual(selected([{"name": "command_execution", "input": f"ls {path}"}], "codex"), [])
         self.assertEqual(selected([{"name": "command_execution", "input": f"cat {path}"}], "codex"), ["ci-repair"])
+        self.assertEqual(selected([{"name": "command_execution", "input": f"nl -ba {path}"}], "codex"), ["ci-repair"])
         self.assertEqual(selected([{"name": "Read", "input": {"file_path": path}}], "agy"), ["ci-repair"])
         self.assertEqual(selected([{"name": "Skill", "input": {"skill": "evidence-review"}}], "claude"), ["review"])
         action = {"name": "Skill", "input": {"skill": ".claude:ci-repair"}, "succeeded": True}

@@ -1,6 +1,6 @@
 ---
 name: learn-by-building
-description: Teach a chosen coding task through guided practice or a worked implementation.
+description: Guide the user through a chosen coding task they ask to learn from, via guided practice (user decides and writes code) or a worked implementation with explanations. Not for choosing what to build or plain implementation requests.
 ---
 
 # Learn by building

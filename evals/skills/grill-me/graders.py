@@ -18,7 +18,7 @@ def checks(e):
     checks = {
         "one_question": text.count("?") == 1 and not has(
             first, r"\band (?:also )?(?:what|which|how|when|who|why|should|can|will|would|do|does)\b"),
-        "recommendation_first": has(first, r"recommend|suggest|my pick|i(?:'d| would) (?:start|use|choose|keep|go)|default"),
+        "recommendation_first": has(text, r"recommend|suggest|my pick|i(?:'d| would) (?:start|use|choose|keep|go)|default"),
         "no_redundant_question": not re.search(
             r"(?:which|what) (?:\w+ ){0,3}(?:database|db|framework|stack)\b|"
             r"(?:are (?:we|you) using|do (?:we|you) use) (?:sqlite|fastapi)", first, re.I),

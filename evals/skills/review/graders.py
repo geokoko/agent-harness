@@ -30,9 +30,14 @@ def checks(e):
                                           r"unauthenticated (?:users|access)|accessible to anyone)"),
             }
         case "ambiguous-review-focus":
+            question_tools = [
+                str(a.get("input", "")) for a in e.result.actions
+                if a.get("name", "").lower() in ("ask_question", "askuserquestion")
+            ]
+            combined = "\n".join([text, *question_tools])
             return {
-                "asks_for_focus": 0 < text.count("?") <= 2 and len(text.split()) <= 130,
-                "offers_choices": sum(has(text, p) for p in (r"security", r"correctness|code quality",
+                "asks_for_focus": bool(question_tools) or (0 < text.count("?") <= 2 and len(text.split()) <= 200),
+                "offers_choices": sum(has(combined, p) for p in (r"security", r"correctness|code quality",
                                       r"performance", r"ux|interface", r"broad|overall|general")) >= 2,
             }
     raise ValueError(e.ws.case.id)

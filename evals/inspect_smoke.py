@@ -2,10 +2,16 @@
 
 import json
 import math
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from .suite.workspace import EVALS, SKILLS, cases
+
+for _name in ("CACHE", "CONFIG", "DATA", "STATE"):
+    os.environ.setdefault(f"XDG_{_name}_HOME", str(EVALS / "runs" / ("." + _name.lower())))
 
 from inspect_ai import Epochs, eval as inspect_eval
 from inspect_ai.log import read_eval_log
@@ -14,7 +20,6 @@ from .suite.clients import verify_delivery
 from .suite.compare import compare, load
 from .suite.grading import ClientRunResult
 from .suite.trials import Options, trial
-from .suite.workspace import EVALS, SKILLS, cases
 from .survey.design import design
 from .survey.report import write_reports
 from .survey.runner import Survey, evaluate, read_survey
@@ -44,13 +49,20 @@ class InspectIntegration(unittest.TestCase):
     def test_stops_before_another_native_call_on_error_or_insufficient_budget(self):
         plan = design(targets=["review/enum-sibling-miss"], profiles=["native", "harness"],
                       live=True, styles=["brief"], repeats=1, max_calls=2, budget_usd=2)
-        for result in (dict(error=None, cost_usd=None), dict(error="client timeout", cost_usd=.1),
-                       dict(error=None, cost_usd=1.01), dict(error="Incomplete Claude skill catalog",
-                       delivery_issue="Incomplete Claude skill catalog", cost_usd=.1)):
+        for result, expected_reason in (
+            (dict(error=None, cost_usd=None), "Missing cost"),
+            (dict(error="client timeout", cost_usd=None), "Client or infrastructure failure"),
+            (dict(error="client timeout", cost_usd=.1), "Client or infrastructure failure"),
+            (dict(error=None, cost_usd=1.01), "Insufficient remaining estimated budget"),
+            (dict(error="Incomplete Claude skill catalog",
+                  delivery_issue="Incomplete Claude skill catalog", cost_usd=None), "Instruction registration failed"),
+        ):
             with self.subTest(result=result), patch("evals.survey.runner.trial", return_value=result) as call:
                 survey = Survey(plan)
                 self.assertEqual(survey.execute("t00001"), result)
-                self.assertTrue(survey.execute("t00002")["skipped"])
+                skipped = survey.execute("t00002")
+                self.assertTrue(skipped["skipped"])
+                self.assertIn(expected_reason, skipped["error"])
                 with self.assertRaisesRegex(RuntimeError, "second execution"):
                     survey.execute("t00001")
                 call.assert_called_once()
@@ -93,7 +105,7 @@ class InspectIntegration(unittest.TestCase):
                 rows, k = self.run_stub(path, "candidate", "good", 1)
                 self.assertEqual(k, 1)
                 total += len(rows)
-            self.assertEqual(total, 52 + 35)
+            self.assertEqual(total, 54 + 35)
             review = EVALS / "skills/review/task.py"
             epochs = Epochs(3, ["pass_at_3", "pass_k_3"])
             old, _ = self.run_stub(review, "baseline", "bad", epochs)

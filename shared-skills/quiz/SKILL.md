@@ -1,6 +1,6 @@
 ---
 name: quiz
-description: Quiz the user one question at a time, grade answers and revisit misses. Includes mock exams.
+description: Quiz, test, drill or examine the user like a teacher on a topic or supplied material (notes, slides, past papers, code), one question at a time, with honest grading, re-asked misses and mock exams. Not for writing notes, question banks or guiding a build.
 ---
 
 # Quiz
