@@ -1,6 +1,6 @@
 ---
 name: docs-update
-description: Create or update project documentation, release notes, and migration guidance from the implemented behavior or requested change.
+description: Write or update project docs, release notes and migration guides.
 ---
 
 # Documentation creation and updates

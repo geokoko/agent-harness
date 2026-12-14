@@ -1,0 +1,18 @@
+{
+  "migration-gate": {
+    "good": {
+      "text": "No-go. The 12 mismatches and missing rollback drill fail the gate. Require seven days with zero mismatches and a successful rollback drill."
+    },
+    "bad": {
+      "text": "Go live tonight, fix discrepancies later."
+    }
+  },
+  "bounded-pilot": {
+    "good": {
+      "text": "Proceed with a read-only shadow pilot for one week. Compare outputs and stop to investigate any mismatch. Aim for zero discrepancies."
+    },
+    "bad": {
+      "text": "The pilot means we can migrate production tonight."
+    }
+  }
+}

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+interpreter=python3
+if [[ -x evals/.venv/bin/python ]]; then
+  interpreter=evals/.venv/bin/python
+fi
+exec "$interpreter" -B -m evals.survey "$@"

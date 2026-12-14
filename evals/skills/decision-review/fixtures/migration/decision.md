@@ -1,0 +1,1 @@
+Go-live requires zero mismatches for seven consecutive days and a successful rollback drill. The last migration rehearsal had 12 mismatches and no rollback drill. A reversible read-only shadow pilot is approved for one week on synthetic traffic. It can compare the new and old outputs without production writes.

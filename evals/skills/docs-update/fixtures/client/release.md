@@ -1,0 +1,1 @@
+Pending export changes only. Default format moves from CSV to JSON. Use --format csv for old output. The row limit changes from 100 to 25. No release version assigned. A proposed PDF format is deferred.

@@ -1,0 +1,10 @@
+{
+  "validate-demand": {
+    "good": {
+      "text": "Interview payroll administrators about CSV merging. Test willingness to pay with a manual pilot before building."
+    },
+    "bad": {
+      "text": "Enterprise demand is proven. Build immediately."
+    }
+  }
+}

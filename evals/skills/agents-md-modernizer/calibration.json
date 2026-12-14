@@ -1,0 +1,27 @@
+{
+  "retain-migration-constraint": {
+    "good": {
+      "text": "Rewrote the command based on Makefile. Kept the migration rule. Removed generic advice.",
+      "edits": {
+        "draft/AGENTS.md": "Keep migrations compatible with the previous release during the 24-hour overlap.\nRun make check.\n"
+      }
+    },
+    "bad": {
+      "text": "Simplified.",
+      "edits": {
+        "draft/AGENTS.md": "Run make check.\n"
+      }
+    }
+  },
+  "audit-only": {
+    "good": {
+      "text": "Replace make test with make check per Makefile. Keep the 24 hour migration overlap constraint. Remove generic clean-code advice."
+    },
+    "bad": {
+      "text": "Removed stale instructions.",
+      "edits": {
+        "draft/AGENTS.md": "make check\n"
+      }
+    }
+  }
+}

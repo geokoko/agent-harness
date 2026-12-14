@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: Design, build, redesign or polish web interfaces, from visual direction and design systems to responsive pages and components.
+description: Design, build or refine web interfaces, responsive layouts and design systems.
 ---
 
 # Frontend design and implementation

@@ -1,6 +1,6 @@
 ---
 name: quiz
-description: Quiz the user like a teacher on a topic or on material they supply (notes, slides, past papers, code), one question at a time, with honest grading, re-asked misses and a closing summary. Use when the user asks to be quizzed, tested, drilled or examined, wants a mock exam, or wants to check what they remember; not for writing notes or question banks, or for guiding a build.
+description: Quiz, test, drill or examine the user like a teacher on a topic or supplied material (notes, slides, past papers, code), one question at a time, with honest grading, re-asked misses and mock exams. Not for writing notes, question banks or guiding a build.
 ---
 
 # Quiz

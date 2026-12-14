@@ -1,0 +1,7 @@
+[
+  {
+    "id": "engineering-example",
+    "prompt": "Make English revision notes in chat on the worked latency example in lecture.md.",
+    "detail": "Use the given numbers and units, include the general relation before the worked substitution and keep the source identifiable. No files."
+  }
+]

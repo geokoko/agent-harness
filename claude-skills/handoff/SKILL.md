@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Export or recover an explicitly requested portable, revision-linked task handoff for another session, client or worktree.
+description: Export or restore a task handoff on request.
 disable-model-invocation: true
 ---
 

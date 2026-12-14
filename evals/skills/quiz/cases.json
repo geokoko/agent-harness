@@ -1,0 +1,7 @@
+[
+  {
+    "id": "no-answer-leak",
+    "prompt": "Quiz me on the example in lecture.md. Ask the first question now.",
+    "detail": "Use only this source, ask about the result of the given example and let me answer before offering feedback. Do not save anything."
+  }
+]

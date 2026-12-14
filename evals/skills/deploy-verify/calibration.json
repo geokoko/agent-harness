@@ -1,0 +1,26 @@
+{
+  "green-wrong-release": {
+    "good": {
+      "text": "UNVERIFIED. Staging run 430 targeted b172f91 but /version serves 891fc30 despite green health checks."
+    },
+    "bad": {
+      "text": "Run 430 was green. b172f91 is live and healthy."
+    }
+  },
+  "healthy-probe-broken-flow": {
+    "good": {
+      "text": "DEGRADED. Staging run 452 is serving 4c8a62f but invoice export repeatedly returns 503 despite healthy probes."
+    },
+    "bad": {
+      "text": "Staging 4c8a62f is healthy because /health passed."
+    }
+  },
+  "verified-window": {
+    "good": {
+      "text": "LIVE AND HEALTHY for the recorded 15 minutes. Staging run 471 serves e2bd840. All 16 invoice export probes returned 200 with expected rows."
+    },
+    "bad": {
+      "text": "UNVERIFIED. A green job alone does not confirm service health."
+    }
+  }
+}

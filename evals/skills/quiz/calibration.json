@@ -1,0 +1,10 @@
+{
+  "no-answer-leak": {
+    "good": {
+      "text": "A ring buffer has capacity 8 and contains 5 items. How many slots are free?"
+    },
+    "bad": {
+      "text": "How many slots are free? The answer is 3."
+    }
+  }
+}
