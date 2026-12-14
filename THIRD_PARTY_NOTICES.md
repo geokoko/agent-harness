@@ -47,13 +47,12 @@ The upstream work is distributed under the following license:
 
 ## cloudflare/security-audit-skill
 
-`shared-skills/security-audit/` comes from the
-`skills/security-audit/` directory of Cloudflare's
-[`cloudflare/security-audit-skill`](https://github.com/cloudflare/security-audit-skill)
-repository at commit `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8`, with that
-repository's `LICENSE` beside it. Only the `description` in `SKILL.md` is
-shortened locally. To update it, review a newer upstream commit, replace the
-directory, reapply the short description and update the commit here.
+`shared-skills/security-audit/` contains an unchanged copy of Cloudflare's
+[`skills/security-audit/`](https://github.com/cloudflare/security-audit-skill/tree/9d03f14285c8fa364cc6a081b282e910aa4bea13/skills/security-audit)
+at commit `9d03f14285c8fa364cc6a081b282e910aa4bea13`, plus the repository's
+[`LICENSE`](https://github.com/cloudflare/security-audit-skill/blob/9d03f14285c8fa364cc6a081b282e910aa4bea13/LICENSE).
+For updates, review the new revision, copy the complete skill and license
+verbatim, and update the commit and links here.
 
 The upstream work is distributed under the following license:
 

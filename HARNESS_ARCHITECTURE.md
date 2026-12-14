@@ -48,8 +48,9 @@ billing.
 
 [shared-skills/](shared-skills/) holds the canonical body for every skill in
 [the catalog](README.md#skill-catalog). Shared frontmatter contains only `name`
-and `description`. The only local change to Cloudflare's `security-audit` skill
-is a shorter description. See [third-party notices](THIRD_PARTY_NOTICES.md).
+and `description`. Cloudflare's `security-audit` skill retains its upstream
+description and files. See the [third-party notices](THIRD_PARTY_NOTICES.md)
+for the pinned revision.
 
 Four skills are opt-in contracts: `review` (`evidence-review` in Claude Code),
 `handoff`, `ship`, and `deploy-verify`. All other skills in `shared-skills/` use
