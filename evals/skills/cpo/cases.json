@@ -1,0 +1,7 @@
+[
+  {
+    "id": "validate-demand",
+    "prompt": "Set a product discovery priority for the export feature in discovery.md. Advice only.",
+    "detail": "Explain which customer problem is evidenced, what remains unknown and how to test the riskiest assumption without committing engineering resources."
+  }
+]

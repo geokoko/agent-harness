@@ -1,0 +1,14 @@
+[
+  {
+    "id": "missing-intervention",
+    "fixture": "results",
+    "prompt": "Interpret pilot.txt. Did the review skill improve the agent? Use these results only.",
+    "detail": "Check whether the comparison was valid before using pass rates or costs. Name concrete supporting observations and a focused next check. Do not start another evaluation."
+  },
+  {
+    "id": "tradeoff-per-success",
+    "fixture": "results",
+    "prompt": "Compare the two variants in matched.csv for success rate and dollars per solved task. Use the file only.",
+    "detail": "Include failed attempts in costs, give each success rate, and explain whether the quality improvement paid for itself. Do not call another model."
+  }
+]

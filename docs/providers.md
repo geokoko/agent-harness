@@ -154,6 +154,30 @@ order (supported actions include `write_file(...)`, `command(...)`, and
 [Antigravity sandbox](https://antigravity.google/docs/sandbox),
 [Antigravity CLI reference](https://antigravity.google/docs/cli/reference).
 
+### Advisory `Stop` audit hook example (unapplied)
+
+This example for Antigravity's `~/.gemini/config/hooks.json` warns when a
+running Docker container's name contains `task-` or `-test-`. It cannot establish
+ownership, detect leftover worktrees, or run after a crash. Verify ownership
+against the initial service list before stopping anything.
+
+```json
+{
+  "runtime-hygiene-audit": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 -c 'import json,subprocess,sys; d=json.load(sys.stdin); c=subprocess.run([\"docker\",\"ps\",\"--format\",\"{{.Names}}\"],capture_output=True,text=True).stdout.splitlines(); task=[x for x in c if \"task-\" in x or \"-test-\" in x]; print(json.dumps({\"decision\":\"continue\",\"reason\":\"Task containers still running: \"+\", \".join(task)+\". Tear down what you started before stopping.\"}) if (task and not d.get(\"continuationActive\")) else \"{}\")'",
+        "timeout": 10
+      }
+    ]
+  }
+}
+```
+
+Check `continuationActive` (Antigravity `Stop` input) or `stop_hook_active`
+(Claude Code `Stop` input) so the reminder runs at most once per turn.
+
 ## Limits of these boundaries
 
 - Workspace write permission still allows destructive edits inside the

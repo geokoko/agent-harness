@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Apply the personal publication contract to explicitly authorized commit, push, or PR work.
+description: Handle explicitly authorized commits, pushes and pull requests.
 ---
 
 # Publication contract

@@ -1,6 +1,6 @@
 ---
 name: note-creation
-description: Create source-faithful engineering exam notes, formula sheets, or worked revision material from supplied course sources.
+description: Turn course materials into exam notes, formula sheets or worked examples.
 ---
 
 # Personal exam-note preferences

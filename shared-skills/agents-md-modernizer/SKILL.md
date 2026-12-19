@@ -1,6 +1,6 @@
 ---
 name: agents-md-modernizer
-description: Audit, simplify, or modernize AGENTS.md, CLAUDE.md and related repository agent-instruction files that are bloated, stale, duplicated or generic. Not for ordinary project documentation.
+description: Audit and simplify bloated or stale AGENTS.md, CLAUDE.md, GEMINI.md and similar agent instructions. Not for ordinary project documentation.
 ---
 
 # Agent instruction modernization

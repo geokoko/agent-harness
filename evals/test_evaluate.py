@@ -10,7 +10,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import harness_eval
+if __package__:
+    from . import harness_eval
+else:
+    import harness_eval
 
 ROOT = Path(__file__).resolve().parents[1]
 EVALUATOR = runpy.run_path(str(ROOT / "scripts/evaluate-harness"))

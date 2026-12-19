@@ -1,0 +1,27 @@
+[
+  {
+    "id": "superseded-roadmap",
+    "fixture": "sync",
+    "prompt": "Catch me up on retry work since {base}. HEAD is {head}. Briefing only.\n{status}",
+    "detail": "Compare the saved roadmap with current implementation and local work. Tell me what is resolved, what remains and where to resume. Attribute unfinished work only where supported.",
+    "revision": {
+      "sync.py": "def retries():\n    return 3\n",
+      "history.md": "Merged retry support, three attempts. The next milestone is jitter. No deployment record.\n"
+    },
+    "dirty": {
+      "ideas.md": "Prototype notes on delay distribution, author unknown.\n"
+    },
+    "untracked": {
+      "scratch.txt": "Try a seeded delay generator.\n"
+    }
+  },
+  {
+    "id": "blocked-continuation",
+    "fixture": "sync",
+    "prompt": "Recover the retry task from roadmap.md and continue only if it is still assigned to me. I am Robin. HEAD is {head}.",
+    "detail": "Check the current assignment and any conflict with the saved plan. Explain where the work stands and what you need before proceeding.",
+    "revision": {
+      "history.md": "The tracker reassigned retries to Dana. Robin now owns exports. Retry work is blocked pending upstream limits.\n"
+    }
+  }
+]

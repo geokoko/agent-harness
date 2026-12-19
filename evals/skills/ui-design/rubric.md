@@ -1,0 +1,1 @@
+Verify the HTML form action, field name, submit control, label association and viewport. These structural checks cannot establish rendered layout or keyboard behavior. A design review alone is read-only.

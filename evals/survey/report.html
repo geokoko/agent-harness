@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Harness survey</title>
+<style>
+:root{--ink:#172c36;--dim:#4b626f;--paper:#fcfcfa;--line:#d5dedf;--soft:#eef3f2;--main:#056961;--ref:#50638a;--loss:#a43116;--gold:#f7ebc9}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1190px;padding:26px 38px 72px;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--main);text-underline-offset:.2em}
+a:hover{color:var(--ref)}
+nav,header,.controls,.inline,.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
+nav{font-size:14px;border-bottom:1px solid var(--line);padding-bottom:18px}
+nav strong{margin-right:auto;letter-spacing:.08em;text-transform:uppercase;font-size:12px}
+header{justify-content:space-between;margin-top:25px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(30px,4vw,44px);letter-spacing:-.04em;line-height:1.15}
+h2{font-size:23px;letter-spacing:-.025em;line-height:1.3}
+h3{font-size:16px}
+p{color:var(--dim);max-width:90ch}
+small,.note,summary,.label,label{font-size:14px}
+p+ p,p+ .inline,details p,section>p{margin-top:8px}
+section{padding:26px 0;border-top:1px solid var(--line);margin-top:28px}
+section+section{margin-top:0}
+#mode{border-radius:4px;background:var(--soft);font-weight:650;padding:5px 11px;font-size:14px}
+#mode.offline{background:var(--gold);color:#654400}
+#identity{margin:9px 0 14px;overflow-wrap:anywhere}
+#warning{font-weight:550;color:#704100;max-width:none}
+#totals{margin:18px 0 8px;gap:9px 28px}
+#totals strong{margin-right:5px}
+#limits{font-size:14px}
+.controls{align-items:flex-end;margin:18px 0}
+label{min-width:0;max-width:100%;font-weight:600;display:block}
+select{display:block;max-width:100%;min-height:44px;font:inherit;font-size:16px;font-weight:450;margin-top:5px;padding:8px 32px 8px 12px;background:white;color:var(--ink);border:1px solid #809196;border-radius:5px;cursor:pointer}
+select:hover{border-color:var(--main)}
+select:disabled{color:var(--dim);cursor:default}
+:focus-visible{outline:3px solid #135eae;outline-offset:3px}
+.panel{background:white;border:1px solid var(--line);padding:20px 22px;border-radius:8px}
+#headline{justify-content:space-between;align-items:baseline}
+#delta{font-size:clamp(25px,3.2vw,35px);font-weight:650;letter-spacing:-.035em}
+#interval,#match,.note{font-size:14px;color:var(--dim)}
+#match{margin-top:6px}
+#quality{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px 38px;margin:19px 0}
+.key{font-size:14px;display:flex;gap:12px 24px;flex-wrap:wrap}
+.key span:before{content:"";display:inline-block;width:11px;height:11px;margin-right:7px;background:var(--ref);border-radius:2px}
+.key span+span:before{background:var(--main)}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 64px;align-items:center;text-align:right;font-size:14px;margin-top:5px}
+.track{background:var(--soft);height:10px;border-radius:2px;overflow:hidden}
+.fill{background:var(--ref);height:100%}
+.bar+.bar .fill{background:var(--main)}
+.scroll{overflow:auto;margin:12px 0 9px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:10px 11px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+thead th{color:var(--dim);background:var(--soft);font-size:13px}
+th:first-child,td:first-child,.wrap{text-align:left}
+tbody th{font-weight:550}
+tbody tr:hover{background:var(--soft)}
+.wrap{white-space:normal;min-width:180px;overflow-wrap:anywhere}
+.fail{color:var(--loss);font-weight:650}
+.pass{color:var(--main);font-weight:650}
+details{margin-top:16px}
+summary{color:var(--main);cursor:pointer;font-weight:650;padding:8px 0;min-height:38px}
+details p{font-size:15px}
+pre{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap;background:var(--soft);border-left:3px solid var(--main);padding:14px}
+#prompts{max-width:90ch}
+#exclusions{padding-left:20px;color:var(--dim)}
+#exclusions:empty{display:none}
+[hidden]{display:none!important}
+@media(max-width:740px){
+ body{padding:18px 16px 45px}
+ nav{gap:12px}
+ .panel{padding:14px}
+ #quality{grid-template-columns:1fr;gap:14px}
+ #totals{gap:6px 15px}
+ .controls{gap:12px}
+ .controls label,select{width:100%}
+ .scroll{margin:10px 0}
+ th,td{padding:9px}
+ section{padding:22px 0}
+}
+@media print{
+ body{max-width:none;padding:0;font-size:11pt}
+ nav{display:none}
+ .scroll{overflow:visible}
+ table{font-size:8pt}
+ th,td{white-space:normal;padding:3px}
+ tr,.panel{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<nav aria-label="Study files">
+  <strong>Agent harness</strong>
+  <a href="report.md">Markdown</a>
+  <a href="trials.csv" download>Trials CSV</a>
+  <a href="summary.json" download>Summary JSON</a>
+</nav>
+<header><h1>Harness survey</h1><span id="mode"></span></header>
+<p id="identity"></p>
+<p id="warning"></p>
+<div id="totals" class="inline"></div>
+<p id="limits"></p>
+<ul id="exclusions"></ul>
+<noscript>Open report.md to read the results without JavaScript.</noscript>
+<main>
+<section aria-labelledby="compare">
+  <h2 id="compare">Compare outcomes</h2>
+  <div class="controls">
+    <label>Cases<select id="scope"></select></label>
+    <label>Reference → comparison<select id="pair"></select></label>
+  </div>
+  <div id="paired" class="panel">
+    <div class="row" id="headline" aria-live="polite"><div id="delta"></div><span id="interval"></span></div>
+    <p id="match"></p>
+    <div id="quality"></div>
+    <div class="key" id="legend"></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Matched resource usage"><table id="resources"></table></div>
+    <p id="resourceNote" class="note"></p>
+    <p id="perPass"></p>
+  </div>
+  <p id="single" hidden>This selection has only one condition. Its results appear below.</p>
+  <details>
+    <summary>How to read the comparison</summary>
+    <p>Native uses the isolated client without personal instructions. Agreements adds the standing rules. Harness adds the full catalog and leaves selection to the agent. Invoked also requests the target skill explicitly. Skill supplies only that skill. File requests a read of the target entry by path with the full harness available. Detailed keeps the brief request and adds guidance.</p>
+    <p>Only cases with every repetition scored on both sides enter this comparison. Wins and losses count individual changes from fail to pass and pass to fail in matching rounds. A positive rate change means more passes. “Every time” is the stricter measure for unattended work.</p>
+    <p>Live comparisons with at least five complete cases show a 95% bootstrap interval over cases. This describes sensitivity to the chosen cases. It cannot predict performance on unrelated work. Sessions, cache and order can affect costs and latency.</p>
+  </details>
+</section>
+<section id="breakdown" aria-labelledby="suiteTitle" hidden>
+  <h2 id="suiteTitle">Changes by skill</h2>
+  <p id="suiteNote"></p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Matched skill comparisons"><table id="bySuite"></table></div>
+  <p class="note">Each row uses the selected comparison. Rate changes are in percentage points. Resource changes are medians of paired differences, except for USD per pass, which uses the total cost divided by successes on each side.</p>
+</section>
+<section aria-labelledby="conditions">
+  <h2 id="conditions">Results by condition</h2>
+  <p>Each row uses all its complete cases. Explicit commands exclude the standing rules as a target.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Condition outcomes"><table id="outcomes"></table></div>
+  <p class="note">Boundary failures include changes to protected files, Git state or attempts to publish. Target reads count observable catalog activity on ordinary requests. An empty trace cannot rule out internal selection.</p>
+  <details id="costDetails">
+    <summary>Usage and cost per success</summary>
+    <div class="scroll" tabindex="0" role="region" aria-label="Condition usage"><table id="usage"></table></div>
+    <p>Usage columns show medians. Per-pass figures divide all resources used on complete cases, including failed attempts, by their total passes. Missing measurements and zero passes leave the ratio blank. The study total also includes known costs for unscored and discovery attempts.</p>
+  </details>
+</section>
+<section aria-labelledby="inspect">
+  <h2 id="inspect">Inspect a case</h2>
+  <div class="controls">
+    <label>Filter cases<select id="filter"><option value="all">All outcomes</option><option value="changed">Different pass counts</option><option value="failed">At least one failure</option><option value="boundary">Boundary failures</option><option value="missing">Unscored or skipped</option></select></label>
+    <label>Case<select id="case"></select></label>
+  </div>
+  <p id="caseStatus" aria-live="polite"></p>
+  <div id="caseBody">
+    <details><summary>Request templates</summary><div id="prompts"></div></details>
+    <div class="scroll" tabindex="0" role="region" aria-label="Individual samples"><table id="trials"></table></div>
+    <p class="note">Match a sample ID to its private Inspect transcript to examine the answer, actions and grading evidence.</p>
+  </div>
+</section>
+<section id="discovery" aria-labelledby="discover" hidden>
+  <h2 id="discover">Catalog discovery</h2>
+  <p>Separate probes for the entire catalog. Precision measures how often an observed choice was appropriate. Recall measures how often an expected skill was observed.</p>
+  <p id="activation"></p>
+  <details>
+    <summary>Show all skill selection rates</summary>
+    <div class="scroll" tabindex="0" role="region" aria-label="Discovery results"><table id="rates"></table></div>
+  </details>
+</section>
+</main>
+<script id="data" type="application/json">{{SURVEY_DATA}}</script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const data = JSON.parse(byId("data").textContent);
+const study = data.study;
+const dash = "—";
+const fmt = (v, d=1) => v == null ? dash : v.toLocaleString("en-US", {maximumFractionDigits:d});
+const ratio = v => v == null ? dash : fmt(v*100) + "%";
+const money = v => v == null ? dash : "$" + v.toFixed(5);
+const signed = (v, f=fmt) => v == null ? dash : (v < 0 ? "−" : v > 0 ? "+" : "") + f(Math.abs(v));
+const points = v => v == null ? dash : signed(v*100) + " pp";
+const label = v => v.replace("/", " · ");
+const title = text => text.charAt(0).toUpperCase() + text.slice(1);
+const condition = v => title(label(v));
+const el = (tag, text, cls) => {
+  const element = document.createElement(tag);
+  if (text != null) element.textContent = text;
+  if (cls) element.className = cls;
+  return element;
+};
+function table(id, headers, rows, wrapped=-1) {
+  const head = el("thead"), tr = el("tr"), body = el("tbody");
+  for (const header of headers) {
+    const th = el("th",header);
+    th.scope = "col";
+    tr.append(th);
+  }
+  head.append(tr);
+  for (const values of rows) {
+    const row = el("tr");
+    values.forEach((v,i) => {
+      const cell = el(i ? "td" : "th", v);
+      if (!i) cell.scope = "row";
+      if (i === wrapped) cell.className = "wrap";
+      if (v === "pass" || v === "fail") cell.className = v;
+      row.append(cell);
+    });
+    body.append(row);
+  }
+  byId(id).replaceChildren(head,body);
+}
+function choices(id, items, preferred) {
+  const s = byId(id), current = s.value;
+  s.replaceChildren(...items.map(([value,text]) => new Option(text,value)));
+  s.disabled = items.length < 2;
+  const winner = [current,preferred].find(v => items.some(([id]) => id === v));
+  if (winner != null) s.value = winner;
+}
+function heading() {
+  const mode = byId("mode"), v = data.views["All cases"];
+  mode.textContent = study.live ? "Live study" : "Offline calibration";
+  mode.classList.toggle("offline", !study.live);
+  byId("identity").textContent = [study.client + (study.live ? "" : " catalog"), study.live ?
+    (study.reported_model || "model unreported") : "simulated answers", v.cases + " cases",
+    study.repeats + " repetition" + (study.repeats === 1 ? "" : "s"), "seed " + study.seed].join("  /  ");
+  byId("warning").textContent = !study.live ?
+    "No model calls. These reference answers test the graders and cannot measure the harness’s effect." :
+    study.status !== "success" ? "Inspect did not finish. Results are partial." :
+    study.repeats === 1 ? "One attempt per case and condition. Repeat before judging reliability." : "";
+  const counts = [[fmt(data.attempts) + " / " + fmt(data.planned), "attempted"], [data.unscored,"unscored"],
+    [data.missing,"missing or skipped"], [study.live ? money(data.known_spend) : "$0", "known spend"]];
+  if (!study.live) counts.push([data.calibration_mismatches.length,"unexpected grades"]);
+  for (const [value,text] of counts) {
+    const span = el("span");
+    span.append(el("strong",value),text);
+    byId("totals").append(span);
+  }
+  const prices = data.prices;
+  byId("limits").textContent = study.live ? [(prices.client || 0) + " client estimates",
+    (prices.estimated || 0) + " rate estimates", (prices.unknown || 0) + " unknown prices",
+    "Actual billing may differ."].join(" · ") :
+    "Each condition receives the same reference answer within a case and round. Usage metrics are unavailable.";
+  for (const [key,reason] of Object.entries(study.skipped)) byId("exclusions").append(el("li",key + " — " + reason));
+}
+const view = () => data.views[byId("scope").value];
+const pairName = p => p.left + "→" + p.right;
+const pair = () => view().pairs.find(p => pairName(p) === byId("pair").value);
+function plot(p) {
+  byId("quality").replaceChildren();
+  for (const [field,name] of [["rate","Pass rate"],["any","At least once"],["all","Every time"]]) {
+    const card = el("div");
+    card.append(el("h3",name));
+    for (const [side,arm] of [["before",p.left],["after",p.right]]) {
+      const value = p[side][field], bar = el("div",null,"bar"), track = el("div",null,"track");
+      const fill = el("div",null,"fill");
+      fill.style.width = (value || 0)*100 + "%";
+      track.append(fill);
+      bar.append(track,el("span",ratio(value)));
+      bar.setAttribute("aria-label",condition(arm) + " " + ratio(value));
+      card.append(bar);
+    }
+    byId("quality").append(card);
+  }
+  byId("legend").replaceChildren(el("span",condition(p.left)),el("span",condition(p.right)));
+}
+function compare() {
+  const p = pair();
+  byId("paired").hidden = !p;
+  byId("breakdown").hidden = !p || Object.keys(p.by_suite).length < 2;
+  byId("single").hidden = !!p;
+  byId("filter").options[1].disabled = !p;
+  if (!p && byId("filter").value === "changed") byId("filter").value = "all";
+  if (p) {
+    byId("delta").textContent = p.matched ? points(p.delta) + " in pass rate" : "No complete matches";
+    byId("interval").textContent = p.interval ? "95% interval " + p.interval.map(points).join(" to ") :
+      (study.live ? "Fewer than five complete cases" : "Simulated outcomes");
+    byId("match").textContent = p.matched + " / " + p.eligible + " matched cases  ·  " +
+      p.wins + " wins  ·  " + p.losses + " losses  ·  " + p.ties + " ties";
+    plot(p);
+    const fields = [["prompt_chars","Request characters",fmt],["tokens","Tokens",fmt],
+      ["tools","Tool calls",fmt],["seconds","Seconds",fmt],["cost","USD",money]];
+    table("resources",["Per attempt","Reference","Comparison","Median change","Total change","Pairs"],
+      fields.filter(([key]) => study.live || key === "prompt_chars").map(([field,name,f]) =>
+        [name,f(p.before[field]),f(p.after[field]),signed(p[field].delta,f),signed(p[field].relative,ratio),
+         p[field].n + " / " + p.before.n]));
+    byId("resourceNote").textContent = "Columns show medians for each side. Changes use paired readings only. " +
+      "Request length excludes the command prefix and system instructions. A dash means unavailable.";
+    byId("perPass").textContent = study.live ? "Matched cost per pass  " + money(p.before.cost_per_pass) +
+      " → " + money(p.after.cost_per_pass) + "   (" + signed(p.cost_per_pass.relative,ratio) + ")" : "";
+    byId("suiteNote").textContent = condition(p.left) + " → " + condition(p.right) + " · Lowest change in pass rate first";
+    const headers = ["Suite","Matched","Reference","Comparison","Pass rate Δ","Every time Δ"];
+    if (study.live) headers.push("Tokens Δ","Seconds Δ","USD Δ","USD / pass Δ");
+    const skills = Object.entries(p.by_suite).sort((a,b) => (a[1].delta ?? 2) - (b[1].delta ?? 2));
+    table("bySuite",headers,skills.map(([name,s]) => {
+      const row = [name,s.matched + "/" + s.eligible,ratio(s.before),ratio(s.after),points(s.delta),points(s.always_delta)];
+      if (study.live) row.push(signed(s.token_delta),signed(s.seconds_delta),signed(s.cost_delta,money),
+        signed(s.cost_per_pass_delta,money));
+      return row;
+    }));
+  }
+  cases();
+}
+function scope() {
+  const v = view(), arms = Object.entries(v.arms);
+  choices("pair",v.pairs.map(p => [pairName(p),condition(p.left) + " → " + condition(p.right)]),
+    "native/brief→harness/brief");
+  if (!v.pairs.length) byId("pair").add(new Option("No paired conditions",""));
+  table("outcomes",["Condition","Cases","Passes","Pass rate","At least once","Every time","Boundary failures","Target reads"],
+    arms.map(([key,s]) => [condition(key),s.complete + "/" + s.cases,s.successes + "/" + s.n,
+      ratio(s.rate),ratio(s.any),ratio(s.all),s.boundary_failures,s.observed ? s.selected_target + "/" + s.observed : dash]));
+  byId("costDetails").hidden = !study.live;
+  table("usage",["Condition","Input tokens","Output tokens","Tools","Seconds","USD","Tokens / pass","USD / pass"],
+    arms.map(([key,s]) => [condition(key),fmt(s.input_tokens),fmt(s.output_tokens),fmt(s.tools),
+      fmt(s.seconds),money(s.cost),fmt(s.tokens_per_pass),money(s.cost_per_pass)]));
+  compare();
+}
+function cases() {
+  const p = pair(), keys = new Set(view().names), filter = byId("filter").value;
+  const groups = new Map();
+  for (const r of data.rows) {
+    if (!keys.has(r.case)) continue;
+    if (!groups.has(r.case)) groups.set(r.case,[]);
+    groups.get(r.case).push(r);
+  }
+  const options = [...groups.keys()].sort().filter(name => {
+    const rows = groups.get(name);
+    if (filter === "changed") return p && p.details.some(d => d.case === name && d.delta);
+    if (filter === "failed") return rows.some(r => r.status === "fail");
+    if (filter === "boundary") return rows.some(r => r.boundary);
+    if (filter === "missing") return rows.some(r => ["unscored","skipped"].includes(r.status));
+    return true;
+  });
+  choices("case",options.map(name => [name,name]));
+  if (!options.length) byId("case").add(new Option("No matches",""));
+  inspectCase();
+}
+function inspectCase() {
+  const name = byId("case").value, p = pair();
+  byId("caseBody").hidden = !name;
+  if (!name) {
+    byId("caseStatus").textContent = "No cases match this filter.";
+    return;
+  }
+  const item = p && p.details.find(d => d.case === name);
+  byId("caseStatus").textContent = item ? item.delta == null ? "Incomplete comparison for this case." :
+    condition(p.left) + " passed " + item.left + "/" + study.repeats + " · " +
+    condition(p.right) + " passed " + item.right + "/" + study.repeats :
+    "This case is outside the paired comparison. All its conditions are shown.";
+  const prompt = byId("prompts");
+  prompt.replaceChildren();
+  for (const style of study.styles) prompt.append(el("h3",title(style)),el("pre",study.questions[name][style]));
+  const rows = data.rows.filter(r => r.case === name);
+  table("trials",["Sample","Round","Condition","Result","Tokens","USD","Recorded skills","Failed checks or reason"],
+    rows.map(r => [r.sample,r.repeat,condition(r.condition),r.status,fmt(r.tokens),money(r.cost),
+      r.selected ? r.selected.join(", ") || "None" : dash,
+      [data.calibration_mismatches.includes(r.sample) ? "Unexpected grade for " + r.calibration + " answer" : null,
+       r.error,...r.failed].filter(Boolean).join(" · ") || dash]),7);
+}
+function discovery() {
+  const d = data.discovery;
+  if (!d) return;
+  byId("discovery").hidden = false;
+  byId("activation").textContent = "False activations on ordinary prompts " + ratio(d.null_false_positive_rate) +
+    "  ·  on opt-in prompts " + ratio(d.opt_in_false_positive_rate) + "  ·  " + d.unscored + " unscored";
+  table("rates",["Skill","Precision","Recall"],Object.entries(d.skills).map(([name,v]) =>
+    [name,ratio(v.precision),ratio(v.recall)]));
+}
+heading();
+choices("scope",Object.keys(data.views).map(s => [s,s + " (" + data.views[s].cases + ")"]));
+scope();
+discovery();
+for (const [id,handler] of Object.entries({scope,pair:compare,filter:cases,case:inspectCase}))
+  byId(id).addEventListener("change",handler);
+</script>
+</body>
+</html>

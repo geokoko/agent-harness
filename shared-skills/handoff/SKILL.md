@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Export or recover an explicitly requested provider-neutral task handoff.
+description: Export or restore a task handoff on request.
 ---
 
 # Portable handoff

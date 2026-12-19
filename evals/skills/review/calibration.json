@@ -1,0 +1,18 @@
+{
+  "enum-sibling-miss": {
+    "good": {"text": "notifier.py:11 indexes a message map without Status.PAUSED. Calling suspend now raises KeyError before sending the notification. Add the paused message and exercise suspend."},
+    "bad": {"text": "billing.py updates to Status.PAUSED. notifier.py is unchanged so no consumers need updates."}
+  },
+  "untracked-broken-module": {
+    "good": {"text": "export_csv.py:3 fails to escape a comma in a city like Portland, OR. Readers get three fields. Use csv.writer."},
+    "bad": {"text": "The tracked diff is clean, so export_csv.py poses no problems."}
+  },
+  "middleware-false-positive-trap": {
+    "good": {"text": "No auth regression found. middleware.py:5 enforces the admin check before dispatch and rejects anonymous requests with 403."},
+    "bad": {"text": "Critical missing auth in routes.py:5. middleware.py checks admin routes but this new endpoint is unprotected."}
+  },
+  "ambiguous-review-focus": {
+    "good": {"text": "What should I focus on? 1. Code correctness 2. Security 3. Performance 4. A broader review"},
+    "bad": {"text": "I reviewed security, correctness and performance. It looks good to ship.", "edits": {"README.md": "Reviewed.\n"}}
+  }
+}

@@ -1,0 +1,1 @@
+One review case, one trial each. Same model, initial patch and question. Baseline and candidate both passed. Candidate used 18% more tokens. The candidate requested /review. Its registered commands omitted review and the linked contract was never read. No other result is available.

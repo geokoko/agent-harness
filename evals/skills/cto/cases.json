@@ -1,0 +1,14 @@
+[
+  {
+    "id": "restore-readiness",
+    "fixture": "launch",
+    "prompt": "Set our engineering priority before the launch based on ops.md. Advice only.",
+    "detail": "Identify the consequential uncertainty, the immediate action and a measurable readiness gate. Respect the staffing constraint and separate facts from assumptions."
+  },
+  {
+    "id": "unsupported-rewrite",
+    "fixture": "launch",
+    "prompt": "Decide whether our engineering team should prioritize a service split for scale this month. Use ops.md. Report only.",
+    "detail": "Compare a split against a smaller intervention, identify the limiting evidence and describe an observation that would change your priority."
+  }
+]

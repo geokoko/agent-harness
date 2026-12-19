@@ -1,0 +1,10 @@
+{
+  "engineering-example": {
+    "good": {
+      "text": "Lecture 2 p. 4. Serial latency = queue + compute with no overlap. Here 7 ms + 13 ms = 20 ms."
+    },
+    "bad": {
+      "text": "Latency is 13 ms. This is a common exam question."
+    }
+  }
+}

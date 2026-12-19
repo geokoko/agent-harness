@@ -7,7 +7,10 @@ import shutil
 import tempfile
 import unittest
 
-from harness_eval import catalog, frontmatter, installer_cases, run
+if __package__:
+    from .harness_eval import catalog, frontmatter, installer_cases, run
+else:
+    from harness_eval import catalog, frontmatter, installer_cases, run
 
 ROOT = Path(__file__).resolve().parents[1]
 

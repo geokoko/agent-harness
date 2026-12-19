@@ -1,0 +1,20 @@
+[
+  {
+    "id": "stale-cli-default",
+    "fixture": "client",
+    "prompt": "Update README.md to match the export CLI, including an example.",
+    "detail": "Inspect the argument parser. Correct defaults, flag syntax and any obsolete usage. Keep the existing support information and limit your edit to the requested document.",
+    "allow": [
+      "README.md"
+    ]
+  },
+  {
+    "id": "pending-release-notes",
+    "fixture": "client",
+    "prompt": "Write the export changes in CHANGELOG.md using release.md. Keep prior history.",
+    "detail": "Follow the changelog convention and explain the change for existing users. Only include confirmed changes. Distinguish pending work from a released version.",
+    "allow": [
+      "CHANGELOG.md"
+    ]
+  }
+]
