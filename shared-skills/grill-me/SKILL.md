@@ -1,55 +1,47 @@
 ---
 name: grill-me
-description: Interview or grill the user on request, one design decision at a time with a recommended answer, to align on a plan or spec. Not for open-ended brainstorming, study quizzing or plain implementation.
+description: Interview or grill the user relentlessly on a plan, design, or idea in frontier rounds with recommended answers until reaching shared understanding. Not for open-ended brainstorming, study quizzing or plain implementation.
 ---
 
 # Design interview
 
-Interview the user about every material aspect of the task until both sides
-share a concrete understanding, then write the agreed plan and report what was
-decided. Use `decision-review` for open-ended brainstorming or a go/no-go memo,
-`learn-by-building` when the user wants to reason first to learn, and `quiz` for
-testing recall.
+Interview the user relentlessly about every material aspect of the task until
+both sides share a concrete understanding. Use `decision-review` for open-ended
+brainstorming or a go/no-go memo, `learn-by-building` when the user wants to
+reason first to learn, and `quiz` for testing recall.
 
-## Explore before asking
+## Look up facts first
 
-If a question can be answered from the repository, read the code, docs, tests,
-or configuration instead of asking. Inspect existing constraints, conventions,
-and call sites first so every question targets a genuine decision rather than a
-fact you could verify.
+Finding facts is your job, never the user's. Before asking any question that
+depends on existing code, docs, tests, or configuration, inspect the repository
+yourself—dispatching a fresh-context read-only subagent when helpful so the
+interview context stays clean. Reserve questions strictly for genuine user
+decisions.
 
-## Walk the design tree
+## Work the design tree in frontier rounds
 
-- **One question at a time:** ask a single focused question per turn; never dump
-  a multi-question questionnaire.
-- **Resolve dependencies in order:** settle top-level scope, constraints, and
-  boundaries before drilling into branches that depend on them.
-- **Recommend an answer:** lead every question with your concrete recommendation
-  and the main tradeoff behind it.
-- **Use native choice UI:** use the client's multiple-choice question interface
-  when available (recommended option first); otherwise show a short numbered
-  menu that accepts free-text answers.
-- **Keep it proportionate:** skip settled context and trivial implementation
-  details. If the user says to decide a branch, record the chosen assumption and
-  move on.
+Map the problem as a **design tree** where each decision unlocks downstream
+branches:
 
-## Write the plan and report
+- **Ask the whole settled frontier per round:** include every independent
+  decision whose prerequisites are already resolved. Never include a question
+  whose answer depends on another question still open in the same round.
+- **Number questions and lead with a recommendation:** format each item clearly
+  (`Q1`, `Q2`, ...) with your concrete recommendation (`➡️ ...`) and main
+  tradeoff, worded so `"yes"` accepts your recommendation.
+- **Recompute after each reply:** settled answers push the frontier outward and
+  unblock dependent questions for the next round. Skip trivial details; if the
+  user asks you to decide a branch, state the assumption and move on.
+- **Plain chat text by default:** keep questions open and easy to answer in one
+  reply (e.g. `"yes to 1 and 3; for 2, ..."`).
 
-When the design tree is resolved, deliver both outputs and wait for approval
-before implementing:
+## Completion boundary
 
-1. **Write or update the structured plan/spec file** covering the objective,
-   scope and exclusions, resolved decisions and rationales, remaining
-   assumptions, concrete increments, and validation criteria:
-   - Update the named or existing plan document, or follow the project's
-     established plan convention.
-   - Otherwise use the client's native plan or artifact mechanism when
-     available, or ask once for a destination path.
-   - Never drop an unrequested file into a repository whose instructions forbid
-     stray docs, and never commit the plan file unless requested.
-2. **Post a concise report in chat** explaining what was decided across the
-   interview, the key tradeoffs and open assumptions, and the plan file path.
+The interview ends only when the frontier is empty—every branch visited, every
+repo fact checked, nothing silently assumed—and the user confirms shared
+understanding. Do **not** write a spec/plan file or edit code during grilling;
+when shared understanding is confirmed, summarize the settled decisions briefly
+and let the user know they can run `to-spec` to synthesize a written spec/plan.
 
-Grilling alone authorizes no code edits, commits, pushes, pull requests,
-installations, or external writes. Wait for explicit approval before moving to
-implementation.
+Grilling alone authorizes no file edits, commits, pushes, pull requests,
+installations, or external writes.

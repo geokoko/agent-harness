@@ -23,8 +23,17 @@ Exposed secrets, unclear publication scope, or relevant failing required checks
 block publication. Report reproduced baseline failures separately.
 
 Check remote state after an ambiguous network result before retrying a push or
-PR creation. Reuse the existing PR when appropriate. Its title and description
-must describe the final change, actual validation, and material limits.
+PR creation. Reuse the existing PR when appropriate. Structure PR descriptions
+concisely with:
+
+- **Summary:** the smallest visual or terse view that makes the change clear
+  (diff-sketch, call/file tree, diagram, or short bullets).
+- **Evidence:** concrete before/after checks actually run and unavailable
+  coverage.
+- **Merge Danger:** **Door** (*one-way* vs. *two-way* reversibility) and
+  **Blast Radius** (potential scope of breakage for consumers or users).
+- **Review provenance:** when independent or cross-model review ran, record the
+  reviewed revision/diff and whether later edits changed it.
 
 Report exact branch/commit and the resulting publication state. A prepared
 patch, local commit, successful push, open PR, passing hosted CI, and deployed

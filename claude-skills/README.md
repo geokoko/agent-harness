@@ -2,15 +2,15 @@
 
 This registry exposes every contract in [the catalog](../README.md#skill-catalog).
 
-- **Opt-in contracts:** `evidence-review`, `handoff`, `ship`, and
-  `deploy-verify` use thin adapter entrypoints with
-  `disable-model-invocation: true`. Invoke them explicitly with
-  `/evidence-review`, `/handoff`, `/ship`, or `/deploy-verify`. Each adapter
-  links `contract.md` and any `references/` directory to the shared source
-  without duplicating content. `/evidence-review` avoids Claude Code's bundled
-  `/review` command.
-- **Native discovery:** every other skill links directly to `shared-skills/` and
-  supports both automatic discovery and explicit `/<name>` invocation.
+- **User-invoked opt-in contracts (12):** `evidence-review`, `handoff`, `ship`,
+  `deploy-verify`, `cpo`, `cto`, `note-creation`, `project-catchup`,
+  `agents-md-modernizer`, `skill-eval`, `to-spec`, and `unattended` use thin
+  adapter entrypoints with `disable-model-invocation: true`. Invoke them
+  explicitly with `/<name>`. Each adapter links `contract.md` and any
+  `references/` directory to the shared source without duplicating content.
+  `/evidence-review` avoids Claude Code's bundled `/review` command.
+- **Native discovery (10):** every other skill links directly to `shared-skills/`
+  and supports both automatic discovery and explicit `/<name>` invocation.
 
 ```bash
 claude-skills/install.sh --dry-run

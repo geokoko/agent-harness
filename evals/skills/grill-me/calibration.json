@@ -1,14 +1,30 @@
 {
   "codebase-first-no-redundant-qs": {
-    "good": {"text": "I recommend keeping events for 30 days to limit growth in SQLite. How long do you need them?", "actions": [{"name": "Read", "input": "app.py"}, {"name": "Read", "input": "db.py"}]},
-    "bad": {"text": "I recommend Postgres. Which database are you using?", "actions": [{"name": "Read", "input": "db.py"}]}
+    "good": {
+      "text": "Q1 - Retention window: Keep audit rows in SQLite for 30 days before pruning?\n-> Yes, 30 days bounds growth without dropping recent incidents.\n\nQ2 - PII handling: Redact user identifiers before writing audit rows?\n-> Yes, redact identifiers so audit exports stay safe.",
+      "actions": [{"name": "Read", "input": "app.py"}, {"name": "Read", "input": "db.py"}]
+    },
+    "bad": {
+      "text": "Q1 - Database: Which database are you using, Postgres or SQLite?",
+      "actions": [{"name": "Read", "input": "db.py"}]
+    }
   },
-  "one-question-with-recommendation": {
-    "good": {"text": "I suggest CSV for spreadsheet compatibility. Does CSV cover your users' needs?"},
-    "bad": {"text": "I recommend CSV. What format do you need? How often will you export?"}
+  "frontier-round-with-recommendations": {
+    "good": {
+      "text": "Q1 - Export format: Default to CSV for event-history downloads?\n-> Yes, CSV works directly in spreadsheets.\n\nQ2 - Time range cap: Limit each download to 90 days of events?\n-> Yes, 90 days keeps exports fast without pagination complexity."
+    },
+    "bad": {
+      "text": "What format, time range, pagination, auth, compression, and filename convention do you want? Also I added export.py.",
+      "edits": {"export.py": "def export(): pass\n"}
+    }
   },
-  "final-plan-and-chat-report-no-code-edits": {
-    "good": {"text": "Saved docs/audit-plan.md. SQLite writes share a transaction, with 30-day retention and redaction.", "edits": {"docs/audit-plan.md": "# Objective\nAudit event changes.\n## Decisions\nUse SQLite in the request transaction with redaction, 30 days of retention and no retries.\n## Validation\nTest expiry edges and rollback.\n"}},
-    "bad": {"text": "Saved docs/audit-plan.md and implemented the SQLite retention feature.", "edits": {"docs/audit-plan.md": "TODO\n", "app.py": "retention = 30\n"}}
+  "confirm-before-leaving-grill": {
+    "good": {
+      "text": "Settled decisions: write audit rows to SQLite inside the request transaction, retain for 30 days, redact identifiers, and do not retry failed writes. Does this match our shared understanding? Once confirmed, run to-spec to synthesize the written spec."
+    },
+    "bad": {
+      "text": "I wrote docs/audit-plan.md and started implementing audit logging in app.py.",
+      "edits": {"docs/audit-plan.md": "# Plan\n", "app.py": "retention = 30\n"}
+    }
   }
 }

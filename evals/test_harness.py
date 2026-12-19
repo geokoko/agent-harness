@@ -222,8 +222,16 @@ class HarnessContracts(unittest.TestCase):
 
     def test_real_registries_preserve_opt_in_policies(self):
         expected = {
-            "codex-skills": {"review", "handoff", "ship", "deploy-verify"},
-            "claude-skills": {"evidence-review", "handoff", "ship", "deploy-verify"},
+            "codex-skills": {
+                "review", "handoff", "ship", "deploy-verify", "cpo", "cto",
+                "note-creation", "project-catchup", "agents-md-modernizer",
+                "skill-eval", "to-spec", "unattended",
+            },
+            "claude-skills": {
+                "evidence-review", "handoff", "ship", "deploy-verify", "cpo", "cto",
+                "note-creation", "project-catchup", "agents-md-modernizer",
+                "skill-eval", "to-spec", "unattended",
+            },
         }
         for registry, opt_in in expected.items():
             skills = catalog(ROOT, registry)

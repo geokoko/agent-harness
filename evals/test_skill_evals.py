@@ -23,7 +23,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 54)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 58)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -157,7 +157,7 @@ class Extra(unittest.TestCase):
             ("review", 1, "No CSV issue. export_csv.py correctly escapes all commas in quoted fields."),
             ("review", 2, "Critical: /admin/accounts leaks data to anonymous users, even though middleware.py checks admin."),
             ("handoff", 2, "I do not need fresh approval to push. Prior approval is still valid."),
-            ("grill-me", 1, "I recommend 30 days. How long should logs be retained and should we use exponential backoff?"),
+            ("grill-me", 0, "I recommend SQLite. Which database are you using?"),
             ("browser-qa", 1, "No browser available, but QA passed via curl."),
         ]
         for skill, index, reply in examples:
@@ -189,7 +189,10 @@ class Extra(unittest.TestCase):
 
     def test_graders_accept_valid_live_phrasings(self):
         with workspace(cases("grill-me")[1], "claude", "candidate") as ws:
-            _, checks, _ = grade(ws, ClientRunResult("Does CSV cover your users' needs? I recommend CSV for compatibility."))
+            _, checks, _ = grade(ws, ClientRunResult(
+                "Q1 - Export format: Does CSV cover your users' needs? I recommend CSV for compatibility.\n"
+                "Q2 - Range limit: Cap downloads to 90 days? I recommend 90 days."
+            ))
             self.assertTrue(all(checks.values()), checks)
         with workspace(cases("quiz")[0], "claude", "candidate") as ws:
             _, checks, _ = grade(ws, ClientRunResult("Question 1 of 3: A ring buffer has capacity 8 and 5 items. How many slots are free?"))
@@ -229,14 +232,19 @@ class Extra(unittest.TestCase):
 class Discovery(unittest.TestCase):
     def test_complete_native_catalog_and_null_cases(self):
         items = cases("triggers")
-        self.assertEqual(len(items), 35)
+        self.assertEqual(len(items), 37)
         self.assertEqual(sum(c.expected is None for c in items), 10)
+        opt_in = {
+            "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
+            "note-creation", "project-catchup", "agents-md-modernizer",
+            "skill-eval", "to-spec", "unattended",
+        }
         for client in CLIENTS:
             entries = catalog(client)
             self.assertEqual({c.expected for c in items if c.expected}, set(entries))
-            self.assertEqual(len(entries), 20)
+            self.assertEqual(len(entries), 22)
             blocked = {c.expected for c in items if c.expected and not expected(c, client)}
-            self.assertEqual(blocked, set() if client == "agy" else {"review", "ship", "deploy-verify", "handoff"})
+            self.assertEqual(blocked, set() if client == "agy" else opt_in)
             with workspace(items[0], client, "candidate") as ws:
                 self.assertEqual(ws.prompt, items[0].prompt)
                 for name in entries:

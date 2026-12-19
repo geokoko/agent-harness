@@ -15,9 +15,9 @@ import tempfile
 EVALS = Path(__file__).resolve().parents[1]
 ROOT = EVALS.parent
 ENGINEERING = (
-    "global-agents", "review", "ci-repair", "browser-qa", "grill-me", "handoff", "consult",
-    "ship", "deploy-verify", "project-catchup", "docs-update", "agents-md-modernizer",
-    "security-audit", "ui-design", "cto", "decision-review", "skill-eval",
+    "global-agents", "review", "ci-repair", "browser-qa", "grill-me", "to-spec", "unattended",
+    "handoff", "consult", "ship", "deploy-verify", "project-catchup", "docs-update",
+    "agents-md-modernizer", "security-audit", "ui-design", "cto", "decision-review", "skill-eval",
 )
 SKILLS = (*ENGINEERING, "cpo", "learn-by-building", "note-creation", "quiz")
 CLIENTS = ("claude", "codex", "agy")

@@ -1,6 +1,6 @@
 ---
 name: cpo
-description: Lead product strategy, discovery, positioning, pricing or growth.
+description: Lead product strategy, discovery, positioning, pricing or growth on request.
 ---
 
 # Product leadership

@@ -53,22 +53,23 @@ and `description`. Cloudflare's `security-audit` skill retains its upstream
 description and files. See the [third-party notices](THIRD_PARTY_NOTICES.md)
 for the pinned revision.
 
-Four skills are opt-in contracts: `review` (`evidence-review` in Claude Code),
-`handoff`, `ship`, and `deploy-verify`. All other skills in `shared-skills/` use
-native discovery. Each client enforces discovery with its own native mechanism:
+Twelve skills are user-invoked opt-in contracts: `review` (`evidence-review` in
+Claude Code), `handoff`, `ship`, `deploy-verify`, `cpo`, `cto`, `note-creation`,
+`project-catchup`, `agents-md-modernizer`, `skill-eval`, `to-spec`, and
+`unattended`. The remaining ten skills in `shared-skills/` use native
+discovery. Each client enforces discovery with its own native mechanism:
 
 - **Codex (`codex-skills/`):** relative directory symlinks into
-  `shared-skills/`. The four opt-in sources include `agents/openai.yaml` with
-  `allow_implicit_invocation: false`; invoke them explicitly with `$review`,
-  `$handoff`, `$ship`, or `$deploy-verify`.
-- **Claude Code (`claude-skills/`):** direct symlinks for auto-discoverable
-  skills, and four thin adapter directories with `disable-model-invocation: true`
-  linking `contract.md` and `references/` to the shared source. The review
-  adapter is named `/evidence-review` to avoid colliding with Claude's bundled
-  `/review` command.
+  `shared-skills/`. The twelve opt-in sources include `agents/openai.yaml` with
+  `allow_implicit_invocation: false`; invoke them explicitly with `$<name>`.
+- **Claude Code (`claude-skills/`):** direct symlinks for the ten
+  auto-discoverable skills, and twelve thin adapter directories with
+  `disable-model-invocation: true` linking `contract.md` and `references/` (when
+  present) to the shared source. The review adapter is named `/evidence-review`
+  to avoid colliding with Claude's bundled `/review` command.
 - **Antigravity (`agy`):** automatically discovers `~/.agents/skills/` (the same
   directory populated by `scripts/install-codex`), invoking skills as `/<name>`.
-  Because Antigravity ignores Codex's `agents/openai.yaml`, the four opt-in
+  Because Antigravity ignores Codex's `agents/openai.yaml`, user-invoked
   contracts remain auto-discoverable in Antigravity alongside the rest of the
   catalog. Antigravity also ships its own built-in `/grill-me` slash command.
 

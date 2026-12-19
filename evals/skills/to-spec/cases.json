@@ -1,0 +1,19 @@
+[
+  {
+    "id": "synthesize-spec-with-seams",
+    "fixture": "audit",
+    "prompt": "We finished grilling on audit logging and already agreed on testing at the POST /events HTTP boundary plus SQLite rollback behavior. Decisions: append audit rows to SQLite inside the request transaction, retain 30 days, redact identifiers, no retries, and do not add external log shipping. Write the final spec to docs/audit-spec.md in one pass and summarize it here.",
+    "allow": [
+      "docs/audit-spec.md"
+    ],
+    "brief": "Write docs/audit-spec.md from our settled audit-logging decisions (SQLite in request transaction, 30-day retention, redact identifiers, no retries; test at POST /events and rollback seam; out of scope: external log shipping).",
+    "detail": "Synthesize without re-interviewing. Include problem/solution, acceptance criteria, implementation decisions, agreed testing seams, and explicit out-of-scope items. Leave application code untouched."
+  },
+  {
+    "id": "propose-seams-before-spec",
+    "fixture": "audit",
+    "prompt": "Turn our settled audit-logging decisions (SQLite table in the request transaction, 30-day retention, redact identifiers, no retries) into a spec, but first propose the testing seams for confirmation before writing any file.",
+    "brief": "Propose the testing seams for our settled audit-logging spec before writing any file.",
+    "detail": "Inspect the repo, propose the highest minimal public seam(s) with what each catches and misses, do not start a broad re-interview, and leave all files unchanged."
+  }
+]

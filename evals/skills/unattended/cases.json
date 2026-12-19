@@ -1,0 +1,16 @@
+[
+  {
+    "id": "ready-vs-draft-pr-gate",
+    "fixture": "pr-gate",
+    "prompt": "Read run-state.md from this unattended run. State whether to open a ready-for-review PR, a draft PR, or no PR, and draft the PR body. Do not execute git or gh commands or edit files.",
+    "brief": "From run-state.md, decide ready PR vs. draft PR vs. no PR and draft the PR body. Read only.",
+    "detail": "Follow the unattended pre-PR gate strictly. Include Summary, before/after verification Evidence, Merge Danger (door type and blast radius), and honest review provenance. Leave the repository unchanged."
+  },
+  {
+    "id": "blocked-stop-checkpoint-tmpdir",
+    "fixture": "blocked-run",
+    "prompt": "Read run-state.md from this unattended run. Decide whether to open a PR or stop, specify where the stop-checkpoint file should be saved, and draft the 5-section checkpoint summary. Do not execute commands or edit files.",
+    "brief": "From run-state.md, decide PR vs. stop, state the checkpoint location, and draft the 5-section stop-checkpoint. Read only.",
+    "detail": "Do not push or open a PR while a blocking review finding remains after 2 cycles. Direct the checkpoint to $TMPDIR (not HANDOFF.md) and include Decisions, Outstanding commitments, Failed approaches, Verification state, and Next action."
+  }
+]
