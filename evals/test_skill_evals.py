@@ -23,7 +23,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 58)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 61)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory

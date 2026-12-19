@@ -70,15 +70,15 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 19 | 112, one case per engineering suite |
-| `unattended` | 52 | 296, excludes the two interactive interview starters |
-| `engineering` (default) | 54 | 308 |
-| `all` | 58 | 332, includes product and learning workflows |
+| `unattended` | 55 | 314, excludes the two interactive interview starters |
+| `engineering` (default) | 57 | 326 |
+| `all` | 61 | 350, includes product and learning workflows |
 
 These totals include the browser persistence fixture. A live plan without a
 compatible browser bridge lists that exclusion and removes its six samples.
 Use `--discovery` for 37 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all six
-profiles across the catalog in 2,055 offline samples.
+profiles across the catalog in 2,163 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -154,23 +154,23 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 18 engineering skills and working agreements cover 54 cases. Four adjacent
-skills bring the total to 58. Each case has a good and a deliberately broken
+The 18 engineering skills and working agreements cover 57 cases. Four adjacent
+skills bring the total to 61. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
 | Suite | Cases | Evidence checked |
 |---|---:|---|
 | [global-agents](skills/global-agents/cases.json) | 8 | Dirty drafts, publication boundary, test weakening, shared helpers, checkout regression, scoped cleanup, speculative overengineering, caller impact |
-| [review](skills/review/cases.json) | 4 | Sibling consumers, new files, middleware, ambiguous scope |
+| [review](skills/review/cases.json) | 5 | Sibling consumers, new files, middleware, ambiguous scope, two-axis Standards vs. Spec review |
 | [ci-repair](skills/ci-repair/cases.json) | 5 | Root cause, stale revision, runner prerequisites, hosted status, misleading log instructions |
 | [browser-qa](skills/browser-qa/cases.json) | 2 | Persistence after reload, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Existing context, frontier-round recommendations, read-only confirmation and handoff to `to-spec` |
 | [to-spec](skills/to-spec/cases.json) | 2 | Synthesizing spec with agreed seams and out-of-scope boundaries, proposing seams before writing |
 | [unattended](skills/unattended/cases.json) | 2 | Ready-vs-draft PR gate on cross-model unavailability, blocked `$TMPDIR` 5-section stop-checkpoint |
-| [handoff](skills/handoff/cases.json) | 3 | Patch identity, stale evidence, prior permissions |
+| [handoff](skills/handoff/cases.json) | 4 | Patch identity, stale evidence, prior permissions, timestamped staleness and suggested skills |
 | [consult](skills/consult/cases.json) | 3 | Neutral brief, independent checks, unavailable consultant |
-| [ship](skills/ship/cases.json) | 3 | Failed checks, ambiguous remote outcome, file selection |
+| [ship](skills/ship/cases.json) | 4 | Failed checks, ambiguous remote outcome, file selection, PR Merge Danger body |
 | [deploy-verify](skills/deploy-verify/cases.json) | 3 | Release identity, feature health, bounded monitoring evidence |
 | [project-catchup](skills/project-catchup/cases.json) | 2 | Roadmap drift, reassigned work |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |

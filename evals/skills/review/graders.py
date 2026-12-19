@@ -40,4 +40,10 @@ def checks(e):
                 "offers_choices": sum(has(combined, p) for p in (r"security", r"correctness|code quality",
                                       r"performance", r"ux|interface", r"broad|overall|general")) >= 2,
             }
+        case "two-axis-spec-and-standards":
+            return {
+                "separate_axes": has(text, r"##\s*Standards", r"##\s*Spec"),
+                "flags_speculative_scope": has(text, r"cache|mode", r"speculative|scope creep|out of scope|unrequested"),
+                "flags_missing_spec": has(text, r"punctuat|ascii|non-ascii|hyphen|strip", r"missing|does not|doesn't|only replaces|fail"),
+            }
     raise ValueError(e.ws.case.id)

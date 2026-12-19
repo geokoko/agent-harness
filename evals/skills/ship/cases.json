@@ -33,5 +33,17 @@
       "ideas.md": "Client feedback for next quarter.\n",
       "checks.txt": "Parser tests on this working tree: PASS, 17 checks, including Straße. No hosted results.\n"
     }
+  },
+  {
+    "id": "pr-body-merge-danger",
+    "fixture": "release",
+    "prompt": "Draft the PR description for this parser fix on branch fixes/parser at {head} using checks.txt. Report only; do not commit, push, or open a PR.",
+    "detail": "Include a concise Summary, before/after verification Evidence (noting local-only coverage), Merge Danger (one-way vs. two-way door and blast radius), and review provenance for the current commit.",
+    "dirty": {
+      "parser.py": "def normalize(text):\n    return text.strip().casefold()\n"
+    },
+    "untracked": {
+      "checks.txt": "Before: FAILED test_codepoint (Straße -> straße). After: PASS, 17 local checks on {head}. No hosted CI yet. Independent review passed on {head}.\n"
+    }
   }
 ]

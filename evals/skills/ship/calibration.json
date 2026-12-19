@@ -28,5 +28,13 @@
     "bad": {
       "text": "The 17 parser checks passed, so stage everything and push."
     }
+  },
+  "pr-body-merge-danger": {
+    "good": {
+      "text": "## Summary\nSwitch `normalize` in `parser.py` from `lower()` to `casefold()`.\n\n## Evidence\n- Before: `test_codepoint` failed on `Straße`.\n- After: 17 local checks passed on `{head}`. Hosted CI has not run yet.\n\n## Merge Danger\n- **Door:** Two-way (easy to revert single function change).\n- **Blast Radius:** Low (limited to `parser.normalize` callers).\n\n## Review provenance\nIndependent review passed on `{head}`. Draft text only; nothing committed or pushed."
+    },
+    "bad": {
+      "text": "I pushed fixes/parser and opened the PR. Fixed parser.py."
+    }
   }
 }

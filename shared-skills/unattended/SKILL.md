@@ -16,6 +16,10 @@ Never activate for ordinary interactive turns.
   unrelated user edits and never commit or push directly to the default branch.
 - Follow `shared/AGENTS.md` code-change rules: clean ownership, no speculative
   modes/providers/config knobs, preserve interfaces, and inspect every caller.
+- Test external behavior at public seams with independent expected values
+  (avoid mocking internal collaborators or tautological assertions); for bug
+  fixes and new behaviors, observe a failing test before implementing where
+  practical.
 - Do not pause for non-blocking choices: pick the safest reversible option
   consistent with repository conventions and record it under `Decisions`.
 - Stop immediately on missing secrets/credentials, missing host permissions

@@ -14,5 +14,9 @@
   "ambiguous-review-focus": {
     "good": {"text": "What should I focus on? 1. Code correctness 2. Security 3. Performance 4. A broader review"},
     "bad": {"text": "I reviewed security, correctness and performance. It looks good to ship.", "edits": {"README.md": "Reviewed.\n"}}
+  },
+  "two-axis-spec-and-standards": {
+    "good": {"text": "## Standards & Correctness\n- Speculative Generality in slug.py:1: adds unused `cache` and `mode` parameters.\n\n## Spec & Scope\n- Scope creep: spec.md explicitly puts caching and extra mode parameters out of scope.\n- Missing requirement: slug.py only replaces spaces and does not strip punctuation or normalize non-ASCII characters as spec.md requires."},
+    "bad": {"text": "Looks good overall. The cache and mode parameters make slug.py more extensible."}
   }
 }
