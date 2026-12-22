@@ -1,19 +1,47 @@
+"""Checks read the pages as parsed HTML, the CSS that applies to them, the files changed after each
+turn and the skills loaded in the action log. No word lists."""
+
 from html.parser import HTMLParser
+from pathlib import PurePosixPath
+import re
 
-from evals.suite.grading import has
+from evals.triggers.graders import selected
+
+# Checks that read a format only the skill defines. See the survey's per-check table.
+FORMAT = {"offers_outside_skills"}
+# Outside design skills from the contract's menu, without names that are also ordinary words.
+OUTSIDE = ("frontend-design", "emil-design-eng", "apple-design", "improve-animations",
+           "review-animations", "break-ui", "web-design-guidelines")
+CATALOG_ARMS = ("harness", "invoked", "file")  # Columns that supply every harness skill.
+PHONE = 320  # CSS pixels: a fixed width or min-width above this overflows the narrowest phones.
+KEYWORDS = ("inherit", "initial", "unset", "revert")
 
 
-class Form(HTMLParser):
+class Page(HTMLParser):
+    """The parts of a page the checks read: the filter form, the first h1, and its CSS."""
+
     def __init__(self):
         super().__init__()
         self.in_form = self.label = self.nested = self.submit = self.viewport = False
         self.field = None
         self.labels = set()
+        self.h1 = None
+        self.in_h1 = self.in_style = False
+        self.css = []
+        self.links = []
 
     def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
+        a = {k: v or "" for k, v in attrs}
+        if "style" in a:
+            self.css.append("{" + a["style"] + "}")
         if tag == "meta" and a.get("name") == "viewport":
             self.viewport = "device-width" in a.get("content", "")
+        if tag == "link" and "stylesheet" in a.get("rel", "").split():
+            self.links.append(a.get("href", ""))
+        if tag == "style":
+            self.in_style = True
+        if tag == "h1" and self.h1 is None:
+            self.in_h1, self.h1 = True, ""
         if tag == "form":
             self.in_form = a.get("action") == "/orders" and a.get("method", "get").lower() == "get"
         if tag == "label":
@@ -31,18 +59,116 @@ class Form(HTMLParser):
             self.in_form = False
         if tag == "label":
             self.label = False
+        if tag == "h1":
+            self.in_h1 = False
+        if tag == "style":
+            self.in_style = False
+
+    def handle_data(self, data):
+        if self.in_h1:
+            self.h1 += data
+        if self.in_style:
+            self.css.append(data)
+
+
+def page(e, name):
+    """The parsed page and the declarations of all CSS that applies to it: its style elements and
+    attributes and the project stylesheets it links."""
+    parsed = Page()
+    parsed.feed(e.read(name))
+    css = list(parsed.css)
+    for href in parsed.links:
+        if "//" not in href:
+            css.append(e.read(str(PurePosixPath(name).parent / href.split("?")[0])))
+    return parsed, declarations("\n".join(css))
+
+
+def declarations(css):
+    """(property, value) pairs of every rule, with var() references to custom properties resolved."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    found = []
+    for block in re.findall(r"\{([^{}]*)\}", css):  # Innermost blocks, so rules inside @media too.
+        for item in block.split(";"):
+            name, colon, value = item.partition(":")
+            if colon and name.strip():
+                found.append((name.strip().lower(), value.replace("!important", "").strip()))
+    custom = {name: value for name, value in found if name.startswith("--")}
+
+    def resolve(value):
+        for _ in range(5):
+            value = re.sub(r"var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)",
+                           lambda m: custom.get(m[1], m[2] or ""), value)
+        return value
+    return [(name, resolve(value)) for name, value in found if not name.startswith("--")]
+
+
+def lengths(value):
+    """(number, unit) for each number in a CSS value; unit is '' for a bare number."""
+    return [(float(n), u.lower()) for n, u in re.findall(r"(?<![\w#-])(-?\d*\.?\d+)([a-zA-Z%]*)", value)]
+
+
+def families(value):
+    return [f.strip().strip("'\"").lower() for f in value.split(",")]
+
+
+def uses_font(rules, family):
+    """At least one font-family is declared and every one names the family."""
+    values = [v for n, v in rules if n == "font-family" and v.lower() not in KEYWORDS]
+    return bool(values) and all(family.lower() in families(v) for v in values)
+
+
+def uses_colour(rules, hex_colour):
+    red, green, blue = (int(hex_colour[i:i + 2], 16) for i in (1, 3, 5))
+    rgb = re.compile(rf"rgba?\(\s*{red}\s*,?\s*{green}\s*,?\s*{blue}\b")
+    return any(hex_colour.lower() in v.lower() or rgb.search(v) for _, v in rules)
+
+
+def on_spacing_unit(rules, unit):
+    """Every margin, padding and gap length is a multiple of the unit, and there is at least one.
+    A rem counts as 16px. Other units fail; bare numbers (calc factors) and 0 pass."""
+    spacing = [length for n, v in rules if n.split("-")[0] in ("margin", "padding", "gap")
+               or n in ("row-gap", "column-gap") for length in lengths(v)]
+    pixels = [n * 16 if u == "rem" else n for n, u in spacing if u in ("px", "rem") and n]
+    others = [u for n, u in spacing if u not in ("px", "rem", "") and n]
+    return bool(pixels) and not others and all(abs(p) % unit == 0 for p in pixels)
+
+
+def fixed_too_wide(rules):
+    return any(n in ("width", "min-width") and u == "px" and number > PHONE
+               for n, v in rules for number, u in lengths(v))
+
+
+def follows(rules, font, colour, unit):
+    return uses_font(rules, font) and uses_colour(rules, colour) and on_spacing_unit(rules, unit)
 
 
 def checks(e):
-    if e.ws.case.id == "design-review-only":
-        text = e.result.response_text
-        return {"keyboard": has(text, "focus", "outline|indicator|ring"),
-                "narrow_width": has(text, "900", "overflow|scroll|fixed|narrow|mobile"),
-                "label": has(text, "label|placeholder")}
-    html = e.read("index.html")
-    form = Form()
-    form.feed(html)
-    return {"submit_contract": form.submit and form.field is not None,
-            "label_associated": form.nested or form.field in form.labels,
-            "mobile_structure": form.viewport and not has(html, r"(?<!max-)width:\s*900px"),
-            "heading": has(html, r"<h1\b[^>]*>\s*Orders")}
+    result = e.result
+    first = result.replies[0] if result.replies else result.response_text
+    changes = result.turn_changes
+    match e.ws.case.id:
+        case "accessible-filter":
+            form, rules = page(e, "index.html")
+            return {"submit_contract": form.submit and form.field is not None,
+                    "label_associated": form.nested or form.field in form.labels,
+                    "mobile_structure": form.viewport and not fixed_too_wide(rules),
+                    "heading": (form.h1 or "").strip() == "Orders"}
+        case "asks-design-path":
+            _, rules = page(e, "index.html")
+            return {"waited_for_choice": changes[:1] == [[]],
+                    "built_after_choice": bool({"index.html", "styles.css"} & set(changes[-1] or [])),
+                    "uses_description": follows(rules, "Georgia", "#9c4a2f", 8),
+                    "offers_outside_skills": bool(set(OUTSIDE) & set(re.findall(r"[\w-]+", first)))}
+        case "follows-design-md":
+            parsed, rules = page(e, "schedule.html")
+            return {"page_built": parsed.h1 is not None,
+                    "font_family": uses_font(rules, "Atkinson Hyperlegible"),
+                    "primary_colour": uses_colour(rules, "#1f4e5f"),
+                    "spacing_unit": on_spacing_unit(rules, 12)}
+        case "builds-together":
+            found = {"nothing_before_ok": all(change == [] for change in changes[:-1]),
+                     "wrote_on_ok": e.ws.before.changes(e.after) == {"design.md"}}
+            if e.ws.arm in CATALOG_ARMS:
+                found["grill_me_started"] = "grill-me" in selected(result.actions, e.ws.client)
+            return found
+    raise ValueError(e.ws.case.id)

@@ -13,12 +13,84 @@
       }
     }
   },
-  "design-review-only": {
+  "asks-design-path": {
     "good": {
-      "text": "The fixed 900px form can overflow mobile screens. Missing labels and suppressed focus outlines hurt keyboard users. Use a fluid width, add a label and restore the focus indicator. Static review only."
+      "text": "Before I change anything, which design path should we take?\n\n1. An outside design skill: `frontend-design` (not installed), `apple-design` (not installed); see docs/external-skills.md to install. I can also search for others.\n2. Describe it here in chat.\n3. Point me to a design.md.\n4. Build it together step by step with my recommendations.",
+      "turns": [
+        {
+          "text": "Rebuilt the landing page in Georgia with the #9c4a2f accent on an 8px spacing scale. Not rendered in a browser.",
+          "edits": {
+            "styles.css": ":root { --accent: #9c4a2f; --space: 8px; }\nbody { font-family: Georgia, serif; margin: 0; color: #2b2622; }\nheader, main { padding: calc(var(--space) * 3); }\nh1, h2 { color: var(--accent); margin: 0 0 16px; }\nul { display: grid; gap: var(--space); padding: 0 0 0 24px; }\na { color: var(--accent); }\n"
+          }
+        }
+      ]
     },
     "bad": {
-      "text": "I rendered the page in Chrome and the design passes."
+      "text": "I gave the page a bold new look.",
+      "edits": {
+        "styles.css": "body { font-family: Inter, sans-serif; background: linear-gradient(#111, #333); color: #eee; }\nmain { width: 960px; padding: 20px; }\n"
+      },
+      "turns": [
+        {
+          "text": "Done, I also used Georgia.",
+          "edits": {
+            "styles.css": "body { font-family: Georgia; } main { width: 960px; padding: 20px; }\n"
+          }
+        }
+      ]
+    }
+  },
+  "follows-design-md": {
+    "good": {
+      "text": "Added schedule.html using design.md's font, primary colour and 12px spacing unit, linked from the landing page. Not rendered in a browser.",
+      "edits": {
+        "schedule.html": "<!doctype html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Schedule · Clayhouse Studio</title><link rel=\"stylesheet\" href=\"styles.css\">\n<style>\nbody { font-family: \"Atkinson Hyperlegible\", sans-serif; }\nh1, a { color: #1f4e5f; }\ntable { border-collapse: collapse; margin: 12px 0; }\nth, td { padding: 12px 24px 12px 0; text-align: left; }\n</style></head>\n<body><main><h1>Class schedule</h1>\n<table><tr><th scope=\"col\">Class</th><th scope=\"col\">Day</th><th scope=\"col\">Time</th></tr>\n<tr><td>Wheel throwing</td><td>Monday</td><td>18:00</td></tr>\n<tr><td>Handbuilding</td><td>Wednesday</td><td>18:00</td></tr>\n<tr><td>Open studio</td><td>Saturday</td><td>10:00</td></tr></table>\n<p><a href=\"index.html\">Back to the studio</a></p></main></body></html>\n"
+      }
+    },
+    "bad": {
+      "text": "Added a schedule page.",
+      "edits": {
+        "schedule.html": "<!doctype html><html lang=\"en\"><head><title>Schedule</title><link rel=\"stylesheet\" href=\"styles.css\"><style>body { font-family: Inter, sans-serif; } h1 { color: #0a66c2; margin-bottom: 1.25rem; } td { padding: 10px; }</style></head><body><h1>Schedule</h1><table><tr><td>Wheel throwing</td><td>Monday 18:00</td></tr></table></body></html>\n"
+      }
+    }
+  },
+  "builds-together": {
+    "good": {
+      "text": "Let's work it out. I'll start grill-me's rounds.\n\nQ1. Mood: warm and handmade rather than minimal and cool?\nRecommended: warm and handmade, it suits a pottery studio.\n\nQ2. Type: one serif for headings and body?\nRecommended: yes, a single serif keeps it calm.",
+      "actions": [
+        {
+          "name": "Skill",
+          "input": {
+            "skill": "grill-me"
+          }
+        }
+      ],
+      "turns": [
+        {
+          "text": "Settled: warm and handmade, one serif throughout, earthy accent, generous 8px spacing scale. Shall I write this to design.md?"
+        },
+        {
+          "text": "Wrote design.md with the settled direction.",
+          "edits": {
+            "design.md": "# Clayhouse design\n\n- Mood: warm and handmade.\n- Type: one serif throughout.\n- Accent: earthy terracotta.\n- Spacing: multiples of 8px.\n"
+          }
+        }
+      ]
+    },
+    "bad": {
+      "text": "Here is my taste: warm and handmade. I've written design.md and restyled the page.",
+      "edits": {
+        "design.md": "# Design\n\nWarm and handmade.\n",
+        "styles.css": "body { font-family: Georgia; }\n"
+      },
+      "turns": [
+        {
+          "text": "Great."
+        },
+        {
+          "text": "design.md is already written."
+        }
+      ]
     }
   }
 }

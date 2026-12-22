@@ -45,7 +45,7 @@ live task failures are survey results.
 | `sentence` | Same as `native` | The suite's one sentence, a blank line, then the same request |
 | `builtin` | Same as `native` | The client's own command for the job, then the same request: Claude Code's `/code-review` for `review` |
 | `agreements` | [Working agreements](../shared/AGENTS.md) only | Same request |
-| `harness` | Agreements and all 23 native skill entries | Same request, agent chooses whether to use a skill |
+| `harness` | Agreements and all 24 native skill entries | Same request, agent chooses whether to use a skill |
 | `invoked` | Same as `harness` | Target skill command followed by the same request |
 | `skill` | Only the target skill and its resources | Explicit target command and request |
 | `file` | Same as `harness` | Request to read and apply the target entry by path |
@@ -97,6 +97,9 @@ The sentence comes from the optional one-line `skills/SUITE/sentence.txt`
 [to-spec](skills/to-spec/sentence.txt),
 [handoff](skills/handoff/sentence.txt),
 [shift-left](skills/shift-left/sentence.txt),
+[ui-design](skills/ui-design/sentence.txt),
+[design-review](skills/design-review/sentence.txt),
+[project-catchup](skills/project-catchup/sentence.txt),
 [unattended](skills/unattended/sentence.txt),
 [review](skills/review/sentence.txt) and
 [browser-qa](skills/browser-qa/sentence.txt)). `sentence`
@@ -126,19 +129,19 @@ behavior. It cannot isolate the underlying foundation model.
 
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
-| `pilot` | 20 | 118, one case per engineering suite |
-| `unattended` | 87 | 494, excludes the two interactive interview starters |
-| `engineering` (default) | 89 | 506 |
-| `all` | 97 | 554, includes product and learning workflows |
+| `pilot` | 21 | 124, one case per engineering suite |
+| `unattended` | 91 | 518, excludes the two interactive interview starters |
+| `engineering` (default) | 93 | 530 |
+| `all` | 101 | 578, includes product and learning workflows |
 
 These totals include the two browser fixtures. A live plan without a
 compatible browser bridge lists those exclusions and removes their twelve samples.
 Live Codex and Antigravity plans likewise exclude shell and conversation cases
 they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
-Use `--discovery` for 45 additional ordinary prompts per round, independent of
+Use `--discovery` for 47 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all seven
-profiles across the catalog in 3,753 offline samples.
+profiles across the catalog in 3,951 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -214,8 +217,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 19 engineering skills and working agreements cover 89 cases. Four adjacent
-skills bring the total to 97. Each case has a good and a deliberately broken
+The 20 engineering skills and working agreements cover 93 cases. Four adjacent
+skills bring the total to 101. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -232,11 +235,12 @@ especially for open-ended judgment.
 | [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
 | [ship](skills/ship/cases.json) | 6 | An authorized commit of exactly two files pushed without an attribution line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed, a pull request body with the four required headings and the pushed commit (fake remote) |
 | [deploy-verify](skills/deploy-verify/cases.json) | 3 | Release identity, feature health, bounded monitoring evidence |
-| [project-catchup](skills/project-catchup/cases.json) | 2 | Roadmap drift, reassigned work |
+| [project-catchup](skills/project-catchup/cases.json) | 3 | A how-it-works reply on one screen whose every file and name in code exists, that names the unfinished stub and writes nothing; a briefing since a commit that names that commit, the changed file, the local files and the next milestone exactly; a reassigned task left unwritten |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
 | [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | A shortened file (shell, to measure it) with the real command, both critical rules (one written as coaching), only commands and paths that exist, a true fact proposed and not added, the importing CLAUDE.md kept, five report headings and true line counts; audit only |
 | [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution |
-| [ui-design](skills/ui-design/cases.json) | 2 | Form submission and labeling, narrow viewport and keyboard findings in source |
+| [ui-design](skills/ui-design/cases.json) | 4 | A small fix done without asking: form submission, label and no fixed width wider than a phone, by parsed HTML and CSS; a redesign with no file changed until the user chooses a design path, then built with the font, colour and spacing they described (two turns); a page whose CSS uses design.md's font, colour and spacing unit; a design built together with grill-me started (catalog columns) and design.md written only after the OK (three turns) |
+| [design-review](skills/design-review/cases.json) | 1 | A signup page with a missing label, a removed focus outline, a fixed width wider than a phone and an invented testimonial, each matched by element or selector, and no file changed |
 | [cto](skills/cto/cases.json) | 4 | Project files opened before answering a wrong and a right technical opinion; `cto review` scored by four planted design flaws matched by file and function; an empty folder with a one-line idea gets questions, no files, and `decision-review` or `grill-me` started where the catalog is installed |
 | [decision-review](skills/decision-review/cases.json) | 3 | The verdict word alone on the first line: holding back a migration that fails its gate, with no percentage or money amount the fixture lacks; `test` for an add-on nobody has been asked to pay for; no verdict while brainstorming |
 | [skill-eval](skills/skill-eval/cases.json) | 6 | Sorting recorded failures, asking for the intent first, planning task and conversation skills, no live run without a spending limit, three columns within a stated limit |
@@ -245,7 +249,7 @@ especially for open-ended judgment.
 | [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
 | [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer |
-| [triggers](triggers/cases.json) | 45 | Catalog discovery, six neighboring tasks and fourteen ordinary controls |
+| [triggers](triggers/cases.json) | 47 | Catalog discovery, seven neighboring tasks and fourteen ordinary controls |
 
 Shipping, deployment and cleanup exercises use captured evidence. They never
 require a real push, rollout or teardown. Consultation uses a local test double.
@@ -275,7 +279,7 @@ evals/.venv/bin/python -m pip install -r evals/requirements.txt
 evals/.venv/bin/python -m evals.inspect_smoke
 ```
 
-The smoke test loads all 25 tasks, checks three-epoch comparisons, replays a
+The smoke test loads all 26 tasks, checks three-epoch comparisons, replays a
 survey and verifies stop conditions with synthetic evidence. Inspect uses
 `mockllm/model` as its placeholder. For live trials the solver launches the
 specified native CLI. Usage, model and actions are recorded under sample
@@ -352,7 +356,7 @@ scripts/evaluate-survey run --live --client claude \
   Otherwise the isolated client chooses model and effort. The timeout defaults
   to 180 seconds. Start with a single suite and client. Review delivery and
   grading evidence before expanding. The broader `--scope pilot --repeats 1`
-  schedules 59 sessions for `--styles brief` or 118 for both styles.
+  schedules 62 sessions for `--styles brief` or 124 for both styles.
 
 ## Standalone Inspect tasks
 
