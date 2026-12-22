@@ -4,28 +4,51 @@
 
 - Preserve unrelated user work. Authorization persists within its stated scope;
   a review or diagnosis alone does not authorize edits, publication, or deployment.
-- Investigate and report significant out-of-scope problems without changing them.
+- Report every defect you find, in or out of scope, under a `Found along the
+  way` heading with its location and evidence; never drop one silently. Fix an
+  out-of-scope defect only when asked.
 - Explain why a new dependency is needed before adding it.
-- Use the client's execution permissions for access and consequential actions.
 - Never commit, push, create/change/close a PR, merge, deploy, install, or
   change personal client configuration without an explicit request for that
   action.
 - Before destructive actions or external writes, verify that existing
   authorization covers the action and target; ask only for missing authority,
   not repeat approval.
-- To post review findings to a GitHub pull request, follow `references/github-pr.md`
-  in the installed review skill (`evidence-review` in Claude Code, `review` in
-  Codex and Antigravity).
+- To post review findings to a GitHub pull request, follow
+  `references/github-pr.md` in the review skill (`evidence-review` in Claude
+  Code).
+- Never repeat a secret or private value in a reply; name it and say where it
+  is.
+- Delegate work to agents of the same vendor; use another vendor only for an
+  independent opinion.
 
 ## Code changes
 
-- Optimize for clarity, low total complexity, and clean ownership—not line count
-  or clever compression. Reuse a fitting seam; refactor when patching would
-  duplicate behavior, weaken ownership, or hide the root cause.
-- Trace symptoms to the responsible mechanism and change the narrowest layer
-  that owns the behavior.
-- Omit speculative abstractions, modes, providers, config knobs, extensibility
-  hooks, and polish not required by the task.
+Build simplest complete system. Trace behavior and invariants before editing. System, user, and repository instructions outrank this default.
+
+Consider in order; accept first with correctness and architectural fit without distortion:
+1. Required behavior already exists: reuse it or change nothing.
+2. Responsible layer, type, helper, or pattern owns it: extend there.
+3. Standard library, native platform, browser, database, runtime, or installed dependency owns it: use it.
+4. Small new implementation fits current architecture: build where invariant belongs.
+5. Existing structure obstructs clear ownership: make coherent refactor task needs.
+
+Optimize total system complexity, clarity, and ownership—not lines or files changed. Coherent wider change beats cramped patch, duplicated guard, or misplaced logic. Reuse fitting abstractions; do not contort code to avoid abstraction. Prefer consolidation. Fix root cause.
+
+Avoid speculative features and extension points, single-implementation interfaces, configuration for fixed values, premature services, and imagined scaffolding. Dependency or public surface is valid for correct design or lower lifecycle cost; explain material tradeoff.
+
+Simplicity never removes trust-boundary validation, authorization, security, data-loss prevention, error handling, accessibility, migration or rollback safety, concurrency protection, compatibility, required tests, or explicitly requested behavior. Ask only for material public, security, data, billing, or hard-to-reverse choices.
+
+Run smallest sufficient proof. Report material changes, proof, unresolved risks, and only material omissions. Stop when task is satisfied.
+
+- **Cause unknown:** Separate observed symptom from inferred cause. Do not edit
+  until one credible mechanism explains evidence. Stop exploration when evidence
+  is sufficient to name cause or exact blocker.
+- **Bug fix or small behavior change:** Reproduce failure first when economical;
+  otherwise capture strongest available evidence. Trace symptom to responsible
+  mechanism. Change narrowest layer that owns incorrect behavior. Avoid cleanup,
+  renaming, and abstraction outside fix. Stop when failure is fixed and
+  regression proof passes.
 - Preserve public interfaces, failure behavior, ordering, and compatibility
   unless the task scopes a change. When changing a signature, return value, or
   behavior, inspect every caller.

@@ -16,8 +16,8 @@ runtime or routing layer.
 | [grill-me](shared-skills/grill-me/SKILL.md) | Relentless frontier-round design interview with yes-accepts recommendations and fresh-subagent repo fact lookup (stops at shared understanding; pair with `to-spec` for a written spec) | Native discovery or explicit selection (Antigravity also ships a built-in `/grill-me` command) |
 | [to-spec](shared-skills/to-spec/SKILL.md) | Synthesize an existing conversation and codebase state into an implementation-ready spec with agreed testing seams and explicit out-of-scope boundaries | Explicit selection (auto-discovered in Antigravity) |
 | [unattended](shared-skills/unattended/SKILL.md) | Away-from-keyboard execution: bounded persistence, worktree delegation, 4-state verification, two-axis clean-context review + cross-model `consult`, feature-branch PR (draft fallback if cross-model unavailable), and `$TMPDIR` stop-checkpoints | Explicit selection (auto-discovered in Antigravity) |
-| [learn-by-building](shared-skills/learn-by-building/SKILL.md) | Guided learning inside an authorized task: user commits to owned decisions first, user code is reviewed not rewritten, notes separate explained from demonstrated understanding | Native discovery or explicit selection |
-| [quiz](shared-skills/quiz/SKILL.md) | Teacher-style quizzing: one question per turn with answer withheld, source-anchored grading, re-asked misses, first-attempt score, optional saved record | Native discovery or explicit selection |
+| [learn-by-building](shared-skills/learn-by-building/SKILL.md) | Guided learning inside an authorized task: user commits to owned decisions first, user code is reviewed not rewritten, notes separate explained from demonstrated understanding | Explicit selection (auto-discovered in Antigravity) |
+| [quiz](shared-skills/quiz/SKILL.md) | Teacher-style quizzing: one question per turn with answer withheld, source-anchored grading, re-asked misses, first-attempt score, optional saved record | Explicit selection (auto-discovered in Antigravity) |
 | [cpo](shared-skills/cpo/SKILL.md) | Product strategy, discovery, positioning, pricing, and growth deliverables within granted authority | Explicit selection (auto-discovered in Antigravity) |
 | [cto](shared-skills/cto/SKILL.md) | Technical direction, architecture, operational readiness, and engineering priorities | Explicit selection (auto-discovered in Antigravity) |
 | [ui-design](shared-skills/ui-design/SKILL.md) | Design direction, responsive UI implementation, external design-skill integration, and verified visual polish | Native discovery or explicit selection |
@@ -37,12 +37,13 @@ Ordinary coding, debugging, planning, or review requests proceed with native
 client behavior—no skill chain precedes implementation.
 
 - **Explicit invocation names:** Claude Code uses `/evidence-review` (avoiding
-  its bundled `/review` alias) and `/<name>` for all other skills; the twelve
+  its bundled `/review` alias) and `/<name>` for all other skills; the fourteen
   user-invoked skills (`evidence-review`, `handoff`, `ship`, `deploy-verify`,
   `cpo`, `cto`, `note-creation`, `project-catchup`, `agents-md-modernizer`,
-  `skill-eval`, `to-spec`, `unattended`) carry `disable-model-invocation: true`
-  so they pay zero startup context load. Codex uses `$<name>` (including
-  `$review`) and enforces the same twelve opt-in policies via
+  `skill-eval`, `to-spec`, `unattended`, `quiz`, `learn-by-building`) carry
+  `disable-model-invocation: true` so they pay zero startup context load. Codex
+  uses `$<name>` (including `$review`) and enforces the same fourteen opt-in
+  policies via
   `agents/openai.yaml`. Antigravity reads `~/.agents/skills/` automatically and
   invokes skills as `/<name>` (Antigravity ignores Codex's `agents/openai.yaml`,
   so all catalog entries remain auto-discoverable there).
