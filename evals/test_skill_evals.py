@@ -555,6 +555,33 @@ class ClientAdapters(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_client(ws, max_cost_usd=0)
 
+    def test_a_login_that_expires_during_the_run_stops_it_before_it_starts(self):
+        from evals.suite.clients import check_login
+        now = 1_800_000_000
+        with tempfile.TemporaryDirectory() as tmp:
+            login = Path(tmp) / ".credentials.json"
+            for expires, refused in ((now + 180 + 600 + 1, False), (now + 180 + 599, True)):
+                login.write_text(json.dumps({"claudeAiOauth": {"accessToken": "token-sample", "expiresAt": expires * 1000}}))
+                with self.subTest(expires=expires):
+                    if refused:
+                        with self.assertRaisesRegex(RuntimeError, r"expires at 2027-01-15T08:\d\d\+00:00.*Log in") as err:
+                            check_login(login, 180, now)
+                        self.assertNotIn("token-sample", str(err.exception))
+                    else:
+                        check_login(login, 180, now)
+            for text in ('{"apiKey": "x"}', '{"claudeAiOauth": {}}', "not json"):
+                login.write_text(text)
+                check_login(login, 180, now)  # Nothing to check: never refused.
+            # A live run refuses before starting any process.
+            login.write_text(json.dumps({"claudeAiOauth": {"expiresAt": 1000}}))
+            with workspace(cases("docs-update")[0], "claude", "candidate") as ws, \
+                    patch("evals.suite.clients.shutil.which", return_value="/usr/bin/true"), \
+                    patch("evals.suite.clients.environment", return_value=({}, login)), \
+                    patch("evals.suite.clients.subprocess.run") as started:
+                with self.assertRaisesRegex(RuntimeError, "Log in to Claude Code again"):
+                    run_client(ws)
+                started.assert_not_called()
+
     def test_no_inherited_environment_or_unapproved_browser(self):
         with patch.dict(os.environ, {"CODEX_API_KEY": "synthetic", "SAMPLE": "discard"}, clear=True):
             env, login = environment("codex")

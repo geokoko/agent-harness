@@ -411,6 +411,12 @@ environment of its own.
 | `codex` | `CODEX_API_KEY` for [noninteractive execution](https://developers.openai.com/codex/noninteractive). Ephemeral, user config and command rules disabled, native read-only or workspace-write sandbox. |
 | `agy` | `GEMINI_API_KEY` with the [Gemini provider](https://antigravity.google/docs/cli/install/). Session-only permissions and an isolated skills directory. |
 
+The sandbox mounts the Claude login file read-only, so a session cannot save a refreshed token, and
+refreshing again with the old one may revoke the login. A live Claude run therefore reads only
+`claudeAiOauth.expiresAt` from that file and refuses to start when the token expires before the
+case's timeout plus ten minutes, naming the expiry time; log in again and rerun, since the study halts
+on that failure.
+
 A browser-qa case whose request names `{url}` requires an explicitly approved,
 isolated Claude browser MCP server supplied as `--browser-mcp http://127.0.0.1:PORT/mcp`
 or `-T browser_mcp=http://127.0.0.1:PORT/mcp` for a standalone task. The shop

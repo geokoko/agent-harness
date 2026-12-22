@@ -1,6 +1,7 @@
 """One bounded CLI call per sample. No client is launched during stub calibration."""
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import json
 import math
 import os
@@ -350,6 +351,23 @@ def environment(client):
     raise RuntimeError(f"No isolated {client} authentication available ({key})")
 
 
+def check_login(credentials, seconds, now=None):
+    """Refuse a session whose Claude login token expires before the run could end, with a ten-minute
+    margin: the sandbox mounts the login read-only, so a refreshed token cannot be saved and a second
+    refresh with the old one may revoke the login. Reads only claudeAiOauth.expiresAt (milliseconds),
+    never a token value. A login without that field, or an API key, is not checked."""
+    try:
+        expires = json.loads(Path(credentials).read_text())["claudeAiOauth"]["expiresAt"]
+    except (TypeError, OSError, ValueError, KeyError):
+        return
+    if type(expires) not in (int, float):
+        return
+    if expires / 1000 < (time.time() if now is None else now) + seconds + 600:
+        at = datetime.fromtimestamp(expires / 1000, timezone.utc).isoformat(timespec="minutes")
+        raise RuntimeError(f"The Claude login expires at {at}, before this run of up to {seconds} s and a "
+                           "ten-minute margin could end. Log in to Claude Code again and rerun the study.")
+
+
 def shell_environment(ws):
     """Claude Code settings that send every Bash command through the nested sandbox."""
     if not (ws.case.shell and ws.client == "claude"):
@@ -449,6 +467,8 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
     if not binary:
         raise RuntimeError(f"{ws.client} is not installed")
     env, credentials = environment(ws.client)
+    if credentials:
+        check_login(credentials, timeout)
     env.update(shell_environment(ws))
     command = client_command(ws, Path(binary).resolve(), credentials=credentials)
     version = subprocess.run([*command, "--version"], env=env, text=True, capture_output=True,
