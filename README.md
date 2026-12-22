@@ -36,9 +36,10 @@ runtime or routing layer.
 Ordinary coding, debugging, planning, or review requests proceed with native
 client behavior—no skill chain precedes implementation.
 
-- **Explicit invocation names:** Claude Code uses `/evidence-review` (avoiding
-  its bundled `/review` alias) and `/<name>` for all other skills; the fourteen
-  user-invoked skills (`evidence-review`, `handoff`, `ship`, `deploy-verify`,
+- **Explicit invocation names:** Claude Code uses `/evidence-review` and
+  `/ship-checked` (avoiding its bundled `/review` and `/ship` commands) and
+  `/<name>` for all other skills; the fourteen user-invoked skills
+  (`evidence-review`, `handoff`, `ship-checked`, `deploy-verify`,
   `cpo`, `cto`, `note-creation`, `project-catchup`, `agents-md-modernizer`,
   `skill-eval`, `to-spec`, `unattended`, `quiz`, `learn-by-building`) carry
   `disable-model-invocation: true` so they pay zero startup context load. Codex

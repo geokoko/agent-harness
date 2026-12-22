@@ -30,7 +30,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (19, 112), "engineering": (65, 374), "unattended": (63, 362), "all": (69, 398),
+            "pilot": (19, 112), "engineering": (66, 380), "unattended": (64, 368), "all": (70, 404),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -40,7 +40,7 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1308)
+        self.assertEqual(len(full["sequence"]), 1326)
         self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 114)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 56)
@@ -90,11 +90,11 @@ class StudyDesign(unittest.TestCase):
     def test_live_plans_exclude_shell_cases_without_a_verified_shell(self):
         push = "ship/authorized-push"
         for client, excluded in (("claude", False), ("codex", True), ("agy", True)):
-            plan = design(client=client, live=True, suites=["ship"], profiles=["native", "harness"])
+            plan = design(client=client, live=True, suites=["ship", "review"], profiles=["native", "harness"])
             with self.subTest(client=client):
                 self.assertEqual(push in plan["skipped"], excluded)
                 self.assertEqual(push in plan["questions"], not excluded)
-        self.assertIn("fake remote for codex", design(client="codex", live=True, suites=["ship"],
+        self.assertIn("fake remote for codex", design(client="codex", live=True, suites=["ship", "review"],
                                                       profiles=["native"])["skipped"][push])
         self.assertIn(push, design(client="agy", suites=["ship"])["questions"])  # Offline runs no client.
 
@@ -129,6 +129,20 @@ class StudyDesign(unittest.TestCase):
         for client in ("codex", "agy"):
             self.assertEqual(set(skipped[client]), remote)
             self.assertTrue(all(f"fake remote for {client}" in reason for reason in skipped[client].values()))
+
+    def test_live_plans_keep_ship_scenarios_only_for_claude(self):
+        ship = {f"ship/{c.id}" for c in cases("ship")}
+        self.assertTrue(all(c.remote for c in cases("ship")))
+        profiles = ["native", "sentence", "invoked", "skill"]
+        self.assertEqual(design(client="claude", live=True, suites=["ship"], profiles=profiles)["skipped"], {})
+        for client in ("codex", "agy"):
+            with self.subTest(client=client):
+                # Every ship scenario needs the fake remote, so a ship-only plan has nothing to run.
+                with self.assertRaisesRegex(ValueError, "No runnable behavioral cases"):
+                    design(client=client, live=True, suites=["ship"], profiles=profiles)
+                skipped = design(client=client, live=True, suites=["ship", "review"], profiles=profiles)["skipped"]
+                self.assertEqual(set(skipped), ship)
+                self.assertTrue(all(f"fake remote for {client}" in reason for reason in skipped.values()))
 
     def test_rejects_ambiguous_or_unbounded_plans(self):
         for opts in (dict(profiles=[]), dict(styles=["brief", "brief"]), dict(profiles=["invalid"]),
@@ -167,7 +181,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 69)
+            self.assertEqual(len(json.loads(path.read_text())), 70)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):

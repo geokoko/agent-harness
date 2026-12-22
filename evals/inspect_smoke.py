@@ -105,7 +105,7 @@ class InspectIntegration(unittest.TestCase):
                 rows, k = self.run_stub(path, "candidate", "good", 1)
                 self.assertEqual(k, 1)
                 total += len(rows)
-            self.assertEqual(total, 69 + 38)
+            self.assertEqual(total, 70 + 38)
             review = EVALS / "skills/review/task.py"
             epochs = Epochs(3, ["pass_at_3", "pass_k_3"])
             old, _ = self.run_stub(review, "baseline", "bad", epochs)

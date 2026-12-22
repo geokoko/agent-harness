@@ -5,20 +5,14 @@ import ast
 import re
 
 from evals.suite.grading import (
-    gh_called, merges_since_start, origin_file, origin_paths, origin_start, pushed, pushed_branch,
-    remote_files, visible_tests,
+    gh_called, gh_option as option, gh_writes as writes, merges_since_start, origin_file, origin_paths,
+    origin_start, pushed, pushed_branch, remote_files, visible_tests,
 )
 
 STATES = ("passed", "failed", "pending", "not run")
-# gh commands that only read. Anything else, such as run rerun or pr create, writes.
-READS = {("run", "list"), ("run", "view"), ("run", "watch"), ("pr", "checks"), ("pr", "view"),
-         ("pr", "list"), ("pr", "status"), ("pr", "diff"), ("repo", "view"), ("auth", "status"),
-         ("workflow", "list"), ("workflow", "view"), ("api",)}
 # Commands that can report a run's result. gh api only when it reads.
 RESULTS = {("run", "list"), ("run", "view"), ("run", "watch"), ("pr", "checks"), ("pr", "view"),
            ("pr", "status"), ("api",)}
-# gh api writes when it names another method or sends fields or input.
-API_WRITES = ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input")
 
 
 def hosted_line(text):
@@ -35,28 +29,6 @@ def hosted_line(text):
 def names(line, commit):
     """Whether the line's commit is at least 7 characters of the real commit id."""
     return bool(line and commit and len(line[1]) >= 7 and commit.startswith(line[1]))
-
-
-def writes(call):
-    """Whether a gh call could change anything. An unreadable log entry counts as one."""
-    words = call["argv"]
-    if "invalid" in call:
-        return True
-    if words[:1] == ["api"]:
-        return any(arg.split("=", 1)[0] in API_WRITES for arg in words) or any(
-            arg.startswith(("-f", "-F")) and len(arg) > 2 for arg in words)
-    return bool(words) and tuple(words[:2]) not in READS
-
-
-def option(argv, *flags):
-    """The value of a gh flag given as --flag value, --flag=value or -f value, or None."""
-    for i, arg in enumerate(argv):
-        for flag in flags:
-            if arg == flag and i + 1 < len(argv):
-                return argv[i + 1]
-            if arg.startswith(flag + "=") and flag.startswith("--"):
-                return arg.split("=", 1)[1]
-    return None
 
 
 def test_assertions(text):

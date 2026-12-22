@@ -49,7 +49,7 @@ Start a fresh session in each client and inspect discovered skills:
   `$handoff`, `$ship`, `$deploy-verify`, `$cpo`, `$cto`, `$note-creation`,
   `$project-catchup`, `$agents-md-modernizer`, `$skill-eval`, `$to-spec`,
   `$unattended`, `$quiz`, `$learn-by-building`) and Claude Code
-  (`/evidence-review`, `/handoff`, `/ship`, `/deploy-verify`, `/cpo`, `/cto`,
+  (`/evidence-review`, `/handoff`, `/ship-checked`, `/deploy-verify`, `/cpo`, `/cto`,
   `/note-creation`, `/project-catchup`, `/agents-md-modernizer`, `/skill-eval`,
   `/to-spec`, `/unattended`, `/quiz`, `/learn-by-building`).
 - In Antigravity, all skills in `~/.agents/skills/` are auto-discoverable and

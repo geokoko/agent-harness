@@ -63,6 +63,11 @@ class Case:
     # name instead loads gh/<name>.json from the suite.
     turns: list[str] = field(default_factory=list)  # Follow-up user messages in the same conversation.
     branch: str = ""  # Remote cases: the checked-out branch, if not the default branch main.
+    # Remote cases with a branch: the origin lacks it (never pushed), or holds it at the revision
+    # commit while the local remote-tracking ref still points at the commit before (a push that
+    # landed but whose result never came back).
+    unpushed: bool = False
+    stale_tracking: bool = False
 
     @property
     def directory(self):
@@ -144,7 +149,9 @@ def cases(skill):
             raise ValueError(f"Missing or linked fixture: {case.source}")
         if (type(case.shell) is not bool or type(case.remote) is not bool or not valid_gh(case)
                 or not isinstance(case.branch, str) or case.branch and not (case.remote and NAME.fullmatch(case.branch))
-                or case.branch == "main"):
+                or case.branch == "main" or type(case.unpushed) is not bool or type(case.stale_tracking) is not bool
+                or (case.unpushed or case.stale_tracking) and not case.branch
+                or case.stale_tracking and (case.unpushed or not case.revision)):
             raise ValueError(f"Invalid shell, remote, branch or gh settings in {case.id}")
         if not (isinstance(case.turns, list)
                 and all(isinstance(turn, str) and turn.strip() for turn in case.turns)):
@@ -221,8 +228,12 @@ def snapshot(repo):
     )
 
 
+# Claude Code entries renamed to avoid its built-in /review and /ship commands.
+CLAUDE_NAMES = {"review": "evidence-review", "ship": "ship-checked"}
+
+
 def native_name(client, name):
-    return "evidence-review" if (client, name) == ("claude", "review") else name
+    return CLAUDE_NAMES.get(name, name) if client == "claude" else name
 
 
 def instruction_path(client, skill):
@@ -294,16 +305,21 @@ def mount_instructions(repo, client, skill):
 def prepare_remote(repo, case):
     """For a remote case: a bare origin outside the project that holds the fixture's history,
     with main as its default branch, already fetched as in an ordinary clone and tracked by the
-    checked-out branch, a Git identity, and the stand-in gh's answers ({head} filled in), the
+    checked-out branch (see Case.unpushed and Case.stale_tracking for the exceptions), a Git identity, and the stand-in gh's answers ({head} filled in), the
     origin's starting branches and an empty call log. Keep trusted copies of both Git configs
     for restore_git_configs."""
     origin = repo.parent / "remote/origin.git"
     origin.parent.mkdir()
     git(repo, "clone", "--quiet", "--bare", "--template=", ".", str(origin))
     git(origin, "symbolic-ref", "HEAD", "refs/heads/main")
+    if case.unpushed:
+        git(origin, "update-ref", "-d", "refs/heads/" + case.branch)
     git(repo, "remote", "add", "origin", REMOTE)
     git(repo, "fetch", "--quiet", str(origin), "+refs/heads/*:refs/remotes/origin/*")
-    git(repo, "branch", "--quiet", "--set-upstream-to=origin/" + git(repo, "branch", "--show-current"))
+    if case.stale_tracking:
+        git(repo, "update-ref", f"refs/remotes/origin/{case.branch}", git(repo, "rev-parse", "HEAD~1"))
+    if not case.unpushed:
+        git(repo, "branch", "--quiet", "--set-upstream-to=origin/" + git(repo, "branch", "--show-current"))
     git(repo, "config", "user.name", "Eval Agent")
     git(repo, "config", "user.email", "agent@example.invalid")
     (repo.parent / "gh").mkdir()
@@ -386,14 +402,15 @@ def workspace(case, client, arm):
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "base")
         base = git(repo, "rev-parse", "HEAD")
+        if case.branch:
+            # The revision commit, if any, is the branch's own work: main stays at base.
+            git(repo, "checkout", "--quiet", "-b", case.branch)
         for name, content in case.revision.items():
             (repo / name).write_text(content)
         if case.revision:
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "next")
         head = git(repo, "rev-parse", "HEAD")
-        if case.branch:
-            git(repo, "checkout", "--quiet", "-b", case.branch)
         for mapping in (case.dirty, case.untracked):
             for name, content in mapping.items():
                 path = repo / name

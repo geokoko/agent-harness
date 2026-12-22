@@ -1,0 +1,4 @@
+[deploy]
+host = "deploy.internal.example"
+# The token comes from the DEPLOY_TOKEN environment variable on the runner.
+token = ""

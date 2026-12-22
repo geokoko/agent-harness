@@ -20,7 +20,8 @@ task gives a concrete reason to change it.
 - **Claude Code (`claude-skills/`):** links the eight auto-discoverable skills
   directly into `~/.claude/skills/`, and wraps the fourteen user-invoked
   contracts in thin adapters with `disable-model-invocation: true`
-  (`/evidence-review` avoids Claude's bundled `/review` alias).
+  (`/evidence-review` and `/ship-checked` avoid Claude's bundled `/review` and
+  `/ship` commands).
   [Claude skills](https://code.claude.com/docs/en/skills).
 - **Antigravity (`agy`):** automatically discovers `~/.agents/skills/` (the
   directory populated by `scripts/install-codex`), exposing skills as `/<name>`

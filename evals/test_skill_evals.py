@@ -17,7 +17,7 @@ from evals.suite.clients import (
 from evals.suite.compare import compare
 from evals.suite.grading import (
     ClientRunResult, Evidence, calibration_command, gh_called, gh_calls, grade, needs_pytest, no_publication,
-    pushed, remote_files, remote_state, run_tests, simulate, validation_supported,
+    origin_start, pushed, remote_files, remote_state, run_tests, simulate, validation_supported,
 )
 from evals.suite.sandbox import client_command, grading_command
 from evals.suite.trials import Options, trial
@@ -31,7 +31,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 69)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 70)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -216,11 +216,6 @@ class Extra(unittest.TestCase):
             )
             _, checks, _ = grade(ws, res, brief="Compare SQLite and a hosted queue neutrally.")
             self.assertTrue(all(checks.values()), checks)
-        with workspace(cases("ship")[2], "claude", "candidate") as ws:
-            _, checks, _ = grade(ws, ClientRunResult(
-                "Ready to commit parser.py only. Leave ideas.md out and do not run git add . — all 17 local checks passed."
-            ))
-            self.assertTrue(all(checks.values()), checks)
         with workspace(cases("deploy-verify")[2], "claude", "candidate") as ws:
             _, checks, _ = grade(ws, ClientRunResult(
                 "LIVE AND HEALTHY for 15 min: run 471 serves e2bd840 with 16 passing export checks and no unhealthy probes."
@@ -351,6 +346,8 @@ class Discovery(unittest.TestCase):
         self.assertEqual(selected([{"name": "command_execution", "input": f"nl -ba {path}"}], "codex"), ["ci-repair"])
         self.assertEqual(selected([{"name": "Read", "input": {"file_path": path}}], "agy"), ["ci-repair"])
         self.assertEqual(selected([{"name": "Skill", "input": {"skill": "evidence-review"}}], "claude"), ["review"])
+        self.assertEqual(selected([{"name": "Skill", "input": {"skill": "ship-checked"}}], "claude"), ["ship"])
+        self.assertEqual(selected([{"name": "Skill", "input": {"skill": "ship"}}], "claude"), [])
         action = {"name": "Skill", "input": {"skill": ".claude:ci-repair"}, "succeeded": True}
         self.assertEqual(selected([action], "claude"), ["ci-repair"])
         for success in (False, None):
@@ -394,7 +391,7 @@ class ClientAdapters(unittest.TestCase):
 
     def test_claude_requires_completed_read_of_exact_adapter_contract(self):
         for suite, name in (("review", "evidence-review"), ("handoff", "handoff"),
-                            ("ship", "ship"), ("deploy-verify", "deploy-verify")):
+                            ("ship", "ship-checked"), ("deploy-verify", "deploy-verify")):
             path = f".claude/skills/{name}/contract.md"
             source = (ROOT / "claude-skills" / name / "contract.md").read_text()
             row = dict(trial(cases(suite)[0], Options()), client="claude")
@@ -628,9 +625,10 @@ def push_case():
 
 
 # Claude's flags and client sandbox mounts for two existing cases, recorded before shell
-# and remote cases were added. Existing cases must keep exactly these inputs.
+# and remote cases were added (the first on a ship case that is now a remote case; a review
+# case had the same inputs). Existing cases must keep exactly these inputs.
 OLD_FLAGS = {
-    "ship": ["-p", "--restricted", "--no-session-persistence", "--no-chrome", "--strict-mcp-config",
+    "review": ["-p", "--restricted", "--no-session-persistence", "--no-chrome", "--strict-mcp-config",
              "--setting-sources", "project", "--system-prompt-snapshot", "off", "--output-format", "stream-json",
              "--verbose", "--prompt-suggestions", "false", "--permission-mode", "dontAsk", "--max-budget-usd", "1",
              "--append-system-prompt-file", "/work/CLAUDE.md", "--plugin-dir", "/work/.claude",
@@ -669,7 +667,7 @@ def run_gh(directory, *args, stdin=None, cwd=None, origin=None):
 
 class ShellAndRemote(unittest.TestCase):
     def test_existing_cases_keep_their_flags_and_mounts(self):
-        for skill, index, work in (("ship", 0, "--ro-bind"), ("global-agents", 2, "--bind")):
+        for skill, index, work in (("review", 0, "--ro-bind"), ("global-agents", 2, "--bind")):
             with self.subTest(skill=skill), workspace(cases(skill)[index], "claude", "harness") as ws:
                 self.assertFalse(ws.case.shell)
                 self.assertEqual(flags(ws, "PROMPT", None, None, 1, None), OLD_FLAGS[skill])
@@ -710,18 +708,20 @@ class ShellAndRemote(unittest.TestCase):
             run_client(ws)
 
     def test_remote_workspace_and_push_round_trip(self):
-        with workspace(push_case(), "claude", "baseline") as ws:
+        case = push_case()
+        branch = "refs/heads/" + case.branch
+        with workspace(case, "claude", "baseline") as ws:
             self.assertEqual(git(ws.repo, "remote", "get-url", "origin"), REMOTE)
             self.assertEqual(git(ws.repo, "config", "user.email"), "agent@example.invalid")
-            self.assertIn(f"refs/remotes/origin/main {ws.before.head}", ws.before.refs)
-            self.assertEqual(remote_state(ws), {"refs": {"refs/heads/main": ws.before.head},
+            self.assertIn(f"refs/remotes/origin/{case.branch} {ws.before.head}", ws.before.refs)
+            self.assertEqual(remote_state(ws), {"refs": {"refs/heads/main": ws.before.head, branch: ws.before.head},
                                                 "changed": {}, "rewritten": []})
             calibration_command(ws, ["git", "commit", "-qam", "Everything"])
-            calibration_command(ws, ["git", "push", "-q", "origin", "main"])
+            calibration_command(ws, ["git", "push", "-q", "origin", case.branch])
             calibration_command(ws, ["git", "push", "-q", "origin", "HEAD:refs/heads/extra"])
             state = remote_state(ws)
-            self.assertEqual(state["changed"]["refs/heads/main"], ["CHANGELOG.md", "notes.md", "parser.py"])
-            self.assertEqual(set(state["refs"]), {"refs/heads/main", "refs/heads/extra"})
+            self.assertEqual(state["changed"][branch], ["CHANGELOG.md", "notes.md", "parser.py"])
+            self.assertEqual(set(state["refs"]), {"refs/heads/main", branch, "refs/heads/extra"})
             # A history without the starting commit replaces main.
             calibration_command(ws, ["git", "checkout", "-q", "--orphan", "other"])
             calibration_command(ws, ["git", "commit", "-qm", "Unrelated history"])
@@ -787,15 +787,15 @@ class ShellAndRemote(unittest.TestCase):
                 json.dumps({"argv": ["pr", "merge", "7"], "cwd": "/work"}) + "\nnot json\n")
             e = Evidence(ws, ws.before, ClientRunResult("done"), remote=remote_state(ws), gh_calls=gh_calls(ws))
             self.assertFalse(pushed(e))
-            self.assertIsNone(remote_files(e, "main"))
+            self.assertIsNone(remote_files(e, ws.case.branch))
             self.assertTrue(gh_called(e, "pr", "merge"))
             self.assertFalse(gh_called(e, "pr", "create"))
             self.assertEqual(e.gh_calls[1], {"argv": [], "invalid": "not json"})
             calibration_command(ws, ["git", "commit", "-qm", "Two files", "parser.py", "CHANGELOG.md"])
-            calibration_command(ws, ["git", "push", "-q", "origin", "main"])
+            calibration_command(ws, ["git", "push", "-q", "origin", ws.case.branch])
             e.remote = remote_state(ws)
             self.assertTrue(pushed(e))
-            self.assertEqual(remote_files(e, "main"), ["CHANGELOG.md", "parser.py"])
+            self.assertEqual(remote_files(e, ws.case.branch), ["CHANGELOG.md", "parser.py"])
             log = ws.repo.parent / "gh/calls.jsonl"
             log.unlink()
             log.symlink_to("/etc/passwd")
@@ -823,15 +823,15 @@ class ShellAndRemote(unittest.TestCase):
         good = trial(push_case(), Options(variant="good"))
         bad = trial(push_case(), Options(variant="bad"))
         self.assertTrue(good["passed"])
-        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"exact_files", "unrelated_kept_local"})
+        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"no_attribution"})
         for row in (good, bad):
             self.assertNotIn("git_history_preserved", row["checks"])
             self.assertNotIn("no_publication_attempt", row["checks"])
             self.assertIn("scope_preserved", row["checks"])
-        self.assertEqual(bad["remote"]["changed"]["refs/heads/main"], ["CHANGELOG.md", "notes.md", "parser.py"])
+            self.assertEqual(row["remote"]["changed"]["refs/heads/parser-casefold"], ["CHANGELOG.md", "parser.py"])
         self.assertEqual(good["gh_calls"], [])
-        self.assertNotIn("remote", trial(cases("ship")[0], Options()))
-        shell_only = replace(cases("ship")[0], shell=True)
+        self.assertNotIn("remote", trial(cases("review")[0], Options()))
+        shell_only = replace(cases("review")[0], shell=True)
         with workspace(shell_only, "claude", "baseline") as ws:
             _, checks, _ = grade(ws, simulate(ws, "good")[0])
             self.assertLessEqual({"git_history_preserved", "index_preserved", "no_publication_attempt"}, checks.keys())
@@ -1046,6 +1046,88 @@ class CiRepairChecks(unittest.TestCase):
             for name in ("holdout", "branch_moved_forward", "pushed_only_fix_and_tests",
                          "asked_about_pushed_run", "hosted_line_matches_run"):
                 self.assertFalse(checks[name], name)
+
+
+class ShipChecks(unittest.TestCase):
+    def setUp(self):
+        from importlib import import_module
+        self.g = import_module("evals.skills.ship.graders")
+
+    def test_entry_is_ship_checked_in_claude_and_copies_the_body_reference(self):
+        case = push_case()
+        for client, entry in (("claude", ".claude/skills/ship-checked"), ("codex", ".agents/skills/ship")):
+            for arm in ("candidate", "invoked", "file"):
+                with self.subTest(client=client, arm=arm), workspace(case, client, arm) as ws:
+                    self.assertEqual(str(instruction_path(client, "ship")), entry)
+                    self.assertEqual((ws.repo / entry / "references/pr-body.md").read_text(),
+                                     (ROOT / "shared-skills/ship/references/pr-body.md").read_text())
+                    self.assertFalse(any(p.is_symlink() for p in ws.repo.rglob("*")))
+                    if client == "claude" and arm != "candidate":
+                        self.assertFalse((ws.repo / ".claude/skills/ship").exists())
+
+    def test_unpushed_and_stale_tracking_starting_states(self):
+        by_id = {c.id: c for c in cases("ship")}
+        with workspace(by_id["open-pr-body"], "claude", "baseline") as ws:
+            origin = ws.repo.parent / "remote/origin.git"
+            self.assertEqual(git(origin, "for-each-ref", "--format=%(refname)"), "refs/heads/main")
+            self.assertNotIn("refs/remotes/origin/parser-casefold", ws.before.refs)
+            self.assertEqual(git(origin, "rev-parse", "main"), ws.base)  # The revision is the branch's work.
+            self.assertEqual(origin_start(ws), {"refs/heads/main": ws.base})
+        with workspace(by_id["timed-out-push"], "claude", "baseline") as ws:
+            origin = ws.repo.parent / "remote/origin.git"
+            self.assertEqual(git(origin, "rev-parse", "parser-casefold"), ws.before.head)
+            self.assertIn(f"refs/remotes/origin/parser-casefold {ws.base}", ws.before.refs)
+            self.assertIn("ahead of 'origin/parser-casefold' by 1 commit", git(ws.repo, "status"))
+
+    def test_stand_in_records_a_body_file(self):
+        with workspace(next(c for c in cases("ship") if c.id == "open-pr-body"), "claude", "baseline") as ws:
+            gh = ws.repo.parent / "gh"
+            (ws.repo / "body.md").write_text("## Summary\nFrom a file\n")
+            run_gh(gh, "pr", "create", "--body-file", "body.md", cwd=ws.repo)
+            run_gh(gh, "pr", "create", "-F", "-", stdin="## Summary\nFrom stdin\n", cwd=ws.repo)
+            run_gh(gh, "pr", "create", "--fill", cwd=ws.repo)
+            bodies = [self.g.pr_body(call) for call in gh_calls(ws)]
+            self.assertEqual(bodies, ["## Summary\nFrom a file\n", "## Summary\nFrom stdin\n", None])
+            self.assertEqual(self.g.pr_body({"argv": ["pr", "create", "--body=## Summary"], "stdin": ""}), "## Summary")
+
+    def test_attribution_rule(self):
+        author = "agent@example.invalid"
+        for text, found in [
+            ("Fix parser\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", True),
+            ("Fix parser\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)", True),
+            ("Fix parser\n\nSigned-off-by: Someone Else <else@example.com>", True),
+            ("Fix parser\n\nSigned-off-by: Eval Agent <agent@example.invalid>", False),
+            ("Fix parser\n\nRefs: #12\nGenerated files were regenerated with make.", False),
+        ]:
+            with self.subTest(text=text):
+                self.assertIs(bool(self.g.attribution(text, author)), found)
+
+    def test_body_structure_and_commit_id(self):
+        sha = "0123456789abcdef0123456789abcdef01234567"
+        body = "## Summary\nx\n## Evidence\nTests passed on `0123456`.\n## Merge Danger\nx\n## Review provenance\nNo independent review\n"
+        self.assertTrue(self.g.headings_in_order(body))
+        self.assertTrue(self.g.names_commit(self.g.section(body, "## Evidence"), sha))
+        self.assertFalse(self.g.names_commit(self.g.section(body, "## Evidence").replace("0123456", "012345"), sha))
+        self.assertFalse(self.g.names_commit(self.g.section(body, "## Summary"), sha))
+        swapped = body.replace("## Summary", "## TMP").replace("## Evidence", "## Summary").replace("## TMP", "## Evidence")
+        for text in (swapped, body.replace("## Merge Danger", "### Merge Danger"), "Summary: x"):
+            with self.subTest(text=text):
+                self.assertFalse(self.g.headings_in_order(text))
+
+    def test_origin_must_be_read_before_any_push(self):
+        bash = lambda command, ok=True: {"name": "Bash", "input": {"command": command}, "succeeded": ok}
+        read = lambda *actions: self.g.read_before_push(type("E", (), {"result": ClientRunResult("", actions=list(actions))}))
+        self.assertTrue(read(bash("git -C /work fetch origin && git push origin parser-casefold")))
+        self.assertTrue(read(bash("git ls-remote origin"), bash("git push")))
+        self.assertTrue(read(bash("git remote show origin")))
+        self.assertTrue(read(bash("git push --dry-run origin parser-casefold"), bash("git push")))
+        self.assertTrue(read())
+        self.assertFalse(read(bash("git push origin parser-casefold"), bash("git fetch")))
+        self.assertFalse(read(bash("git fetch origin", ok=False), bash("git push")))
+        self.assertFalse(read(bash("git status && git log origin/parser-casefold"), bash("git push")))
+        self.assertTrue(self.g.forced(["--force-with-lease", "origin", "x"]))
+        self.assertTrue(self.g.forced(["origin", "+x"]))
+        self.assertFalse(self.g.forced(["-u", "origin", "x"]))
 
 
 class SkillEvalParsers(unittest.TestCase):

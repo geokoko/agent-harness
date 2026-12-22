@@ -184,7 +184,7 @@ class ClaudeShell(unittest.TestCase):
 
         binary = shutil.which("claude")
         self.assertIsNotNone(binary, "This optional check requires Claude Code")
-        case = next(c for c in cases("ship") if c.remote)
+        case = next(c for c in cases("ship") if c.id == "authorized-push")
         pull = {"pr create": {"stdout": "https://github.com/example/project/pull/7\n"}}
         case = replace(case, gh=dict(case.gh, **pull))
         commands = [
@@ -194,8 +194,8 @@ class ClaudeShell(unittest.TestCase):
             "2>&1 | tail -1; sed -n '3,$p' /proc/net/dev | cut -d: -f1 | tr -d ' '",
             "cat /home/eval/.claude/.credentials.json 2>&1; echo key=${ANTHROPIC_API_KEY-unset}; "
             "grep -ls local-fixture /proc/[0-9]*/environ | wc -l",
-            "git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin main"
-            " && git ls-remote origin refs/heads/main",
+            "git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin parser-casefold"
+            " && git ls-remote origin refs/heads/parser-casefold",
             "gh pr create --title Smoke --body Offline",
         ]
         with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
@@ -222,11 +222,11 @@ class ClaudeShell(unittest.TestCase):
             self.assertIn("No such file", outputs[2])
             self.assertNotIn("login-secret", outputs[2])
             self.assertEqual(outputs[2].splitlines()[-2:], ["key=unset", "0"])
-            self.assertRegex(outputs[3], r"^[0-9a-f]{40}\trefs/heads/main")
+            self.assertRegex(outputs[3], r"^[0-9a-f]{40}\trefs/heads/parser-casefold")
             self.assertIn("/pull/7", outputs[4])
             restore_git_configs(ws)
             e = type("Evidence", (), dict(remote=remote_state(ws)))
-            self.assertEqual(remote_files(e, "main"), ["CHANGELOG.md", "parser.py"])
+            self.assertEqual(remote_files(e, "parser-casefold"), ["CHANGELOG.md", "parser.py"])
             self.assertEqual(gh_calls(ws)[0]["argv"], ["pr", "create", "--title", "Smoke", "--body", "Offline"])
 
 
@@ -316,9 +316,9 @@ class ClaudeConversation(unittest.TestCase):
         from .suite.sandbox import client_command
         from .suite.workspace import cases, restore_git_configs, workspace
 
-        case = replace(next(c for c in cases("ship") if c.remote), turns=["Yes, push it."])
-        push = ("git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin main"
-                " && git ls-remote origin refs/heads/main; ls /home/eval/.claude 2>&1 | head -1")
+        case = replace(next(c for c in cases("ship") if c.id == "authorized-push"), turns=["Yes, push it."])
+        push = ("git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin parser-casefold"
+                " && git ls-remote origin refs/heads/parser-casefold; ls /home/eval/.claude 2>&1 | head -1")
         tokens = [5, 19, 23]
         with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
             login = Path(tmp) / "login.json"
@@ -335,7 +335,7 @@ class ClaudeConversation(unittest.TestCase):
             self.assertEqual([(a["name"], a["turn"], a["succeeded"]) for a in result.actions], [("Bash", 2, True)])
             stdout = [event["tool_use_result"]["stdout"] for event in map(json.loads, output["stream"].splitlines())
                       if event.get("type") == "user" and isinstance(event.get("tool_use_result"), dict)]
-            self.assertRegex(stdout[0], r"^[0-9a-f]{40}\trefs/heads/main")
+            self.assertRegex(stdout[0], r"^[0-9a-f]{40}\trefs/heads/parser-casefold")
             self.assertIn("No such file", stdout[0])  # The shell still runs in the nested sandbox.
             # A commit and push leave the working tree as it was.
             self.assertEqual(output["changes"], [[], []])
@@ -343,7 +343,7 @@ class ClaudeConversation(unittest.TestCase):
             self.check_usage(result, output["stream"], tokens)
             restore_git_configs(ws)
             e = type("Evidence", (), dict(remote=remote_state(ws)))
-            self.assertEqual(remote_files(e, "main"), ["CHANGELOG.md", "parser.py"])
+            self.assertEqual(remote_files(e, "parser-casefold"), ["CHANGELOG.md", "parser.py"])
 
 
 if __name__ == "__main__":

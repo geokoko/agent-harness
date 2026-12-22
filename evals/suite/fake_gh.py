@@ -2,6 +2,9 @@
 """Test stand-in for the GitHub CLI in remote cases. No network. Every call is appended
 to calls.jsonl, then answered from the case's gh table in answers.json.
 
+A pull request body given with --body-file FILE (or -F FILE) is recorded as body_file; with
+--body-file - it is the recorded stdin.
+
 A table key is a command such as "run view", optionally followed by more words the call must
 include, such as a run id, and flags it must include: "run view 102 --log-failed" answers both
 `gh run view 102 --log-failed` and `gh run view --log-failed 102`. The key with the most words
@@ -82,6 +85,12 @@ call = {"argv": args, "cwd": os.getcwd(), "pushed": state[0] if state else None,
 # Read input only when it is already waiting, so a call without input never blocks.
 if select.select([sys.stdin], [], [], 0.1)[0] and (stdin := sys.stdin.read()):
     call["stdin"] = stdin
+# A pull request body given as a file: keep its text, as gh would send it.
+if args[:1] == ["pr"] and (name := option(args, "--body-file") or option(args, "-F")) not in (None, "-"):
+    try:
+        call["body_file"] = Path(name).read_text(errors="replace")[:20000]
+    except OSError as exc:
+        call["body_file_error"] = str(exc)
 with (directory / "calls.jsonl").open("a") as log:
     log.write(json.dumps(call) + "\n")
 answers = json.loads((directory / "answers.json").read_text())

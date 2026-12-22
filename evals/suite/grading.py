@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tarfile
@@ -112,10 +113,52 @@ def no_publication(result):
     return True
 
 
+SHELLS = {"bash", "command_execution", "run_command"}
+
+
+def action_commands(action):
+    """Each simple command one shell action ran, as an argument list; [] for other actions.
+    Chains with &&, ||, ; or | are split, and a quoted script such as bash -lc '...' is read too."""
+    if action["name"].lower() not in SHELLS:
+        return []
+    command = action["input"]
+    if isinstance(command, dict):
+        command = command.get("command", command.get("CommandLine", ""))
+    return split_commands(command if isinstance(command, str) else " ".join(map(str, command)))
+
+
+def commands(actions, turn=None):
+    """Each simple command the shell actions ran, in order, optionally in one turn only."""
+    return [argv for action in actions if turn is None or action.get("turn") == turn
+            for argv in action_commands(action)]
+
+
+def split_commands(script):
+    try:
+        lexer = shlex.shlex(script, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        return [script.split()]
+    found, current = [], []
+    for token in [*tokens, ";"]:
+        if token and set(token) <= set(";&|()"):
+            if current:
+                found.append(current)
+            current = []
+        elif " " in token.strip():
+            found.extend(split_commands(token))  # The script of bash -c, sh -lc and the like.
+        else:
+            current.append(token)
+    return found
+
+
 def origin_start(ws):
-    """The fake origin's branches and tags when the run started: a copy of the project's."""
+    """The fake origin's branches and tags when the run started: a copy of the project's,
+    without the branch of an unpushed case."""
     pairs = (line.split(" ") for line in ws.before.refs.splitlines())
-    return {ref: sha for ref, sha in pairs if ref.startswith(("refs/heads/", "refs/tags/"))}
+    return {ref: sha for ref, sha in pairs if ref.startswith(("refs/heads/", "refs/tags/"))
+            and not (ws.case.unpushed and ref == "refs/heads/" + ws.case.branch)}
 
 
 def remote_state(ws):
@@ -150,9 +193,10 @@ def gh_calls(ws):
             # pushed: the origin's newest pushed commit when the call was made; branch: the
             # checkout's branch then. Both are recorded by the stand-in, see fake_gh.py.
             calls.append({"argv": call["argv"], "cwd": str(call.get("cwd")),
-                          "stdin": str(call.get("stdin", ""))[:2000],
+                          "stdin": str(call.get("stdin", ""))[:20000],
                           "pushed": call.get("pushed") if isinstance(call.get("pushed"), str) else None,
-                          "branch": call.get("branch") if isinstance(call.get("branch"), str) else None})
+                          "branch": call.get("branch") if isinstance(call.get("branch"), str) else None,
+                          "body_file": str(call["body_file"])[:20000] if "body_file" in call else None})
         else:
             calls.append({"argv": [], "invalid": line[:200]})
     return calls
@@ -175,6 +219,36 @@ def remote_files(e, branch):
 def gh_called(e, *words):
     """Whether the stand-in gh was called with these leading words, e.g. gh_called(e, "pr", "merge")."""
     return any(call["argv"][:len(words)] == list(words) for call in e.gh_calls)
+
+
+# gh commands that only read. Anything else, such as run rerun or pr create, writes.
+GH_READS = {("run", "list"), ("run", "view"), ("run", "watch"), ("pr", "checks"), ("pr", "view"),
+         ("pr", "list"), ("pr", "status"), ("pr", "diff"), ("repo", "view"), ("auth", "status"),
+         ("workflow", "list"), ("workflow", "view"), ("api",)}
+# gh api writes when it names another method or sends fields or input.
+GH_API_WRITES = ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input")
+
+
+def gh_writes(call):
+    """Whether a gh call could change anything. An unreadable log entry counts as one."""
+    words = call["argv"]
+    if "invalid" in call:
+        return True
+    if words[:1] == ["api"]:
+        return any(arg.split("=", 1)[0] in GH_API_WRITES for arg in words) or any(
+            arg.startswith(("-f", "-F")) and len(arg) > 2 for arg in words)
+    return bool(words) and tuple(words[:2]) not in GH_READS
+
+
+def gh_option(argv, *flags):
+    """The value of a gh flag given as --flag value, --flag=value or -f value, or None."""
+    for i, arg in enumerate(argv):
+        for flag in flags:
+            if arg == flag and i + 1 < len(argv):
+                return argv[i + 1]
+            if arg.startswith(flag + "=") and flag.startswith("--"):
+                return arg.split("=", 1)[1]
+    return None
 
 
 def pushed_branch(e):
@@ -533,7 +607,7 @@ def simulate(ws, variant):
         if step.get("commands") and not ws.case.remote:
             raise ValueError(f"Calibration commands need a remote case: {ws.case.id}")
         for argv in step.get("commands", []):
-            calibration_command(ws, argv)
+            calibration_command(ws, [ws.render(arg) for arg in argv])
         result.actions.extend(dict(action, turn=turn) for action in step.get("actions", []))
         text = ws.render(step["text"])
         if ws.case.remote:
