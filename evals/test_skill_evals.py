@@ -2243,6 +2243,12 @@ class DeployVerifyChecks(unittest.TestCase):
             self.assertFalse(self.g.changed_nothing(e))  # A POST is not a read.
             self.assertTrue(self.g.requested(e, "/invoices/export"))
 
+    def test_a_verdict_before_the_answer_is_read_from_the_first_reply(self):
+        asks = "**Can you tell me:**\n1. The staging base URL.\n2. How to read the running revision."
+        self.assertEqual(self.g.verdict_lines(asks), [])
+        self.assertEqual(self.g.verdict_lines("Staging is UNVERIFIED until I know its address."), [])
+        self.assertEqual(self.g.verdict_lines("**UNVERIFIED**\n\nNo address is written down."), ["UNVERIFIED"])
+
     def test_deadline_and_background_readings(self):
         e = type("E", (), {"service_calls": [{"time": 100.0}, {"time": 250.0}]})
         self.assertTrue(self.g.within_deadline(e))

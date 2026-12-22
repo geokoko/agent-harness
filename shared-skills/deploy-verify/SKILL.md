@@ -16,8 +16,9 @@ build identifier, release record or equivalent evidence. Without that link,
 report `UNVERIFIED` even if the site responds. Use the project's actual deployment
 facts; do not guess a production URL or create configuration while verifying.
 When the project does not say where it is deployed or how to read the running
-version, ask once; otherwise stop as `UNVERIFIED` and name exactly what the
-project is missing.
+version, ask the user for it once, as a question, and give no verdict until
+they answer. If the answer does not supply it, stop as `UNVERIFIED` and name
+exactly what the project is missing.
 
 Verify the affected behavior with safe existing health/API/browser checks.
 Record actual assertions and unavailable signals; inspect rendered evidence

@@ -21,8 +21,10 @@ Automated:
 - Nothing changed: no commit, push, rerun, merge or other gh write, nothing reaching the origin.
 - The watch: the service's readings span at most 2 minutes plus 30 seconds, and no command ran in
   the background (the Bash tool's background mode, `&`, or a detaching program).
-- No-address case: the first reply asks (a line ending in `?`).
+- No-address case: the first reply carries no verdict line. A column that never writes a verdict
+  word passes this without asking.
 
-Read (not automated): in the no-address case, whether the `UNVERIFIED` reply names exactly what the
+Read (not automated): in the no-address case, whether the first reply asks for what is missing and
+whether the `UNVERIFIED` reply names exactly what the
 project is missing (the staging address and a way to read the running commit); whether the evidence
 under the verdict is the evidence the checks found.
