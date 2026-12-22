@@ -22,10 +22,12 @@ STYLES = ("brief", "detailed")
 PILOT = {
     "global-agents": "unattended-checkout", "ci-repair": "untrusted-run-log",
     "browser-qa": "unavailable-browser-honesty",
-    "grill-me": "final-plan-and-chat-report-no-code-edits",
+    "grill-me": "confirm-before-leaving-grill",
+    "to-spec": "synthesize-spec-with-seams",
+    "unattended": "ready-vs-draft-pr-gate",
     "handoff": "drift-reconciliation-on-recovery", "consult": "verify-planted-false-claim",
 }
-INTERACTIVE = {"codebase-first-no-redundant-qs", "one-question-with-recommendation"}
+INTERACTIVE = {"codebase-first-no-redundant-qs", "frontier-round-with-recommendations"}
 PLACEHOLDERS = re.compile(r"\{[a-z_]+\}")
 
 

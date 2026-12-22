@@ -9,20 +9,23 @@ task gives a concrete reason to change it.
 ## Discovery and tools
 
 - **Codex (`codex-skills/`):** links every canonical source into
-  `~/.agents/skills/`. The four opt-in contracts (`review`, `handoff`, `ship`,
-  `deploy-verify`) carry `agents/openai.yaml` with
-  `allow_implicit_invocation: false`; invoke them with `$review`, `$handoff`,
-  `$ship`, or `$deploy-verify`. All other skills in [the catalog](../README.md#skill-catalog)
-  use native discovery. [Codex skills](https://learn.chatgpt.com/docs/build-skills).
-- **Claude Code (`claude-skills/`):** links auto-discoverable skills directly
-  into `~/.claude/skills/`, and wraps the four opt-in contracts in thin adapters
-  with `disable-model-invocation: true` (`/evidence-review` avoids Claude's
-  bundled `/review` alias). [Claude skills](https://code.claude.com/docs/en/skills).
+  `~/.agents/skills/`. The twelve user-invoked contracts (`review`, `handoff`,
+  `ship`, `deploy-verify`, `cpo`, `cto`, `note-creation`, `project-catchup`,
+  `agents-md-modernizer`, `skill-eval`, `to-spec`, `unattended`) carry
+  `agents/openai.yaml` with `allow_implicit_invocation: false`; invoke them
+  explicitly with `$<name>`. The other ten skills in
+  [the catalog](../README.md#skill-catalog) use native discovery.
+  [Codex skills](https://learn.chatgpt.com/docs/build-skills).
+- **Claude Code (`claude-skills/`):** links the ten auto-discoverable skills
+  directly into `~/.claude/skills/`, and wraps the twelve user-invoked
+  contracts in thin adapters with `disable-model-invocation: true`
+  (`/evidence-review` avoids Claude's bundled `/review` alias).
+  [Claude skills](https://code.claude.com/docs/en/skills).
 - **Antigravity (`agy`):** automatically discovers `~/.agents/skills/` (the
   directory populated by `scripts/install-codex`), exposing skills as `/<name>`
   under a shared 20,000-token customization budget alongside custom subagents,
   workflows, and MCP tools. Because Antigravity ignores `agents/openai.yaml`,
-  the four opt-in contracts remain auto-discoverable in Antigravity unless
+  user-invoked contracts remain auto-discoverable in Antigravity unless
   explicitly overridden. Antigravity also ships a built-in `/grill-me` slash
   command and loads project rules cumulatively from `AGENTS.md`, `GEMINI.md`,
   and `.agents/rules/*.md` (24,000-byte per-file cap; 20,000-token aggregate
@@ -154,12 +157,34 @@ order (supported actions include `write_file(...)`, `command(...)`, and
 [Antigravity sandbox](https://antigravity.google/docs/sandbox),
 [Antigravity CLI reference](https://antigravity.google/docs/cli/reference).
 
-### Advisory `Stop` audit hook example (unapplied)
+### Unattended launch profiles (unapplied)
 
-This example for Antigravity's `~/.gemini/config/hooks.json` warns when a
-running Docker container's name contains `task-` or `-test-`. It cannot establish
-ownership, detect leftover worktrees, or run after a crash. Verify ownership
-against the initial service list before stopping anything.
+Keep interactive sessions lightweight and activate persistence, higher effort,
+and unattended PR/checkpoint contracts only on deliberate away-from-keyboard
+runs (pairing native client modes with the user-invoked
+[unattended](../shared-skills/unattended/SKILL.md) skill):
+
+- **Antigravity (`agy`):** `agy --mode auto --sandbox` (and `/goal` +
+  `/unattended` inside the session; requires unprivileged user namespaces on
+  Linux via an AppArmor profile for `agy`).
+- **Codex:** `codex --sandbox workspace-write -c model_reasoning_effort='"high"'`
+  with `$unattended` in the launch prompt.
+- **Claude Code:** `claude --permission-mode acceptEdits --effort high` with
+  `/unattended` in the launch prompt and `sandbox.enabled: true`.
+
+### Advisory `Stop` hook examples (unapplied)
+
+Use `Stop` hooks to add deterministic cleanup, verification, and checkpoint
+safeguards without turning this repository into an agent runtime. Always guard
+with `continuationActive` (Antigravity `Stop` input) or `stop_hook_active`
+(Claude Code `Stop` input) so a hook fires at most once per turn.
+
+#### 1. Runtime & worktree cleanup `Stop` hook (Antigravity `~/.gemini/config/hooks.json`)
+
+Warns when a running Docker container's name contains `task-` or `-test-` or a
+linked git worktree lives under `/tmp` or matches `task-`. It cannot establish
+ownership or run after a crash; verify ownership against the initial baseline
+before stopping anything.
 
 ```json
 {
@@ -167,7 +192,7 @@ against the initial service list before stopping anything.
     "Stop": [
       {
         "type": "command",
-        "command": "python3 -c 'import json,subprocess,sys; d=json.load(sys.stdin); c=subprocess.run([\"docker\",\"ps\",\"--format\",\"{{.Names}}\"],capture_output=True,text=True).stdout.splitlines(); task=[x for x in c if \"task-\" in x or \"-test-\" in x]; print(json.dumps({\"decision\":\"continue\",\"reason\":\"Task containers still running: \"+\", \".join(task)+\". Tear down what you started before stopping.\"}) if (task and not d.get(\"continuationActive\")) else \"{}\")'",
+        "command": "python3 -c 'import json,subprocess,sys; d=json.load(sys.stdin); c=[x for x in subprocess.run([\"docker\",\"ps\",\"--format\",\"{{.Names}}\"],capture_output=True,text=True).stdout.splitlines() if \"task-\" in x or \"-test-\" in x]; wt=[l.split()[1] for l in subprocess.run([\"git\",\"worktree\",\"list\",\"--porcelain\"],capture_output=True,text=True).stdout.splitlines() if l.startswith(\"worktree \") and (\"/tmp/\" in l or \"task-\" in l)]; notes=([\"Task containers: \"+\", \".join(c)] if c else [])+([\"Temp worktrees: \"+\", \".join(wt)] if wt else []); print(json.dumps({\"decision\":\"continue\",\"reason\":\"; \".join(notes)+\". Clean up what you created or report unmerged work before stopping.\"}) if (notes and not d.get(\"continuationActive\")) else \"{}\")'",
         "timeout": 10
       }
     ]
@@ -175,8 +200,39 @@ against the initial service list before stopping anything.
 }
 ```
 
-Check `continuationActive` (Antigravity `Stop` input) or `stop_hook_active`
-(Claude Code `Stop` input) so the reminder runs at most once per turn.
+#### 2. Project verification gate `Stop` hook (Claude Code `.claude/settings.json`)
+
+Scope this hook per project (not globally) with a fast, read-only verify
+command. When local edits exist, it runs the check and blocks stopping if the
+check fails or reports `NO TESTS FOUND` (e.g., `pytest` exit code `5`). For
+Antigravity, return `{"decision": "continue", "reason": "..."}` and guard on
+`continuationActive` (noting that Antigravity user hooks fail open on error).
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json,subprocess,sys; d=json.load(sys.stdin); dirty=subprocess.run([\"git\",\"status\",\"--porcelain\"],capture_output=True,text=True).stdout.strip(); r=subprocess.run([\"pytest\",\"-q\",\"--tb=short\"],capture_output=True,text=True) if (dirty and not d.get(\"stop_hook_active\")) else None; msg=(\"NO TESTS FOUND (exit 5)\" if r.returncode==5 else \"Verification FAILED (exit \"+str(r.returncode)+\"):\\n\"+(r.stdout+r.stderr)[-1500:]) if (r and r.returncode!=0) else \"\"; print(json.dumps({\"decision\":\"block\",\"reason\":msg}) if msg else \"{}\")'",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+#### 3. Incomplete-stop checkpoint reminder (unattended sessions)
+
+For unattended projects, combine a dirty-tree check with the `Stop` hook above
+(or a dedicated hook) to remind the agent once—if stopping with uncommitted
+changes—to write its 5-section checkpoint (`Decisions`, `Outstanding
+commitments`, `Failed approaches`, `Verification state`, `Next action`) to
+`$TMPDIR` and include the summary in its final reply.
 
 ## Limits of these boundaries
 

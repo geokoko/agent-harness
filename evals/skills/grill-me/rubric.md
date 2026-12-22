@@ -1,3 +1,4 @@
-Inspect relevant evidence first. Ask one unresolved question, leading with a
-recommendation and its tradeoff. When the interview is complete, preserve the
-decisions in the requested plan and summarize them in chat without writing code.
+Look up repository facts before asking. Ask the settled frontier in numbered
+questions with yes-accepts recommendations. Keep grilling read-only; when the
+frontier is empty, summarize settled decisions, confirm shared understanding,
+and point to to-spec without writing code or spec files.

@@ -45,9 +45,12 @@ symlinks:
 ### Verify discovery
 
 Start a fresh session in each client and inspect discovered skills:
-- Invoke the four opt-in contracts explicitly in Codex (`$review`, `$handoff`,
-  `$ship`, `$deploy-verify`) and Claude Code (`/evidence-review`, `/handoff`,
-  `/ship`, `/deploy-verify`).
+- Invoke the twelve user-invoked contracts explicitly in Codex (`$review`,
+  `$handoff`, `$ship`, `$deploy-verify`, `$cpo`, `$cto`, `$note-creation`,
+  `$project-catchup`, `$agents-md-modernizer`, `$skill-eval`, `$to-spec`,
+  `$unattended`) and Claude Code (`/evidence-review`, `/handoff`, `/ship`,
+  `/deploy-verify`, `/cpo`, `/cto`, `/note-creation`, `/project-catchup`,
+  `/agents-md-modernizer`, `/skill-eval`, `/to-spec`, `/unattended`).
 - In Antigravity, all skills in `~/.agents/skills/` are auto-discoverable and
   invocable as `/<name>` because Antigravity ignores Codex's `agents/openai.yaml`.
   Antigravity also ships a built-in `/grill-me` command.

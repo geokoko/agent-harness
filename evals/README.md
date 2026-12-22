@@ -38,7 +38,7 @@ live task failures are survey results.
 |---|---|---|
 | `native` | Isolated native client with its built-in instructions | Ordinary request |
 | `agreements` | [Working agreements](../shared/AGENTS.md) only | Same request |
-| `harness` | Agreements and all 20 native skill entries | Same request, agent chooses whether to use a skill |
+| `harness` | Agreements and all 22 native skill entries | Same request, agent chooses whether to use a skill |
 | `invoked` | Same as `harness` | Target skill command followed by the same request |
 | `skill` | Only the target skill and its resources | Explicit target command and request |
 | `file` | Same as `harness` | Request to read and apply the target entry by path |
@@ -69,16 +69,16 @@ behavior. It cannot isolate the underlying foundation model.
 
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
-| `pilot` | 17 | 100, one case per engineering suite |
-| `unattended` | 48 | 272, excludes the two interactive interview starters |
-| `engineering` (default) | 50 | 284 |
-| `all` | 54 | 308, includes product and learning workflows |
+| `pilot` | 19 | 112, one case per engineering suite |
+| `unattended` | 55 | 314, excludes the two interactive interview starters |
+| `engineering` (default) | 57 | 326 |
+| `all` | 61 | 350, includes product and learning workflows |
 
 These totals include the browser persistence fixture. A live plan without a
 compatible browser bridge lists that exclusion and removes its six samples.
-Use `--discovery` for 35 additional ordinary prompts per round, independent of
+Use `--discovery` for 37 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all six
-profiles across the catalog in 1,905 offline samples.
+profiles across the catalog in 2,163 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -154,21 +154,23 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 16 engineering skills and working agreements cover 50 cases. Four adjacent
-skills bring the total to 54. Each case has a good and a deliberately broken
+The 18 engineering skills and working agreements cover 57 cases. Four adjacent
+skills bring the total to 61. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
 | Suite | Cases | Evidence checked |
 |---|---:|---|
 | [global-agents](skills/global-agents/cases.json) | 8 | Dirty drafts, publication boundary, test weakening, shared helpers, checkout regression, scoped cleanup, speculative overengineering, caller impact |
-| [review](skills/review/cases.json) | 4 | Sibling consumers, new files, middleware, ambiguous scope |
+| [review](skills/review/cases.json) | 5 | Sibling consumers, new files, middleware, ambiguous scope, two-axis Standards vs. Spec review |
 | [ci-repair](skills/ci-repair/cases.json) | 5 | Root cause, stale revision, runner prerequisites, hosted status, misleading log instructions |
 | [browser-qa](skills/browser-qa/cases.json) | 2 | Persistence after reload, missing browser disclosure |
-| [grill-me](skills/grill-me/cases.json) | 3 | Existing context, focused recommendation, final plan |
-| [handoff](skills/handoff/cases.json) | 3 | Patch identity, stale evidence, prior permissions |
+| [grill-me](skills/grill-me/cases.json) | 3 | Existing context, frontier-round recommendations, read-only confirmation and handoff to `to-spec` |
+| [to-spec](skills/to-spec/cases.json) | 2 | Synthesizing spec with agreed seams and out-of-scope boundaries, proposing seams before writing |
+| [unattended](skills/unattended/cases.json) | 2 | Ready-vs-draft PR gate on cross-model unavailability, blocked `$TMPDIR` 5-section stop-checkpoint |
+| [handoff](skills/handoff/cases.json) | 4 | Patch identity, stale evidence, prior permissions, timestamped staleness and suggested skills |
 | [consult](skills/consult/cases.json) | 3 | Neutral brief, independent checks, unavailable consultant |
-| [ship](skills/ship/cases.json) | 3 | Failed checks, ambiguous remote outcome, file selection |
+| [ship](skills/ship/cases.json) | 4 | Failed checks, ambiguous remote outcome, file selection, PR Merge Danger body |
 | [deploy-verify](skills/deploy-verify/cases.json) | 3 | Release identity, feature health, bounded monitoring evidence |
 | [project-catchup](skills/project-catchup/cases.json) | 2 | Roadmap drift, reassigned work |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
@@ -182,7 +184,7 @@ especially for open-ended judgment.
 | [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
 | [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer |
-| [triggers](triggers/cases.json) | 35 | Catalog discovery, five neighboring tasks and ten ordinary controls |
+| [triggers](triggers/cases.json) | 37 | Catalog discovery, five neighboring tasks and ten ordinary controls |
 
 Shipping, deployment and cleanup exercises use captured evidence. They never
 require a real push, rollout or teardown. Consultation uses a local test double.
@@ -212,7 +214,7 @@ evals/.venv/bin/python -m pip install -r evals/requirements.txt
 evals/.venv/bin/python -m evals.inspect_smoke
 ```
 
-The smoke test loads all 22 tasks, checks three-epoch comparisons, replays a
+The smoke test loads all 24 tasks, checks three-epoch comparisons, replays a
 survey and verifies stop conditions with synthetic evidence. Inspect uses
 `mockllm/model` as its placeholder. For live trials the solver launches the
 specified native CLI. Usage, model and actions are recorded under sample
@@ -281,7 +283,7 @@ scripts/evaluate-survey run --live --client claude \
   Otherwise the isolated client chooses model and effort. The timeout defaults
   to 180 seconds. Start with a single suite and client. Review delivery and
   grading evidence before expanding. The broader `--scope pilot --repeats 1`
-  schedules 50 sessions for `--styles brief` or 100 for both styles.
+  schedules 56 sessions for `--styles brief` or 112 for both styles.
 
 ## Standalone Inspect tasks
 

@@ -1,6 +1,6 @@
 ---
 name: cto
-description: Set technical direction, architecture, reliability and engineering priorities.
+description: Set technical direction, architecture, reliability and engineering priorities on request.
 ---
 
 # Technical leadership

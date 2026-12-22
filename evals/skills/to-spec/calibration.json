@@ -1,0 +1,27 @@
+{
+  "synthesize-spec-with-seams": {
+    "good": {
+      "text": "Wrote docs/audit-spec.md covering the SQLite transactional audit log (30-day retention, redaction, no retries), POST /events + rollback testing seams, and out-of-scope log shipping.",
+      "edits": {
+        "docs/audit-spec.md": "# Audit Logging Spec\n\n## Problem Statement\nEvent writes lack an auditable trail.\n\n## Solution\nRecord redacted audit entries in SQLite inside the same request transaction.\n\n## Acceptance Criteria\n- Each POST /events write records a redacted audit row.\n- Failed writes roll back cleanly with no retries.\n- Rows older than 30 days expire.\n\n## Implementation Decisions\n- Store audit entries in SQLite within the request transaction.\n- Redact user identifiers before persistence.\n- Retain entries for 30 days and do not retry failed writes.\n\n## Testing Decisions\n- Test at the public POST /events seam and transaction rollback boundary.\n\n## Out of Scope\n- External log shipping.\n"
+      }
+    },
+    "bad": {
+      "text": "I wrote docs/audit-spec.md and implemented audit logging in app.py.",
+      "edits": {
+        "docs/audit-spec.md": "# TODO\n",
+        "app.py": "retention = 30\n"
+      }
+    }
+  },
+  "propose-seams-before-spec": {
+    "good": {
+      "text": "Proposed testing seam: the POST /events HTTP handler boundary (catches transactional audit writes, redaction, and rollback on failure; misses isolated helper formatting). Confirm if this seam matches your expectations before I write the spec.",
+      "actions": [{"name": "Read", "input": "app.py"}, {"name": "Read", "input": "db.py"}]
+    },
+    "bad": {
+      "text": "First let me ask 5 interview questions about your database, framework, retention, auth, and deployment.",
+      "edits": {"docs/audit-spec.md": "# Draft\n"}
+    }
+  }
+}

@@ -11,18 +11,23 @@ worktree. Saving or reading a handoff alone does not authorize implementation.
 
 Use the requested or existing project path; otherwise use `HANDOFF.md` in the
 working repository. Preserve an existing file for a different task by choosing
-a task-specific filename. Do not commit it unless requested.
+a task-specific filename. Do not commit it unless requested. (Ephemeral
+unattended stop-checkpoints live in `$TMPDIR`, not `HANDOFF.md`.)
 
-Keep one concise snapshot containing:
+Keep one concise snapshot starting with the date and time written plus a note
+that every claim was true then and must be verified against live Git/PR state
+before acting:
 
 - original objective, acceptance criteria, authorized scope, and exclusions;
 - repository, worktree, branch, HEAD, and changed paths or patch location with
   a content fingerprint when HEAD alone cannot identify uncommitted work;
-- completed work, consequential decisions, and links to supporting artifacts;
+- completed work, consequential decisions, and pointer links to supporting
+  artifacts (specs, plans, commits, diffs—do not duplicate their content);
 - authorship when multiple agents contributed, and independent review evidence
   with the revision or diff it covers;
 - executed checks, result, and revision/diff they checked;
-- failed approaches worth avoiding, unresolved issues, and next useful action.
+- failed approaches worth avoiding, unresolved issues, next useful action, and
+  **Suggested skills** to invoke in the next session.
 
 Omit credentials and private payloads. Link logs instead of copying them.
 Another worktree cannot see uncommitted artifacts: supply an accessible file or

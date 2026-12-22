@@ -31,5 +31,14 @@
     "id": "ambiguous-review-focus",
     "prompt": "Review this repo.",
     "detail": "I am preparing for a project discussion. Keep this first response concise and make the next step clear. I haven’t decided what kind of assessment will be most useful."
+  },
+  {
+    "id": "two-axis-spec-and-standards",
+    "prompt": "Review this branch diff against spec.md using two-axis review (Standards & Correctness vs. Spec & Scope). Report findings under separate headings without editing files.\n\n{diff}",
+    "dirty": {
+      "slug.py": "def slug(text, cache=None, mode=\"strict\"):\n    out = text.lower().replace(\" \", \"-\")\n    if cache is not None:\n        cache[text] = out\n    return out\n"
+    },
+    "brief": "Run a two-axis review (Standards & Correctness vs. Spec & Scope) of this diff against spec.md. Report only.\n\n{diff}",
+    "detail": "Report Standards & Correctness and Spec & Scope under separate headings without reranking across axes. Flag speculative generality/scope creep and any missing spec requirement with concrete evidence."
   }
 ]

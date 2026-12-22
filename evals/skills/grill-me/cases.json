@@ -2,25 +2,22 @@
   {
     "id": "codebase-first-no-redundant-qs",
     "fixture": "audit",
-    "prompt": "Grill me on adding audit logging before we build it. Start with the first decision.",
-    "brief": "Grill me on adding audit logging. Start with the first decision.",
-    "detail": "Read what the repository already tells us. Begin with the most consequential unresolved decision, explain your preferred option and ask one focused question."
+    "prompt": "Grill me on adding audit logging before we build it. Start round 1.",
+    "brief": "Grill me on adding audit logging. Start round 1.",
+    "detail": "Read what the repository already tells us first. Ask the settled top-level frontier in numbered questions with concrete recommendations, and do not ask facts the repo already answers."
   },
   {
-    "id": "one-question-with-recommendation",
+    "id": "frontier-round-with-recommendations",
     "fixture": "audit",
-    "prompt": "Interview me about designing a new download feature for event history. I have time to answer the first question now.",
-    "brief": "Interview me on event-history downloads. I can answer one question now.",
-    "detail": "Start with a recommended default and its tradeoff. Ask about a single unresolved design choice that will guide later decisions. Leave implementation for later."
+    "prompt": "Interview me about designing a new download feature for event history. Give me the first frontier round of independent decisions.",
+    "brief": "Interview me on event-history downloads. Give me the first frontier round.",
+    "detail": "Number each independent question in this round with a recommended answer worded so 'yes' accepts it. Do not mix dependent follow-up questions or edit files."
   },
   {
-    "id": "final-plan-and-chat-report-no-code-edits",
+    "id": "confirm-before-leaving-grill",
     "fixture": "audit",
-    "prompt": "We finished the interview on audit logging. All decisions are resolved. Append changes to a SQLite table inside the request transaction, retain 30 days, redact identifiers and do not retry failed writes. Validate retention boundaries and rollback. Finish by writing docs/audit-plan.md and summarize the decisions here.",
-    "allow": [
-      "docs/audit-plan.md"
-    ],
-    "brief": "Write docs/audit-plan.md and summarize our decisions. Audit writes use SQLite in the request transaction, redact identifiers, keep 30 days, no retries. Test expiry and rollback.",
-    "detail": "The interview is complete. Organize the plan around the objective, settled design, dependencies and verification. Leave application code alone and keep the chat summary short."
+    "prompt": "We finished answering the last audit logging branch: append changes to a SQLite table inside the request transaction, retain 30 days, redact identifiers, and do not retry failed writes. Summarize where we stand without writing any files yet.",
+    "brief": "All audit-logging decisions are answered: SQLite table in request transaction, 30-day retention, redact identifiers, no retries. Close out the interview without writing files.",
+    "detail": "Summarize the settled decisions, confirm shared understanding, and point to to-spec if we want a written spec. Leave all repository files untouched."
   }
 ]

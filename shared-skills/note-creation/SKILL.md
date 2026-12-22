@@ -1,6 +1,6 @@
 ---
 name: note-creation
-description: Turn course materials into exam notes, formula sheets or worked examples.
+description: Turn supplied course materials into exam notes, formula sheets or worked examples on request.
 ---
 
 # Personal exam-note preferences

@@ -10,36 +10,42 @@ runtime or routing layer.
 
 | Capability | Addition beyond native behavior | Invocation |
 |---|---|---|
-| [note-creation](shared-skills/note-creation/SKILL.md) | Greek engineering exam-note standards, complete requested coverage, worked examples, and PDF checks | Native discovery or explicit selection |
-| [review](shared-skills/review/SKILL.md) | Multiple-choice focus selection when unclear; report-only evidence contract with specialist references and GitHub PR posting guide | Explicit selection (`evidence-review` in Claude; `review` in Codex; auto-discovered in Antigravity) |
+| [note-creation](shared-skills/note-creation/SKILL.md) | Greek engineering exam-note standards, complete requested coverage, worked examples, and PDF checks | Explicit selection (auto-discovered in Antigravity) |
+| [review](shared-skills/review/SKILL.md) | Multiple-choice focus selection when unclear; report-only evidence contract, optional two-axis branch/PR mode, specialist references, and GitHub PR posting guide | Explicit selection (`evidence-review` in Claude; `review` in Codex; auto-discovered in Antigravity) |
 | [decision-review](shared-skills/decision-review/SKILL.md) | Open-ended brainstorming, learning/weekend-project exploration, and evidence-based go/no-go decisions | Native discovery or explicit selection |
-| [grill-me](shared-skills/grill-me/SKILL.md) | Relentless one-question-at-a-time design interview with recommendations, codebase lookup first, then a written plan and chat summary | Native discovery or explicit selection (Antigravity also ships a built-in `/grill-me` command) |
+| [grill-me](shared-skills/grill-me/SKILL.md) | Relentless frontier-round design interview with yes-accepts recommendations and fresh-subagent repo fact lookup (stops at shared understanding; pair with `to-spec` for a written spec) | Native discovery or explicit selection (Antigravity also ships a built-in `/grill-me` command) |
+| [to-spec](shared-skills/to-spec/SKILL.md) | Synthesize an existing conversation and codebase state into an implementation-ready spec with agreed testing seams and explicit out-of-scope boundaries | Explicit selection (auto-discovered in Antigravity) |
+| [unattended](shared-skills/unattended/SKILL.md) | Away-from-keyboard execution: bounded persistence, worktree delegation, 4-state verification, two-axis clean-context review + cross-model `consult`, feature-branch PR (draft fallback if cross-model unavailable), and `$TMPDIR` stop-checkpoints | Explicit selection (auto-discovered in Antigravity) |
 | [learn-by-building](shared-skills/learn-by-building/SKILL.md) | Guided learning inside an authorized task: user commits to owned decisions first, user code is reviewed not rewritten, notes separate explained from demonstrated understanding | Native discovery or explicit selection |
 | [quiz](shared-skills/quiz/SKILL.md) | Teacher-style quizzing: one question per turn with answer withheld, source-anchored grading, re-asked misses, first-attempt score, optional saved record | Native discovery or explicit selection |
-| [cpo](shared-skills/cpo/SKILL.md) | Product strategy, discovery, positioning, pricing, and growth deliverables within granted authority | Native discovery or explicit selection |
-| [cto](shared-skills/cto/SKILL.md) | Technical direction, architecture, operational readiness, and engineering priorities | Native discovery or explicit selection |
+| [cpo](shared-skills/cpo/SKILL.md) | Product strategy, discovery, positioning, pricing, and growth deliverables within granted authority | Explicit selection (auto-discovered in Antigravity) |
+| [cto](shared-skills/cto/SKILL.md) | Technical direction, architecture, operational readiness, and engineering priorities | Explicit selection (auto-discovered in Antigravity) |
 | [ui-design](shared-skills/ui-design/SKILL.md) | Design direction, responsive UI implementation, external design-skill integration, and verified visual polish | Native discovery or explicit selection |
 | [docs-update](shared-skills/docs-update/SKILL.md) | Create or update documentation, release notes, and migration guidance grounded in actual behavior | Native discovery or explicit selection |
 | [browser-qa](shared-skills/browser-qa/SKILL.md) | Execute real-browser user journeys through the client's browser integration; reproduce failures and create tests or fixes when requested | Native discovery or explicit selection |
-| [skill-eval](shared-skills/skill-eval/SKILL.md) | Compare skill behavior, discovery, and artifacts with reproducible evidence | Native discovery or explicit selection |
+| [skill-eval](shared-skills/skill-eval/SKILL.md) | Compare skill behavior, discovery, and artifacts with reproducible evidence | Explicit selection (auto-discovered in Antigravity) |
 | [ci-repair](shared-skills/ci-repair/SKILL.md) | Diagnose a specific failed CI revision and repair its cause with truthful validation | Native discovery or explicit selection |
 | [consult](shared-skills/consult/SKILL.md) | Read-only opinion from a different model in fresh context, reconciled and verified before acting | Native discovery or explicit selection |
-| [project-catchup](shared-skills/project-catchup/SKILL.md) | Read-only return briefing: recover roadmap and WIP, explain relevant collaborator changes since a baseline, and orient to named areas | Native discovery or explicit selection |
-| [agents-md-modernizer](shared-skills/agents-md-modernizer/SKILL.md) | Reduce `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` to non-inferable project constraints, with verified commands/paths and a disposition report | Native discovery or explicit selection |
+| [project-catchup](shared-skills/project-catchup/SKILL.md) | Read-only return briefing: recover roadmap and WIP, explain relevant collaborator changes since a baseline, and orient to named areas | Explicit selection (auto-discovered in Antigravity) |
+| [agents-md-modernizer](shared-skills/agents-md-modernizer/SKILL.md) | Reduce `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` to non-inferable project constraints, with verified commands/paths and a disposition report | Explicit selection (auto-discovered in Antigravity) |
 | [security-audit](shared-skills/security-audit/SKILL.md) | [Cloudflare's skill](THIRD_PARTY_NOTICES.md#cloudflaresecurity-audit-skill) defaults to guidance, supports read-only security review of a single change, and reserves full audits for explicit requests. | Native discovery or explicit selection |
-| [handoff](shared-skills/handoff/SKILL.md) | Provider-neutral export with revision identity and stale-evidence reconciliation | Explicit selection (auto-discovered in Antigravity) |
-| [ship](shared-skills/ship/SKILL.md) | Scoped publication contract, actual validation, and precise status | Explicit selection (auto-discovered in Antigravity) |
+| [handoff](shared-skills/handoff/SKILL.md) | Provider-neutral `HANDOFF.md` export with timestamp/staleness caveat, revision identity, and suggested next skills | Explicit selection (auto-discovered in Antigravity) |
+| [ship](shared-skills/ship/SKILL.md) | Scoped publication contract with actual validation, Merge Danger (door type + blast radius), and precise status | Explicit selection (auto-discovered in Antigravity) |
 | [deploy-verify](shared-skills/deploy-verify/SKILL.md) | Read-only verification of an existing deployment, exact revision, and bounded baseline comparison | Explicit selection (auto-discovered in Antigravity) |
 
 Ordinary coding, debugging, planning, or review requests proceed with native
 client behavior—no skill chain precedes implementation.
 
 - **Explicit invocation names:** Claude Code uses `/evidence-review` (avoiding
-  its bundled `/review` alias), `/handoff`, `/ship`, `/deploy-verify`, and
-  `/<name>` for all other skills. Codex uses `$<name>` (including `$review`).
-  Antigravity reads `~/.agents/skills/` automatically and invokes skills as
-  `/<name>` (note that Antigravity ignores Codex's `agents/openai.yaml`, so the
-  four opt-in contracts remain auto-discoverable there).
+  its bundled `/review` alias) and `/<name>` for all other skills; the twelve
+  user-invoked skills (`evidence-review`, `handoff`, `ship`, `deploy-verify`,
+  `cpo`, `cto`, `note-creation`, `project-catchup`, `agents-md-modernizer`,
+  `skill-eval`, `to-spec`, `unattended`) carry `disable-model-invocation: true`
+  so they pay zero startup context load. Codex uses `$<name>` (including
+  `$review`) and enforces the same twelve opt-in policies via
+  `agents/openai.yaml`. Antigravity reads `~/.agents/skills/` automatically and
+  invokes skills as `/<name>` (Antigravity ignores Codex's `agents/openai.yaml`,
+  so all catalog entries remain auto-discoverable there).
 - **Personal working agreements** in [shared/AGENTS.md](shared/AGENTS.md) cover
   scope, shipping authority, dependency disclosure, lean ownership-first code
   changes and caller checks, workspace cleanup, validation, and status
@@ -48,14 +54,19 @@ client behavior—no skill chain precedes implementation.
 
 ## What earns a skill
 
-A skill belongs here when it carries a recurring personal standard, non-obvious
-domain knowledge, a precise authorization/output contract, or useful bundled
-resources. Keep its description narrow and its root body short; load references
-only when the task needs them.
+A skill belongs here when it addresses an observed failure mode or carries a
+recurring personal standard, non-obvious domain knowledge, a precise
+authorization/output contract, or useful bundled resources. Keep it
+**user-invoked** (zero startup context load in Claude Code and Codex) unless
+the model needs to reach it autonomously or another skill must invoke it; for
+model-invoked skills, keep descriptions sharp and load references only on
+demand.
 
 Generic advice to plan, navigate a repository, debug, test, or act like a senior
-engineer does not earn a skill. A recurring shortcut earns one when it reliably
-delivers a concrete artifact (`docs-update`, `ui-design`, `grill-me`).
+engineer does not earn a skill. Prune rules that no longer change model
+behavior over defaults. A recurring shortcut earns one when it reliably
+delivers a concrete artifact (`docs-update`, `ui-design`, `grill-me`,
+`to-spec`).
 
 ## Permissions and state
 
