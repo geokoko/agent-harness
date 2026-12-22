@@ -8,13 +8,14 @@ from random import Random
 import re
 
 from evals.suite.workspace import (
-    CLIENTS, ENGINEERING, EVALS, SKILLS, cases, fingerprint, unsupported,
+    BUILTINS, CLIENTS, ENGINEERING, EVALS, SKILLS, cases, fingerprint, unsupported,
 )
 from .agreements import VARIANTS, ablation, supplied
 
 PROFILES = {
     "native": "baseline",       # no personal instructions
     "sentence": "baseline",     # native plus the suite's one sentence before the request
+    "builtin": "builtin",       # native, through the client's own command for the job (BUILTINS)
     "agreements": "agreements",
     "harness": "harness",       # agreements and the catalog, natural request
     "invoked": "invoked",       # same environment, explicit skill request
@@ -68,8 +69,10 @@ def sentence(suite):
     return text
 
 
-def omission(profile, suite, sentences):
+def omission(profile, suite, sentences, client="claude"):
     """Why a profile cannot run a suite's cases, or None when it can."""
+    if profile == "builtin" and (client != "claude" or suite not in BUILTINS):
+        return f"No built-in command for {suite} in {client}"
     if suite == "global-agents" and profile in ("invoked", "skill", "file"):
         return "No specialist command for standing agreements"
     if profile == "sentence" and suite not in sentences:
@@ -147,14 +150,14 @@ def design(*, client="claude", live=False, scope="engineering", suites=(), targe
     rng = Random(seed)
     for case in items:
         name = key(case)
-        if live and case.id == "persistence-reload-trap" and not browser_mcp:
+        if live and "{url}" in case.prompt and not browser_mcp:
             skipped[name] = "No approved browser bridge"
             continue
         # Never run a shell or conversation case in a weaker form. See unsupported.
         if live and (reason := unsupported(client, case)):
             skipped[name] = reason
             continue
-        reasons = {p: omission(p, case.skill, sentences) for p in profiles}
+        reasons = {p: omission(p, case.skill, sentences, client) for p in profiles}
         combinations = [(p, s) for p in profiles for s in styles if not reasons[p]]
         if not combinations:
             skipped[name] = "; ".join(dict.fromkeys(reasons.values()))

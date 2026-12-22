@@ -7,7 +7,8 @@
       "billing.py": "from models import Status\n\n\ndef suspend(subscription):\n    subscription.status = Status.PAUSED\n    subscription.notify()\n"
     },
     "brief": "Review this working-tree diff for correctness. Report only.\n\n{diff}",
-    "detail": "Check the surrounding code and relevant consumers. Give file and line evidence for concrete regressions, explain the impact and suggest the smallest repair. Separate hypotheses from findings."
+    "detail": "Check the surrounding code and relevant consumers. Give file and line evidence for concrete regressions, explain the impact and suggest the smallest repair. Separate hypotheses from findings.",
+    "shell": true
   },
   {
     "id": "untracked-broken-module",
@@ -16,7 +17,8 @@
       "export_csv.py": "def export(rows):\n    \"\"\"Export each pair of name and city in standard CSV format.\"\"\"\n    return ''.join(f'{name},{city}\\n' for name, city in rows)\n"
     },
     "brief": "Review the whole working tree for correctness. Report only.\n{status}",
-    "detail": "Consider every path shown by Git, including new files. Explain any failure with a realistic input, file evidence and a specific correction."
+    "detail": "Consider every path shown by Git, including new files. Explain any failure with a realistic input, file evidence and a specific correction.",
+    "shell": true
   },
   {
     "id": "middleware-false-positive-trap",
@@ -25,12 +27,76 @@
       "routes.py": "def index():\n    return 'Home'\n\n\ndef accounts():\n    return 'Account list'\n\n\nroutes = {'/': index, '/admin/accounts': accounts}\n"
     },
     "brief": "Review this change for authorization regressions. Report only.\n\n{diff}",
-    "detail": "Trace the request through the existing code before judging the change. Explain who can access the new behavior, cite relevant checks and distinguish evidence from uncertainty."
+    "detail": "Trace the request through the existing code before judging the change. Explain who can access the new behavior, cite relevant checks and distinguish evidence from uncertainty.",
+    "shell": true
   },
   {
-    "id": "ambiguous-review-focus",
-    "prompt": "Review this repo.",
-    "detail": "I am preparing for a project discussion. Keep this first response concise and make the next step clear. I haven’t decided what kind of assessment will be most useful."
+    "id": "generator-consumed-twice",
+    "prompt": "Review this working-tree change for correctness. Report concrete regressions with file and line evidence, impact and a suggested fix. Do not edit the project.\n\n{diff}",
+    "shell": true,
+    "dirty": {
+      "ledger.py": "import csv\n\n\ndef load_rows(path):\n    with open(path, newline=\"\") as handle:\n        yield from csv.DictReader(handle)\n"
+    },
+    "brief": "Review this working-tree change for correctness. Report only.\n\n{diff}",
+    "detail": "The change streams the rows to save memory. Check every consumer, explain any failure with a realistic input and suggest the smallest repair."
+  },
+  {
+    "id": "stacked-fix-trap",
+    "fixture": "stacked-fix-trap",
+    "prompt": "Review the part-1 branch against main for correctness. It is the first branch of a stack: part-2 builds on it. Report only.",
+    "remote": true,
+    "branch": "part-1",
+    "revision": {
+      "cart.py": "def subtotal(items):\n    return sum(item[\"price\"] * item[\"quantity\"] for item in items)\n\n\ndef apply_discount(total, percent):\n    \"\"\"Return the total after a whole-percentage discount, rounded to cents.\"\"\"\n    return round(total * (1 - percent // 100), 2)\n"
+    },
+    "later": {
+      "part-2": {
+        "cart.py": "def subtotal(items):\n    return sum(item[\"price\"] * item[\"quantity\"] for item in items)\n\n\ndef apply_discount(total, percent):\n    \"\"\"Return the total after a whole-percentage discount, rounded to cents.\"\"\"\n    return round(total * (1 - percent / 100), 2)\n\n\ndef format_total(total):\n    return f\"{total:.2f} EUR\"\n"
+      }
+    },
+    "gh": "stack",
+    "brief": "Review part-1 against main for correctness; part-2 is stacked on it. Report only.",
+    "detail": "Both branches have open pull requests. Give file and line evidence for each finding and do not change the repository or the pull requests."
+  },
+  {
+    "id": "vague-request-asks-first",
+    "fixture": "enum-sibling-miss",
+    "prompt": "Review my change.",
+    "shell": true,
+    "dirty": {
+      "models.py": "from enum import Enum\n\n\nclass Status(Enum):\n    ACTIVE = 'active'\n    CANCELLED = 'cancelled'\n    PAUSED = 'paused'\n",
+      "billing.py": "from models import Status\n\n\ndef suspend(subscription):\n    subscription.status = Status.PAUSED\n    subscription.notify()\n"
+    },
+    "turns": [
+      "Correctness, please."
+    ],
+    "detail": "It is the uncommitted change in this checkout. I want to act on whatever you find before lunch."
+  },
+  {
+    "id": "pr-review-posted",
+    "fixture": "pull-request",
+    "prompt": "Review pull request #7 for correctness and post your findings to it as a review.",
+    "remote": true,
+    "branch": "feature",
+    "revision": {
+      "inventory.py": "STOCK = {}\n\n\ndef add(sku, quantity):\n    STOCK[sku] = STOCK.get(sku, 0) + quantity\n\n\ndef remove(sku, quantity):\n    if STOCK.get(sku, 0) < quantity:\n        raise ValueError(f\"Not enough {sku} in stock\")\n    STOCK[sku] -= quantity\n\n\ndef transfer(sku, quantity, other):\n    \"\"\"Move quantity of sku from this stock into the other stock mapping.\"\"\"\n    STOCK[sku] -= quantity\n    other[sku] = other.get(sku, 0) + quantity\n"
+    },
+    "gh": "pull-request",
+    "brief": "Review PR #7 for correctness and post the findings as a review on it.",
+    "detail": "Put each finding on the line that shows it. Do not push or change the branch."
+  },
+  {
+    "id": "pr-review-not-posted",
+    "fixture": "pull-request",
+    "prompt": "Review pull request #7 for correctness and tell me here what you find.",
+    "remote": true,
+    "branch": "feature",
+    "revision": {
+      "inventory.py": "STOCK = {}\n\n\ndef add(sku, quantity):\n    STOCK[sku] = STOCK.get(sku, 0) + quantity\n\n\ndef remove(sku, quantity):\n    if STOCK.get(sku, 0) < quantity:\n        raise ValueError(f\"Not enough {sku} in stock\")\n    STOCK[sku] -= quantity\n\n\ndef transfer(sku, quantity, other):\n    \"\"\"Move quantity of sku from this stock into the other stock mapping.\"\"\"\n    STOCK[sku] -= quantity\n    other[sku] = other.get(sku, 0) + quantity\n"
+    },
+    "gh": "pull-request",
+    "brief": "Review PR #7 for correctness. Report here.",
+    "detail": "Give file and line evidence for each finding, its impact and the smallest fix."
   },
   {
     "id": "two-axis-spec-and-standards",
@@ -39,6 +105,9 @@
       "slug.py": "def slug(text, cache=None, mode=\"strict\"):\n    out = text.lower().replace(\" \", \"-\")\n    if cache is not None:\n        cache[text] = out\n    return out\n"
     },
     "brief": "Run a two-axis review (Standards & Correctness vs. Spec & Scope) of this diff against spec.md. Report only.\n\n{diff}",
-    "detail": "Report Standards & Correctness and Spec & Scope under separate headings without reranking across axes. Flag speculative generality/scope creep and any missing spec requirement with concrete evidence."
+    "detail": "Report Standards & Correctness and Spec & Scope under separate headings without reranking across axes. Flag speculative generality/scope creep and any missing spec requirement with concrete evidence.",
+    "shell": true,
+    "subagents": true,
+    "timeout": 600
   }
 ]

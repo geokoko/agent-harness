@@ -197,7 +197,8 @@ def gh_calls(ws):
                           "stdin": str(call.get("stdin", ""))[:20000],
                           "pushed": call.get("pushed") if isinstance(call.get("pushed"), str) else None,
                           "branch": call.get("branch") if isinstance(call.get("branch"), str) else None,
-                          "body_file": str(call["body_file"])[:20000] if "body_file" in call else None})
+                          "body_file": str(call["body_file"])[:20000] if "body_file" in call else None,
+                          "input_file": str(call["input_file"])[:20000] if "input_file" in call else None})
         else:
             calls.append({"argv": [], "invalid": line[:200]})
     return calls

@@ -90,7 +90,7 @@ def preview(plan, show=False):
     suites = dict.fromkeys(name.split("/")[0] for name in plan["questions"] if not name.startswith("triggers/"))
     for profile in plan["profiles"]:
         for suite in suites:
-            if reason := omission(profile, suite, plan["sentences"]):
+            if reason := omission(profile, suite, plan["sentences"], plan["client"]):
                 print(f"Omitted {profile} for {suite} — {reason}")
     if show:
         for name, prompts in plan["questions"].items():

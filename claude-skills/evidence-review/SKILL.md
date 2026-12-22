@@ -1,6 +1,6 @@
 ---
 name: evidence-review
-description: Report evidence-backed findings for explicitly requested reviews.
+description: Report evidence-backed findings on one change (a diff, branch, pull request or working tree) when a review is explicitly requested.
 disable-model-invocation: true
 ---
 

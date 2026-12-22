@@ -16,7 +16,7 @@ import time
 from .grading import ClientRunResult
 from .sandbox import client_command
 from .workspace import (
-    EVALS, INSTRUCTION_PATHS, digest, explicitly_invoked, file_request, instruction_sets, native_name,
+    BUILTINS, EVALS, INSTRUCTION_PATHS, digest, explicitly_invoked, file_request, instruction_sets, native_name,
     unsupported,
 )
 
@@ -225,6 +225,14 @@ def claude_delivery_issue(row):
         if not mounted or not mounted <= registered:
             return "Incomplete Claude skill catalog"
 
+    if row["arm"] == "builtin":
+        # Claude Code's own command: registered, and the request starts with it.
+        builtin = BUILTINS.get(skill)
+        if builtin not in registered:
+            return f"No registered /{builtin} command in Claude trace"
+        if not row["prompt"].startswith(f"/{builtin} "):
+            return f"Missing /{builtin} invocation"
+        return None
     name = recorded_name(row)
     if not explicitly_invoked(row["arm"], skill):
         # Ordinary requests measure availability, including a client's decision
@@ -407,7 +415,9 @@ def converse(argv, messages, *, env, cwd, timeout, after_reply):
 
 @contextmanager
 def browser_session(ws, endpoint):
-    if ws.case.id != "persistence-reload-trap":
+    """A case whose request names {url} gets its fixture's app.py served on a loopback port, and a
+    browser bridge. The app records what the browser did in its journey."""
+    if "{url}" not in ws.case.prompt:
         yield ws.prompt, []
         return
     if ws.client != "claude" or not endpoint:
@@ -443,7 +453,7 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
         raise RuntimeError(f"Unable to start isolated {ws.client}: {version.stderr[:250]}")
     if shell_environment(ws):
         check_shell(command, env)
-    if ws.case.id != "persistence-reload-trap":
+    if "{url}" not in ws.case.prompt:
         browser_mcp = None
     with browser_session(ws, browser_mcp) as (prompt, journey):
         args = flags(ws, prompt, model, effort, max_cost_usd, browser_mcp)

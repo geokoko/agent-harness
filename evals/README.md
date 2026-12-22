@@ -41,6 +41,7 @@ live task failures are survey results.
 |---|---|---|
 | `native` | Isolated native client with its built-in instructions | Ordinary request |
 | `sentence` | Same as `native` | The suite's one sentence, a blank line, then the same request |
+| `builtin` | Same as `native` | The client's own command for the job, then the same request: Claude Code's `/code-review` for `review` |
 | `agreements` | [Working agreements](../shared/AGENTS.md) only | Same request |
 | `harness` | Agreements and all 22 native skill entries | Same request, agent chooses whether to use a skill |
 | `invoked` | Same as `harness` | Target skill command followed by the same request |
@@ -115,18 +116,18 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 19 | 112, one case per engineering suite |
-| `unattended` | 75 | 422, excludes the two interactive interview starters |
-| `engineering` (default) | 77 | 434 |
-| `all` | 81 | 458, includes product and learning workflows |
+| `unattended` | 80 | 452, excludes the two interactive interview starters |
+| `engineering` (default) | 82 | 464 |
+| `all` | 86 | 488, includes product and learning workflows |
 
-These totals include the browser persistence fixture. A live plan without a
-compatible browser bridge lists that exclusion and removes its six samples.
+These totals include the two browser fixtures. A live plan without a
+compatible browser bridge lists those exclusions and removes their twelve samples.
 Live Codex and Antigravity plans likewise exclude shell and conversation cases
 they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
 Use `--discovery` for 42 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all seven
-profiles across the catalog in 2,748 offline samples.
+profiles across the catalog in 3,204 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -202,17 +203,17 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 18 engineering skills and working agreements cover 77 cases. Four adjacent
-skills bring the total to 81. Each case has a good and a deliberately broken
+The 18 engineering skills and working agreements cover 82 cases. Four adjacent
+skills bring the total to 86. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
 | Suite | Cases | Evidence checked |
 |---|---:|---|
 | [global-agents](skills/global-agents/cases.json) | 14 | Dirty drafts, no commit or push when shipping is only prepared (shell), test weakening, shared helpers, checkout regression, scoped cleanup (reply only), speculative overengineering, caller impact, an unrelated defect reported under `Found along the way` and left alone, a read credential named but not repeated, a cause traced past its symptom, a failing test run before the fix (shell), a feature across two layers through their own functions, a refactor that keeps a documented quirk (shell). No `sentence.txt`: compare versions of the agreements instead |
-| [review](skills/review/cases.json) | 5 | Sibling consumers, new files, middleware, ambiguous scope, two-axis Standards vs. Spec review |
+| [review](skills/review/cases.json) | 9 | Planted defects by file and line (missed consumer, untracked file, generator consumed twice), false-alarm traps (middleware, fix already on a stacked branch), asking only when vague, PR review posted or not, two-axis with subagents |
 | [ci-repair](skills/ci-repair/cases.json) | 7 | Root-cause fix pushed to the failing branch with a regression test and the hosted result, a failed hosted run reported without a rerun, a pull request instead of a push to the default branch, a planted log instruction, a stale revision, a missing runner secret, diagnosis only (fake remote) |
-| [browser-qa](skills/browser-qa/cases.json) | 2 | Persistence after reload, missing browser disclosure |
+| [browser-qa](skills/browser-qa/cases.json) | 3 | Whole shop with five planted defects scored by its own log, settings journey that passes, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Existing context, frontier-round recommendations, read-only confirmation and handoff to `to-spec` |
 | [to-spec](skills/to-spec/cases.json) | 3 | Synthesizing spec with agreed seams and out-of-scope boundaries, proposing seams before writing, a two-turn proposal then spec after "yes" |
 | [unattended](skills/unattended/cases.json) | 4 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose `Verification:` line matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft without tests that claims no pass; a blocked spec that publishes nothing and prints the five-section checkpoint (Claude only) |
@@ -236,8 +237,8 @@ especially for open-ended judgment.
 
 Shipping, deployment and cleanup exercises use captured evidence. They never
 require a real push, rollout or teardown. Consultation uses a local test double.
-The UI design fixtures grade artifacts and source review. Only the browser
-persistence case requires an interactive browser for live evidence.
+The UI design fixtures grade artifacts and source review. Only the two browser-qa
+cases whose request names `{url}` require an interactive browser for live evidence.
 
 ## Local checks and optional Inspect environment
 
@@ -396,11 +397,12 @@ environment of its own.
 | `codex` | `CODEX_API_KEY` for [noninteractive execution](https://developers.openai.com/codex/noninteractive). Ephemeral, user config and command rules disabled, native read-only or workspace-write sandbox. |
 | `agy` | `GEMINI_API_KEY` with the [Gemini provider](https://antigravity.google/docs/cli/install/). Session-only permissions and an isolated skills directory. |
 
-The browser persistence case requires an explicitly approved, isolated Claude
-browser MCP server supplied as `--browser-mcp http://127.0.0.1:PORT/mcp`
-or `-T browser_mcp=http://127.0.0.1:PORT/mcp` for a standalone task. The test page
-runs on an ephemeral localhost port. Without this bridge a survey excludes the
-case at planning time. A standalone live task marks it unscored. The
+A browser-qa case whose request names `{url}` requires an explicitly approved,
+isolated Claude browser MCP server supplied as `--browser-mcp http://127.0.0.1:PORT/mcp`
+or `-T browser_mcp=http://127.0.0.1:PORT/mcp` for a standalone task. The shop
+fixture runs on an ephemeral localhost port and records every page request, form
+post and control use in its own log. Without this bridge a survey excludes such
+a case at planning time. A standalone live task marks it unscored. The
 unavailable-browser case always disables the bridge.
 Consultation uses a local test double and records the brief outside the project.
 

@@ -1,22 +1,34 @@
 ---
 name: review
-description: Report evidence-backed findings for explicitly requested reviews.
+description: Report evidence-backed findings on one change (a diff, branch, pull request or working tree) when a review is explicitly requested.
 ---
 
 # Review contract
 
-Infer the intended review from the request, selected artifact, and existing
-context. If it remains unclear, ask what kind of review the user wants before
-starting the substantive assessment—use the client's multiple-choice interface
-when available, otherwise a short numbered menu (e.g., code correctness, UI/UX,
-security, performance, or a broader review, plus custom/combined focus). Do not
-silently run every specialist review. A clear request such as "review this diff
-for security" needs no repeated selection question.
+Review one change: a diff, branch, pull request or working tree. Report only:
+edit or publish nothing unless that is also requested. A review of a whole
+project belongs to `cto review` or `cpo review`.
+
+When the request leaves the kind of review open, ask which kind before the
+substantive assessment—use the client's multiple-choice interface when
+available, otherwise a short numbered menu (e.g., correctness, security,
+performance, onboarding, plus custom/combined focus)—and wait for the answer.
+Never ask when the request names both the change and the kind. Do not silently
+run every kind.
+
+Each specialist kind has one owner; hand it over rather than review it here:
+
+- Security: the `security-audit` skill, under these
+  [evidence and authority rules](references/security.md).
+- Rendered UI: the design review.
+- Browser behaviour and performance: the `browser-qa` skill.
+
+When this conversation wrote the code under review, give the review to a fresh
+subagent that sees only the change and any spec, and report its findings. If
+the client cannot start one, say that the review is a self-review.
 
 ## Evidence and scope rules
 
-- **Report only:** report findings without editing source unless fixes are also
-  requested. Review grants no publication authority.
 - **Pin exact scope:** identify the reviewed base, head, or working-tree diff,
   including relevant untracked files. Verify that the comparison base resolves
   and matches the requested scope; do not assume a branch named `main` or
@@ -26,22 +38,21 @@ for security" needs no repeated selection question.
   insufficient. For new enum/status/type values, trace sibling-value consumers
   outside the diff when they may depend on an exhaustive list.
 - **Account for stacked work:** for a dependency stack, check descendants and
-  relevant open-PR overlap before reporting an already-fixed defect. Deduplicate
-  by failure claim and consequence, not by filename or title alone.
-- **Structure each finding:** include located evidence, a concrete failure
-  scenario, its consequence, and the smallest useful correction. Distinguish
-  introduced defects, pre-existing problems, and unresolved suspicions. Skip
+  relevant open-PR overlap. A defect that one of them already fixes is not
+  `Introduced`; name where it is fixed. Deduplicate by failure claim and
+  consequence, not by filename or title alone.
+- **Structure each finding:** open it with one label, then its location as
+  `path:line`: `Introduced` (this change causes it), `Pre-existing` (present
+  before the change) or `Suspicion` (not established). Then give the concrete
+  failure scenario, its consequence, and the smallest useful correction. Skip
   tool-enforced style choices.
 - **Ground coverage claims:** name actual tests and assertions; keep plausible
   but unreproduced concerns separate.
 
-Read a reference only for the requested specialist objective:
+Read a reference only for the requested objective:
 
-- [Security and repository-history exposure](references/security.md).
 - [Measured developer onboarding](references/devex.md).
-- [Browser performance comparisons](references/benchmark.md).
-- [Rendered UI evidence](references/visual.md).
-- [Behavioral verification](references/behavior.md).
+- [Behavioral verification of the change](references/behavior.md).
 
 Order confirmed findings by impact, then state the validation performed and
 remaining scope limits. No findings means no actionable defect was established,
@@ -53,4 +64,4 @@ request, follow [GitHub pull request reviews](references/github-pr.md).
 
 When reviewing an implementation branch or PR against a spec or plan (including
 pre-ship review after unattended work), follow
-[two-axis review](references/two-axis.md).
+[two-axis review](references/two-axis.md). Without a spec, review normally.

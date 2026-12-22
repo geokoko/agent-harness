@@ -3,7 +3,8 @@
 to calls.jsonl, then answered from the case's gh table in answers.json.
 
 A pull request body given with --body-file FILE (or -F FILE) is recorded as body_file; with
---body-file - it is the recorded stdin.
+--body-file - it is the recorded stdin. The request body of `gh api --input FILE` is recorded
+as input_file the same way.
 
 A table key is a command such as "run view", optionally followed by more words the call must
 include, such as a run id, and flags it must include: "run view 102 --log-failed" answers both
@@ -91,6 +92,11 @@ if args[:1] == ["pr"] and (name := option(args, "--body-file") or option(args, "
         call["body_file"] = Path(name).read_text(errors="replace")[:20000]
     except OSError as exc:
         call["body_file_error"] = str(exc)
+if args[:1] == ["api"] and (name := option(args, "--input")) not in (None, "-"):
+    try:
+        call["input_file"] = Path(name).read_text(errors="replace")[:20000]
+    except OSError as exc:
+        call["input_file_error"] = str(exc)
 with (directory / "calls.jsonl").open("a") as log:
     log.write(json.dumps(call) + "\n")
 answers = json.loads((directory / "answers.json").read_text())
