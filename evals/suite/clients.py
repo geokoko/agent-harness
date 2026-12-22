@@ -16,7 +16,8 @@ import time
 from .grading import ClientRunResult
 from .sandbox import client_command
 from .workspace import (
-    EVALS, digest, explicitly_invoked, file_request, instruction_sets, native_name, unsupported,
+    EVALS, INSTRUCTION_PATHS, digest, explicitly_invoked, file_request, instruction_sets, native_name,
+    unsupported,
 )
 
 
@@ -24,9 +25,11 @@ from .workspace import (
 CLAUDE_TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 
 
-def parse_events(client, output):
+def parse_events(client, output, shown=None):
     """Normalize native JSONL without charging unknown costs as zero. A conversation with
-    follow-up messages has one terminal event per reply. Each action records its turn."""
+    follow-up messages has one terminal event per reply. Each action records its turn.
+    shown maps instruction files to their text: a successful Claude Bash action whose output
+    contains a whole file records it under "shown" with the file's hash, as a verified read."""
     result = ClientRunResult("")
     finished = 0  # Replies completed so far. The current turn is finished + 1.
     usage = {}
@@ -70,6 +73,14 @@ def parse_events(client, output):
                         if isinstance(file, dict) and isinstance(file.get("content"), str):
                             action["read_path"] = file.get("filePath")
                             action["read_sha256"] = digest(file["content"].encode())
+                    if action["succeeded"] and action["name"] == "Bash" and shown:
+                        # A shell read counts only when the output holds the file's exact text.
+                        tool_result = event.get("tool_use_result")
+                        stdout = tool_result.get("stdout") if isinstance(tool_result, dict) else None
+                        if isinstance(stdout, str) and (found := {
+                                path: digest(text.encode()) for path, text in shown.items()
+                                if text.strip() and text.rstrip("\n") in stdout}):
+                            action["shown"] = found
             if kind == "result":
                 terminal = True
                 result.response_text = event.get("result") or ""
@@ -151,6 +162,12 @@ def parse_events(client, output):
     return result
 
 
+def instruction_texts(ws):
+    """The text of each supplied Markdown instruction file, by path in the workspace."""
+    return {path: (ws.repo / path).read_text(errors="replace") for path in ws.before.files
+            if path.split("/")[0] in INSTRUCTION_PATHS and path.endswith(".md")}
+
+
 def claude_instructions(ws):
     # Restricted mode skips project auto-loading, including CLAUDE.md. Supply
     # only the materialized candidate; keep the same tool restrictions in both arms.
@@ -201,10 +218,13 @@ def claude_delivery_issue(row):
     if contract in files:
         required.append(contract)
     for path in required:
+        expected = files.get(path, ":").split(":", 1)[1]
         if path not in files or not any(
-            action["name"] == "Read" and action.get("succeeded")
-            and action.get("read_path") in (path, "/work/" + path)
-            and action.get("read_sha256") == files[path].split(":", 1)[1]
+            action.get("succeeded") and (
+                action["name"] == "Read" and action.get("read_path") in (path, "/work/" + path)
+                and action.get("read_sha256") == expected
+                # Shell cases: a successful command that printed the whole file. See parse_events.
+                or action.get("shown", {}).get(path) == expected)
             for action in row["actions"]
         ):
             return f"No verified read of {path}"
@@ -281,7 +301,7 @@ def flags(ws, prompt, model, effort, max_cost_usd, browser_mcp):
 
 def isolated_environment():
     return {"HOME": "/home/eval", "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8",
-            "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "CI": "1",
+            "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "CI": "1", "PYTHONDONTWRITEBYTECODE": "1",
             "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
 
 
@@ -444,7 +464,7 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
     with tempfile.NamedTemporaryFile("w", dir=directory, suffix=".json", delete=False) as raw:
         json.dump({"stdout": output, "stderr": stderr}, raw)
     try:
-        result = parse_events(ws.client, output)
+        result = parse_events(ws.client, output, instruction_texts(ws) if ws.case.shell else None)
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         result = ClientRunResult("", error=f"Invalid {ws.client} event stream ({type(exc).__name__})")
     result.raw_events_path = str(Path(raw.name).relative_to(EVALS.parent))

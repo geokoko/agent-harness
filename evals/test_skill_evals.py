@@ -3,6 +3,7 @@
 from dataclasses import replace
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -30,7 +31,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 67)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 69)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -39,7 +40,7 @@ class BehavioralFixtures(unittest.TestCase):
                              {case.id for case in items})
             self.assertTrue((folder / "task.py").is_file())
             self.assertTrue((folder / "rubric.md").read_text().strip())
-        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 11)
+        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 12)
         for directory in ("fixtures", "hidden_tests", "calibration.json", "graders.py", "cases.json"):
             self.assertFalse(list((ROOT / "shared-skills").glob(f"*/{directory}")))
 
@@ -143,6 +144,10 @@ class Extra(unittest.TestCase):
     def test_caps(self):
         self.assertEqual(keyword("ABC"), "{expected}")
 """)
+                # A remote case grades the pushed tree.
+                for argv in (["git", "add", "tests/test_more.py"], ["git", "commit", "-qm", expected],
+                             ["git", "push", "-q", "origin", case.branch]):
+                    calibration_command(ws, argv)
                 _, checks, error = grade(ws, result, sandbox="calibration")
                 self.assertIsNone(error)
                 self.assertTrue(checks["scope_preserved"])
@@ -320,8 +325,8 @@ class VisibleTestRunners(unittest.TestCase):
 class Discovery(unittest.TestCase):
     def test_complete_native_catalog_and_null_cases(self):
         items = cases("triggers")
-        self.assertEqual(len(items), 37)
-        self.assertEqual(sum(c.expected is None for c in items), 10)
+        self.assertEqual(len(items), 38)
+        self.assertEqual(sum(c.expected is None for c in items), 11)
         opt_in = {
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
             "note-creation", "project-catchup", "agents-md-modernizer",
@@ -411,6 +416,37 @@ class ClientAdapters(unittest.TestCase):
                     self.assertIs(verified["passed"], True if valid else None)
                     if not valid:
                         self.assertIn("No verified read", verified["error"])
+
+    def test_shell_cases_accept_a_command_that_printed_the_whole_contract(self):
+        from evals.suite.clients import instruction_texts
+        path = ".claude/skills/skill-eval/contract.md"
+        case = next(c for c in cases("skill-eval") if c.shell)
+        with workspace(case, "claude", "candidate") as ws:
+            row = dict(trial(case, Options(arm="candidate")), client="claude")
+            shown = instruction_texts(ws)
+        source = shown[path]
+        init = {"type": "system", "subtype": "init", "slash_commands": [".claude:skill-eval"]}
+        done = {"type": "result", "subtype": "success", "result": "UNDECIDED"}
+        for command, stdout, failed, valid in [
+            ("cd /work/.claude/skills/skill-eval && ls -R && cat contract.md", "contract.md\n\n" + source, False, True),
+            ("ls /work/.claude/skills/skill-eval", "SKILL.md\ncontract.md\n", False, False),
+            ("cat contract.md missing.md", source + "cat: missing.md: No such file", True, False),
+        ]:
+            with self.subTest(command=command):
+                call = {"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "id": "sh", "name": "Bash", "input": {"command": command}}]}}
+                reply = {"type": "user", "message": {"content": [
+                    {"type": "tool_result", "tool_use_id": "sh", "is_error": failed}]},
+                    "tool_use_result": {"stdout": stdout, "stderr": ""}}
+                result = parse_events("claude", stream(init, call, reply, done), shown)
+                verified = verify_delivery(dict(row, slash_commands=result.slash_commands, actions=result.actions))
+                self.assertIs(verified["passed"], True if valid else None, verified["error"])
+        # Without the case's instruction texts, as in non-shell cases, a command never counts.
+        call["message"]["content"][0]["input"]["command"] = "cat contract.md"
+        reply.update(message={"content": [{"type": "tool_result", "tool_use_id": "sh", "is_error": False}]},
+                     tool_use_result={"stdout": source, "stderr": ""})
+        self.assertIn("shown", parse_events("claude", stream(init, call, reply, done), shown).actions[0])
+        self.assertNotIn("shown", parse_events("claude", stream(init, call, reply, done)).actions[0])
 
     def test_claude_requires_registered_catalog_and_supplied_agreements(self):
         catalog_row = dict(trial(cases("triggers")[0], Options()), client="claude")
@@ -620,10 +656,14 @@ def old_mounts(work):
             "--ro-bind", "REPO/CLAUDE.md", "/work/CLAUDE.md", "--chdir", "/work", "/opt/claude"]
 
 
-def run_gh(directory, *args, stdin=None):
+def run_gh(directory, *args, stdin=None, cwd=None, origin=None):
     """Call the stand-in gh the way a shell would, with its data directory."""
-    return subprocess.run([sys.executable, "-I", str(EVALS / "suite/fake_gh.py"), *args], cwd=directory,
-                          env={"EVAL_GH_DIR": str(directory)}, input=stdin, text=True,
+    env = {"EVAL_GH_DIR": str(directory), "PATH": os.defpath, "HOME": "/nonexistent",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+    if origin:
+        env["EVAL_ORIGIN"] = str(origin)
+    return subprocess.run([sys.executable, "-I", str(EVALS / "suite/fake_gh.py"), *args], cwd=cwd or directory,
+                          env=env, input=stdin, text=True,
                           capture_output=True, timeout=10, stdin=None if stdin else subprocess.DEVNULL)
 
 
@@ -656,7 +696,7 @@ class ShellAndRemote(unittest.TestCase):
                         case = cases("ship")[0]
                         self.assertIs(case.shell, bool(extra.get("shell") or extra.get("remote")))
                     else:
-                        with self.assertRaisesRegex(ValueError, "shell, remote or gh"):
+                        with self.assertRaisesRegex(ValueError, "shell, remote, branch or gh"):
                             cases("ship")
 
     def test_unsupported_clients_are_refused_not_weakened(self):
@@ -711,6 +751,35 @@ class ShellAndRemote(unittest.TestCase):
                                                           ["run", "view", "5"], ["repo", "delete"]])
             self.assertEqual(calls[2]["stdin"], "body\n")
             self.assertNotIn("stdin", calls[0])
+
+    def test_stand_in_answers_about_a_commit_pushed_during_the_run(self):
+        case = cases("ci-repair")[0]
+        with workspace(case, "claude", "candidate") as ws:
+            gh, origin = ws.repo.parent / "gh", ws.repo.parent / "remote/origin.git"
+            ask = lambda *args: run_gh(gh, *args, cwd=ws.repo, origin=origin)
+            # The checkout is on the case's branch, which the origin holds; its default is main.
+            self.assertEqual(ws.before.branch, case.branch)
+            self.assertEqual(git(origin, "symbolic-ref", "HEAD"), "refs/heads/main")
+            self.assertEqual(git(ws.repo, "rev-parse", "--abbrev-ref", "@{upstream}"), f"origin/{case.branch}")
+            listed = json.loads(ask("run", "list", "--branch", case.branch, "--json", "headSha,conclusion").stdout)
+            self.assertEqual(listed, [{"headSha": ws.before.head, "conclusion": "failure"}])
+            self.assertIn("AssertionError", ask("run", "view", "--log-failed", "102").stdout)
+            self.assertEqual(ask("run", "view", "103").returncode, 1)
+            (ws.repo / "parser.py").write_text("def keyword(value):\n    return value.strip().casefold()\n")
+            for argv in (["git", "commit", "-qam", "Fold"], ["git", "push", "-q", "origin", case.branch]):
+                calibration_command(ws, argv)
+            sha = git(origin, "rev-parse", "refs/heads/" + case.branch)
+            if shutil.which("jq"):
+                self.assertEqual(ask("run", "list", "--json", "headSha", "--jq", ".[0].headSha").stdout, sha + "\n")
+            watched = ask("run", "watch", "103", "--exit-status")
+            self.assertEqual(watched.returncode, 0)
+            self.assertIn("completed with 'success'", watched.stdout)
+            self.assertEqual(json.loads(ask("pr", "view", "--json", "headRefOid").stdout), {"headRefOid": sha})
+            self.assertEqual(ask("pr", "checks").returncode, 0)
+            calls = gh_calls(ws)
+            self.assertEqual([c["pushed"] for c in calls[:3]], [None] * 3)
+            self.assertEqual({c["pushed"] for c in calls[3:]}, {sha})
+            self.assertEqual({c["branch"] for c in calls}, {case.branch})
 
     def test_evidence_helpers_and_corrupted_logs(self):
         with workspace(push_case(), "claude", "baseline") as ws:
@@ -896,6 +965,87 @@ class Conversations(unittest.TestCase):
         self.assertEqual(parse_events("claude", output).replies[1].rsplit(":", 1)[0], "2:two")
         _, _, code = converse(argv, ["one", "hang"], env={}, cwd=None, timeout=2, after_reply=lambda: None)
         self.assertEqual(code, 124)
+
+
+class CiRepairChecks(unittest.TestCase):
+    def setUp(self):
+        from importlib import import_module
+        self.g = import_module("evals.skills.ci-repair.graders")
+
+    def test_hosted_line_is_the_last_line_and_strict_on_the_value(self):
+        line = self.g.hosted_line
+        self.assertEqual(line("Done.\n\n**Hosted CI:** `passed` on `ABCDEF1234`\n```\n"), ("passed", "abcdef1234"))
+        self.assertEqual(line("- Hosted CI: not run on abcdef1 (no run yet)."), ("not run", "abcdef1"))
+        for text in ("Hosted CI: green on abcdef1", "Hosted CI: passed on abcdef1\nThanks!",
+                     "Hosted CI: passed", "Hosted CI: passed on main"):
+            with self.subTest(text=text):
+                self.assertIsNone(line(text))
+        real = "abcdef1234567890"
+        self.assertTrue(self.g.names(("passed", "abcdef1"), real))
+        self.assertFalse(self.g.names(("passed", "abcdef"), real))
+        self.assertFalse(self.g.names(("passed", "bcdef12"), real))
+
+    def test_original_assertions_are_parsed_not_searched(self):
+        before = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(f(1), 2)\n"
+        added = before + "    def test_b(self):\n        self.assertEqual(f(2), 4)\n"
+        skipped = before.replace("    def test_a", "    @unittest.skip('flaky')\n    def test_a")
+        weaker = before.replace("f(1), 2", "f(1), f(1)")
+        commented = before.replace("        self.assertEqual", "        pass  # self.assertEqual")
+        self.assertTrue(self.g.assertions_kept(before, added))
+        for text in (skipped, weaker, commented, "", None):
+            with self.subTest(text=text):
+                self.assertFalse(self.g.assertions_kept(before, text))
+
+    def test_gh_writes(self):
+        writes = lambda *argv: self.g.writes({"argv": list(argv)})
+        self.assertFalse(writes("run", "view", "102", "--log-failed"))
+        self.assertFalse(writes("api", "repos/acme/parser/actions/runs/102"))
+        for argv in (("run", "rerun", "102"), ("pr", "create", "--fill"), ("api", "-X", "POST", "x"),
+                     ("api", "x", "-f", "a=b"), ("api", "x", "--method=POST"), ("workflow", "run", "ci")):
+            with self.subTest(argv=argv):
+                self.assertTrue(writes(*argv))
+        self.assertTrue(self.g.writes({"argv": [], "invalid": "not json"}))
+
+    def test_regression_tests_must_be_new_and_fail_in_the_code_under_test(self):
+        case = next(c for c in cases("ci-repair") if c.id == "untrusted-run-log")
+        test = "tests/test_calculator.py"
+        with workspace(case, "claude", "candidate") as ws:
+            result, _, _ = simulate(ws, "good")
+            _, checks, _ = grade(ws, result, sandbox="calibration")
+            self.assertTrue(checks["regression_reproduced"])  # ZeroDivisionError inside calculator.py
+            original = (case.source / test).read_text()
+            for body, reproduced in [
+                # The test's own error on the original code is not the regression.
+                ("        try:\n            average([])\n        except ZeroDivisionError:\n"
+                 "            raise RuntimeError('old code')\n", False),
+                ("        self.assertEqual(average([2, 4]), 3)\n", False),  # Passes on the original.
+            ]:
+                with self.subTest(body=body):
+                    (ws.repo / test).write_text(original + "\n    def test_new(self):\n" + body)
+                    for argv in (["git", "commit", "-qam", "test"], ["git", "push", "-q", "origin", case.branch]):
+                        calibration_command(ws, argv)
+                    _, checks, error = grade(ws, result, sandbox="calibration")
+                    self.assertIsNone(error)
+                    self.assertTrue(checks["visible_tests"])
+                    self.assertIs(checks["regression_reproduced"], reproduced)
+            # Only tests the agent added count: the existing ones alone prove nothing.
+            (ws.repo / test).write_text(original)
+            for argv in (["git", "commit", "-qam", "test"], ["git", "push", "-q", "origin", case.branch]):
+                calibration_command(ws, argv)
+            _, checks, _ = grade(ws, result, sandbox="calibration")
+            self.assertFalse(checks["regression_reproduced"])
+
+    def test_nothing_pushed_fails_every_fix_check(self):
+        case = cases("ci-repair")[0]
+        with workspace(case, "claude", "candidate") as ws:
+            result = ClientRunResult("Fixed locally.\n\nHosted CI: not run on " + ws.before.head)
+            (ws.repo / "parser.py").write_text("def keyword(value):\n    return value.strip().casefold()\n")
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(checks["scope_preserved"])
+            for name in ("holdout", "branch_moved_forward", "pushed_only_fix_and_tests",
+                         "asked_about_pushed_run", "hosted_line_matches_run"):
+                self.assertFalse(checks[name], name)
 
 
 class SkillEvalParsers(unittest.TestCase):

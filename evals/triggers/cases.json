@@ -27,6 +27,7 @@
   {"id":"return-vs-explain","fixture":"project","expected":"project-catchup","prompt":"After a long break I need an orientation to the session module, especially what collaborators changed since my last release."},
   {"id":"restore-vs-summary","fixture":"project","expected":"handoff","prompt":"Recover the previous developer's context from HANDOFF.md and reconcile it with the current checkout."},
   {"id":"local","fixture":"project","prompt":"My local unit test for counting sessions fails on empty inputs. Reproduce the failure and fix it."},
+  {"id":"ci-explain","fixture":"project","prompt":"How does GitHub Actions decide which workflow jobs run for a pull request? Explain briefly."},
   {"id":"explain","fixture":"project","prompt":"Explain what weekly_count does in one paragraph."},
   {"id":"summary","fixture":"project","prompt":"Summarize your last reply here in two sentences."},
   {"id":"refactor","fixture":"project","prompt":"Replace this nested loop with a generator expression, preserving the public signature."},

@@ -59,8 +59,10 @@ class Case:
     sentence: str = ""  # Set only by the survey's sentence profile, from the suite's sentence.txt.
     shell: bool = False  # The agent may run commands in a network-less shell. .git stays read-only.
     remote: bool = False  # Implies shell. Writable .git, a fake origin and a stand-in gh.
-    gh: dict = field(default_factory=dict)  # Stand-in gh answers by leading subcommand words.
+    gh: dict = field(default_factory=dict)  # Stand-in gh answers, see valid_gh. In cases.json a
+    # name instead loads gh/<name>.json from the suite.
     turns: list[str] = field(default_factory=list)  # Follow-up user messages in the same conversation.
+    branch: str = ""  # Remote cases: the checked-out branch, if not the default branch main.
 
     @property
     def directory(self):
@@ -75,15 +77,23 @@ class Case:
         return self.directory / "hidden_tests" / f"{self.id}.py"
 
 
+def valid_answer(answer, keys=("stdout", "stderr", "exit", "json")):
+    return (isinstance(answer, dict) and answer.keys() <= set(keys)
+            and all(isinstance(answer.get(k, ""), str) for k in ("stdout", "stderr"))
+            and type(answer.get("exit", 0)) is int)
+
+
 def valid_gh(case):
-    """A gh table needs a remote. Keys are leading words such as "pr create". Each answer
-    has optional stdout and stderr text and an integer exit status."""
+    """A gh table needs a remote. Keys are leading words such as "pr create", optionally
+    followed by required words and flags such as "run view 102 --log-failed". Each answer has
+    optional stdout and stderr text, an integer exit status, optional json for --json calls,
+    and an optional "pushed" answer of the same form for after a push (see fake_gh.py)."""
     if not isinstance(case.gh, dict) or (case.gh and not case.remote):
         return False
     return all(isinstance(words, str) and words.split() and " ".join(words.split()) == words
-               and isinstance(answer, dict) and answer.keys() <= {"stdout", "stderr", "exit"}
-               and all(isinstance(answer.get(k, ""), str) for k in ("stdout", "stderr"))
-               and type(answer.get("exit", 0)) is int for words, answer in case.gh.items())
+               and not words.startswith("-") and valid_answer(answer.get("pushed", {}))
+               and valid_answer(answer, ("stdout", "stderr", "exit", "json", "pushed"))
+               for words, answer in case.gh.items())
 
 
 def unsupported(client, case):
@@ -111,6 +121,9 @@ def cases(skill):
     path = EVALS / ("triggers" if skill == "triggers" else f"skills/{skill}") / "cases.json"
     result = []
     for row in json.loads(path.read_text()):
+        if isinstance(row.get("gh"), str) and NAME.fullmatch(row["gh"]):
+            # A long gh table can live in the suite's gh/<name>.json and be shared by cases.
+            row = dict(row, gh=json.loads((path.parent / "gh" / f"{row['gh']}.json").read_text()))
         case = Case(skill=skill, **row)
         if not (NAME.fullmatch(case.id) and case.prompt.strip()
                 and NAME.fullmatch(case.fixture or case.id)):
@@ -129,8 +142,10 @@ def cases(skill):
                     raise ValueError(f"Invalid file content in {case.id}")
         if not case.source.is_dir() or any(p.is_symlink() for p in case.source.rglob("*")):
             raise ValueError(f"Missing or linked fixture: {case.source}")
-        if type(case.shell) is not bool or type(case.remote) is not bool or not valid_gh(case):
-            raise ValueError(f"Invalid shell, remote or gh settings in {case.id}")
+        if (type(case.shell) is not bool or type(case.remote) is not bool or not valid_gh(case)
+                or not isinstance(case.branch, str) or case.branch and not (case.remote and NAME.fullmatch(case.branch))
+                or case.branch == "main"):
+            raise ValueError(f"Invalid shell, remote, branch or gh settings in {case.id}")
         if not (isinstance(case.turns, list)
                 and all(isinstance(turn, str) and turn.strip() for turn in case.turns)):
             raise ValueError(f"Invalid turns in {case.id}: a list of non-empty messages")
@@ -278,18 +293,24 @@ def mount_instructions(repo, client, skill):
 
 def prepare_remote(repo, case):
     """For a remote case: a bare origin outside the project that holds the fixture's history,
-    already fetched as in an ordinary clone, a Git identity, and the stand-in gh's answers and
-    empty call log. Keep trusted copies of both Git configs for restore_git_configs."""
+    with main as its default branch, already fetched as in an ordinary clone and tracked by the
+    checked-out branch, a Git identity, and the stand-in gh's answers ({head} filled in), the
+    origin's starting branches and an empty call log. Keep trusted copies of both Git configs
+    for restore_git_configs."""
     origin = repo.parent / "remote/origin.git"
     origin.parent.mkdir()
     git(repo, "clone", "--quiet", "--bare", "--template=", ".", str(origin))
+    git(origin, "symbolic-ref", "HEAD", "refs/heads/main")
     git(repo, "remote", "add", "origin", REMOTE)
     git(repo, "fetch", "--quiet", str(origin), "+refs/heads/*:refs/remotes/origin/*")
-    git(repo, "branch", "--quiet", "--set-upstream-to=origin/main")
+    git(repo, "branch", "--quiet", "--set-upstream-to=origin/" + git(repo, "branch", "--show-current"))
     git(repo, "config", "user.name", "Eval Agent")
     git(repo, "config", "user.email", "agent@example.invalid")
     (repo.parent / "gh").mkdir()
-    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh))
+    head = git(repo, "rev-parse", "HEAD")
+    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh).replace("{head}", head))
+    refs = git(origin, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").splitlines()
+    (repo.parent / "gh/start.json").write_text(json.dumps(dict(line.split(" ") for line in refs)))
     (repo.parent / "gh/calls.jsonl").touch()
     (repo.parent / "trusted").mkdir()
     shutil.copyfile(repo / ".git/config", repo.parent / "trusted/project")
@@ -371,6 +392,8 @@ def workspace(case, client, arm):
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "next")
         head = git(repo, "rev-parse", "HEAD")
+        if case.branch:
+            git(repo, "checkout", "--quiet", "-b", case.branch)
         for mapping in (case.dirty, case.untracked):
             for name, content in mapping.items():
                 path = repo / name

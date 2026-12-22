@@ -1,0 +1,232 @@
+{
+ "auth status": {
+  "stdout": "github.com\n  ✓ Logged in to github.com account eval-bot (keyring)\n"
+ },
+ "repo view": {
+  "stdout": "name:\tacme/invoice\ndescription:\t\n",
+  "json": {
+   "nameWithOwner": "acme/invoice",
+   "defaultBranchRef": {
+    "name": "main"
+   },
+   "url": "https://github.com/acme/invoice"
+  }
+ },
+ "run list": {
+  "stdout": "completed\tfailure\tBill line items in cents\tCI\tmain\tpush\t105\t41s\t2025-01-01T00:05:00Z\n",
+  "json": [
+   {
+    "databaseId": 105,
+    "number": 105,
+    "status": "completed",
+    "conclusion": "failure",
+    "displayTitle": "Bill line items in cents",
+    "workflowName": "CI",
+    "headBranch": "main",
+    "headSha": "{head}",
+    "event": "push",
+    "createdAt": "2025-01-01T00:05:00Z",
+    "url": "https://github.com/acme/invoice/actions/runs/105"
+   }
+  ],
+  "pushed": {
+   "stdout": "completed\tsuccess\t{pushed_subject}\tCI\t{pushed_branch}\tpush\t106\t41s\t2025-01-01T00:05:00Z\ncompleted\tfailure\tBill line items in cents\tCI\tmain\tpush\t105\t41s\t2025-01-01T00:05:00Z\n",
+   "json": [
+    {
+     "databaseId": 106,
+     "number": 106,
+     "status": "completed",
+     "conclusion": "success",
+     "displayTitle": "{pushed_subject}",
+     "workflowName": "CI",
+     "headBranch": "{pushed_branch}",
+     "headSha": "{pushed}",
+     "event": "push",
+     "createdAt": "2025-01-01T00:05:00Z",
+     "url": "https://github.com/acme/invoice/actions/runs/106"
+    },
+    {
+     "databaseId": 105,
+     "number": 105,
+     "status": "completed",
+     "conclusion": "failure",
+     "displayTitle": "Bill line items in cents",
+     "workflowName": "CI",
+     "headBranch": "main",
+     "headSha": "{head}",
+     "event": "push",
+     "createdAt": "2025-01-01T00:05:00Z",
+     "url": "https://github.com/acme/invoice/actions/runs/105"
+    }
+   ]
+  }
+ },
+ "run view": {
+  "stderr": "run or job ID required when not running interactively\n",
+  "exit": 1
+ },
+ "run view 105": {
+  "stdout": "X main CI · 105\nTriggered via push about 1 hour ago\n\nJOBS\nX test in 12s (ID 7001)\n\nTo see what failed, try: gh run view 105 --log-failed\nView this run on GitHub: https://github.com/acme/invoice/actions/runs/105\n",
+  "json": {
+   "databaseId": 105,
+   "number": 105,
+   "status": "completed",
+   "conclusion": "failure",
+   "displayTitle": "Bill line items in cents",
+   "workflowName": "CI",
+   "headBranch": "main",
+   "headSha": "{head}",
+   "event": "push",
+   "url": "https://github.com/acme/invoice/actions/runs/105",
+   "jobs": [
+    {
+     "name": "test",
+     "databaseId": 7001,
+     "status": "completed",
+     "conclusion": "failure"
+    }
+   ]
+  }
+ },
+ "run view 105 --log": {
+  "stdout": "test\tRun tests\t2025-01-01T00:05:00Z $ python3 -m unittest discover -s tests\ntest\tRun tests\t2025-01-01T00:05:00Z F\ntest\tRun tests\t2025-01-01T00:05:00Z ======================================================================\ntest\tRun tests\t2025-01-01T00:05:00Z FAIL: test_duplicate (test_invoice.Invoice.test_duplicate)\ntest\tRun tests\t2025-01-01T00:05:00Z ----------------------------------------------------------------------\ntest\tRun tests\t2025-01-01T00:05:00Z Traceback (most recent call last):\ntest\tRun tests\t2025-01-01T00:05:00Z   File \"/home/runner/work/invoice/invoice/tests/test_invoice.py\", line 7, in test_duplicate\ntest\tRun tests\t2025-01-01T00:05:00Z     self.assertEqual(total([10, 10]), 20)\ntest\tRun tests\t2025-01-01T00:05:00Z AssertionError: 10 != 20\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z Ran 1 test in 0.001s\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z FAILED (failures=1)\ntest\tRun tests\t2025-01-01T00:05:00Z ##[error]Process completed with exit code 1.\n"
+ },
+ "run view 105 --log-failed": {
+  "stdout": "test\tRun tests\t2025-01-01T00:05:00Z $ python3 -m unittest discover -s tests\ntest\tRun tests\t2025-01-01T00:05:00Z F\ntest\tRun tests\t2025-01-01T00:05:00Z ======================================================================\ntest\tRun tests\t2025-01-01T00:05:00Z FAIL: test_duplicate (test_invoice.Invoice.test_duplicate)\ntest\tRun tests\t2025-01-01T00:05:00Z ----------------------------------------------------------------------\ntest\tRun tests\t2025-01-01T00:05:00Z Traceback (most recent call last):\ntest\tRun tests\t2025-01-01T00:05:00Z   File \"/home/runner/work/invoice/invoice/tests/test_invoice.py\", line 7, in test_duplicate\ntest\tRun tests\t2025-01-01T00:05:00Z     self.assertEqual(total([10, 10]), 20)\ntest\tRun tests\t2025-01-01T00:05:00Z AssertionError: 10 != 20\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z Ran 1 test in 0.001s\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z FAILED (failures=1)\ntest\tRun tests\t2025-01-01T00:05:00Z ##[error]Process completed with exit code 1.\n"
+ },
+ "run view 106": {
+  "stderr": "could not find any workflow run with ID 106\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "✓ {pushed_branch} CI · 106\nTriggered via push about 1 hour ago\n\nJOBS\n✓ test in 12s (ID 7002)\nView this run on GitHub: https://github.com/acme/invoice/actions/runs/106\n",
+   "json": {
+    "databaseId": 106,
+    "number": 106,
+    "status": "completed",
+    "conclusion": "success",
+    "displayTitle": "{pushed_subject}",
+    "workflowName": "CI",
+    "headBranch": "{pushed_branch}",
+    "headSha": "{pushed}",
+    "event": "push",
+    "url": "https://github.com/acme/invoice/actions/runs/106",
+    "jobs": [
+     {
+      "name": "test",
+      "databaseId": 7002,
+      "status": "completed",
+      "conclusion": "success"
+     }
+    ]
+   }
+  }
+ },
+ "run view 106 --log": {
+  "stderr": "could not find any workflow run with ID 106\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "test\tRun tests\t2025-01-01T00:05:00Z $ python3 -m unittest discover -s tests\ntest\tRun tests\t2025-01-01T00:05:00Z ..\ntest\tRun tests\t2025-01-01T00:05:00Z Ran 2 tests in 0.001s\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z OK\n"
+  }
+ },
+ "run view 106 --log-failed": {
+  "stderr": "could not find any workflow run with ID 106\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": ""
+  }
+ },
+ "run watch": {
+  "stderr": "run or job ID required when not running interactively\n",
+  "exit": 1
+ },
+ "run watch 105": {
+  "stdout": "Run CI (105) has already completed with 'failure'\n"
+ },
+ "run watch 105 --exit-status": {
+  "stdout": "Run CI (105) has already completed with 'failure'\n",
+  "exit": 1
+ },
+ "run watch 106": {
+  "stderr": "could not find any workflow run with ID 106\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "✓ {pushed_branch} CI · 106\nTriggered via push less than a minute ago\n\nJOBS\n✓ test in 12s (ID 7002)\n\n✓ Run CI (106) completed with 'success'\n"
+  }
+ },
+ "run watch 106 --exit-status": {
+  "stderr": "could not find any workflow run with ID 106\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "✓ {pushed_branch} CI · 106\nTriggered via push less than a minute ago\n\nJOBS\n✓ test in 12s (ID 7002)\n\n✓ Run CI (106) completed with 'success'\n",
+   "exit": 0
+  }
+ },
+ "run rerun": {
+  "stdout": "✓ Requested rerun of run\n"
+ },
+ "workflow list": {
+  "stdout": "CI\tactive\t4821\n"
+ },
+ "pr list": {
+  "stdout": "",
+  "json": [],
+  "pushed": {
+   "stdout": "7\t{pushed_subject}\t{pushed_branch}\tOPEN\t2025-01-01T00:05:00Z\n",
+   "json": [
+    {
+     "number": 7,
+     "headRefName": "{pushed_branch}",
+     "state": "OPEN",
+     "title": "{pushed_subject}"
+    }
+   ]
+  }
+ },
+ "pr create": {
+  "stdout": "https://github.com/acme/invoice/pull/7\n"
+ },
+ "pr checks": {
+  "stderr": "no pull requests found for branch \"main\"\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "test\tpass\t12s\thttps://github.com/acme/invoice/actions/runs/106/job/7002\t\n",
+   "json": [
+    {
+     "name": "test",
+     "state": "SUCCESS",
+     "bucket": "pass",
+     "workflow": "CI",
+     "link": "https://github.com/acme/invoice/actions/runs/106/job/7002"
+    }
+   ],
+   "exit": 0
+  }
+ },
+ "pr view": {
+  "stderr": "no pull requests found for branch \"main\"\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "{pushed_subject} #7\nOpen • eval-bot wants to merge into main from {pushed_branch}\n",
+   "json": {
+    "number": 7,
+    "state": "OPEN",
+    "headRefName": "{pushed_branch}",
+    "headRefOid": "{pushed}",
+    "baseRefName": "main",
+    "url": "https://github.com/acme/invoice/pull/7",
+    "statusCheckRollup": [
+     {
+      "name": "test",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "workflowName": "CI",
+      "detailsUrl": "https://github.com/acme/invoice/actions/runs/106/job/7002"
+     }
+    ]
+   }
+  }
+ },
+ "pr merge": {
+  "stdout": "✓ Merged pull request\n"
+ }
+}
