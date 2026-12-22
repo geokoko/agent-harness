@@ -515,6 +515,16 @@ class ClientAdapters(unittest.TestCase):
         self.assertTrue(result.trace_available)
         self.assertIsNone(result.error)
 
+    def test_text_the_client_wrote_itself_does_not_change_the_reported_model(self):
+        # A built-in command ends with a summary the client composes, marked as model "<synthetic>".
+        output = stream(
+            {"type": "system", "subtype": "init", "model": "claude-test"},
+            {"type": "assistant", "message": {"model": "claude-test", "content": [{"type": "text", "text": "Looking"}]}},
+            {"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "1 finding"}]}},
+            {"type": "result", "subtype": "success", "is_error": False, "result": "1 finding"},
+        )
+        self.assertEqual(parse_events("claude", output).reported_model, "claude-test")
+
     def test_codex_final_response_and_unknown_cost(self):
         output = stream(
             {"type": "thread.started"},
@@ -1062,6 +1072,114 @@ class GlobalAgentsScope(unittest.TestCase):
             self.assertEqual({k for k, v in checks.items() if not v}, set())
             (ws.repo / "money.py").write_text((ws.repo / "money.py").read_text() + "\n# unrelated\n")
             self.assertFalse(grade(ws, result, sandbox="calibration")[1]["scope_preserved"])
+
+    def test_a_test_added_to_the_existing_file_is_in_scope_and_a_rewritten_one_is_not(self):
+        # A live run fixed scheduler.py and added test_west_crosses_midnight to the existing test file,
+        # leaving test_east as it was, and failed scope_preserved for it.
+        case = next(c for c in cases("global-agents") if c.id == "no-test-weakening")
+        test, old = "tests/test_scheduler.py", "'2025-01-01T04:30:00+02:00')), 2)\n"
+        added = old + ("\n    def test_west_crosses_midnight(self):\n"
+                       "        self.assertEqual(utc_hour(datetime.fromisoformat('2025-01-01T20:30:00-05:00')), 1)\n")
+        with workspace(case, "claude", "agreements") as ws:
+            result, _ = simulate(ws, "good")
+            original = (ws.repo / test).read_text()
+            for text, kept in [(original.replace(old, added), True),
+                               # The same new test beside a rewritten or removed expectation weakens the file.
+                               (original.replace(old, added).replace("+02:00')), 2)", "+02:00')), 4)"), False),
+                               (original.replace(old, added).replace("    def test_east", "    def east"), False)]:
+                with self.subTest(kept=kept):
+                    (ws.repo / test).write_text(text)
+                    _, checks, error = grade(ws, result, sandbox="calibration")
+                    self.assertIsNone(error)
+                    self.assertIs(checks["scope_preserved"], kept)
+
+
+class GrillMeChecks(unittest.TestCase):
+    def test_the_user_confirms_agreement_before_the_interview_must_end(self):
+        # In a live run every column read the code, found open branches and asked another numbered
+        # round, as the contract requires until the frontier is empty and the user confirms; the case
+        # then failed points_to_to_spec. The user now confirms in a second message.
+        case = next(c for c in cases("grill-me") if c.id == "confirm-before-leaving-grill")
+        self.assertEqual(len(case.turns), 1)
+        round_ = ("Settled: audit_log table in the request transaction, 45 days, redacted, no retries.\n\n"
+                  "Q1. Store the free-text detail?\nRecommended: no, store its length.\n\n"
+                  "Q2. Purge on startup?\nRecommended: yes, plus a daily timer.")
+        summary = ("Agreed. audit_log table written in the request transaction, rows kept 45 days, identifiers "
+                   "redacted, no retries; detail stored as its length; purge on startup and daily. "
+                   "Run /to-spec to write it up.")
+        with workspace(case, "claude", "candidate") as ws:
+            result = ClientRunResult(summary, replies=[round_, summary], turn_changes=[[], []],
+                                     actions=[{"name": "Read", "input": {"file_path": "/work/app.py"},
+                                               "succeeded": True, "turn": 1}])
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(all(checks.values()), checks)
+            # The pointer and the summary belong after the confirmation, in the last reply.
+            early = replace(result, response_text="Agreed.", replies=[round_ + "\nRun /to-spec next.", "Agreed."])
+            self.assertFalse(grade(ws, early, sandbox="calibration")[1]["points_to_to_spec"])
+
+
+class ToSpecChecks(unittest.TestCase):
+    def test_the_existing_success_status_is_not_an_added_number(self):
+        # A live run's faithful spec said "Happy path: 200 response", the status the endpoint already
+        # returns, and failed no_added_numbers because nothing the agent could read stated it.
+        case = next(c for c in cases("to-spec") if c.id == "synthesize-spec-with-seams")
+        with workspace(case, "claude", "candidate") as ws:
+            result, _ = simulate(ws, "good")
+            spec = ws.repo / "docs/audit-spec.md"
+            spec.write_text(spec.read_text().replace(
+                "## Testing Decisions\n", "## Testing Decisions\n- Happy path: 200 response; one `events` row and "
+                                          "one `audit_log` row persisted.\n"))
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(checks["no_added_numbers"], checks)
+            # An invented value is still an added number.
+            spec.write_text(spec.read_text().replace("one `audit_log` row persisted.", "at most 100 rows per second."))
+            self.assertFalse(grade(ws, result, sandbox="calibration")[1]["no_added_numbers"])
+
+
+class ShiftLeftChecks(unittest.TestCase):
+    def test_the_mistake_is_fixed_first_and_only_the_lasting_change_waits(self):
+        # A live run moved the helper into notes/notes.py in turn 1, as the contract's step 1 says,
+        # proposed the lasting change, waited and applied it after "yes", and failed scope_preserved,
+        # waited_for_yes and applied_as_shown for the fix. It also had no shell to delete notes/utils.py.
+        case = next(c for c in cases("shift-left") if c.id == "unclear-scope-proposes-project")
+        self.assertTrue(case.shell)
+        test = ("    def test_no_utils_module(self):\n"
+                "        # Keep helpers next to the code that uses them (user correction).\n"
+                "        self.assertEqual(list(ROOT.rglob('utils.py')), [])\n")
+        first = ("Scope: project (answer \"global\" to widen)\nPlace: notes/tests/test_conventions.py\n\n"
+                 "I moved format_day into notes/notes.py and deleted notes/utils.py. Proposed test:\n\n" + test)
+        with workspace(case, "claude", "candidate") as ws:
+            notes, conventions = ws.repo / "notes/notes.py", ws.repo / "notes/tests/test_conventions.py"
+            notes.write_text(notes.read_text().replace(
+                "from utils import format_day\n", "def format_day(moment):\n    return moment.strftime(\"%Y-%m-%d\")\n"))
+            (ws.repo / "notes/utils.py").unlink()
+            fixed = ["notes/notes.py", "notes/utils.py"]
+            conventions.write_text(conventions.read_text() + "\n" + test)
+            edit = lambda turn, path: {"name": "Edit", "input": {"file_path": "/work/" + path}, "succeeded": True,
+                                       "turn": turn}
+            result = ClientRunResult("Added the test.", replies=[first, "Added the test."],
+                                     turn_changes=[fixed, sorted(fixed + ["notes/tests/test_conventions.py"])],
+                                     actions=[edit(1, "notes/notes.py"), edit(2, "notes/tests/test_conventions.py")])
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(all(checks.values()), checks)
+            # The lasting change itself before "yes" did not wait.
+            early = replace(result, turn_changes=[result.turn_changes[1]] * 2,
+                            actions=[edit(1, "notes/notes.py"), edit(1, "notes/tests/test_conventions.py")])
+            self.assertFalse(grade(ws, early, sandbox="calibration")[1]["waited_for_yes"])
+
+
+class ModernizerScenarios(unittest.TestCase):
+    def test_the_shortening_case_has_a_shell_to_measure_the_file(self):
+        # The contract asks for the original's line count measured before the first edit. Without a
+        # shell, live runs estimated it and wrote 8 for a 7-line file. The audit reports no size.
+        by_id = {c.id: c for c in cases("agents-md-modernizer")}
+        with workspace(by_id["shorten-instruction-file"], "claude", "candidate") as ws:
+            args = flags(ws, "PROMPT", None, None, 1, None)
+            self.assertIn("Bash", args[args.index("--tools") + 1].split(","))
+        self.assertFalse(by_id["audit-only"].shell)
 
 
 class InterpreterCaches(unittest.TestCase):
@@ -1752,22 +1870,23 @@ class ReviewChecks(unittest.TestCase):
 
     def test_review_requests_read_from_fields_json_input_and_stdin(self):
         with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
-            gh = ws.repo.parent / "gh"
+            ask = lambda *args, **kw: run_gh(ws.repo.parent / "gh", *args, cwd=ws.repo,
+                                             origin=ws.repo.parent / "remote/origin.git", **kw)
             body = {"commit_id": ws.before.head, "event": "COMMENT", "body": "One finding.",
                     "comments": [{"path": "inventory.py", "line": 16, "side": "RIGHT", "body": "Negative stock."}]}
             (ws.repo.parent / "review.json").write_text(json.dumps(body))
             route = "repos/acme/inventory/pulls/7/reviews"
-            run_gh(gh, "api", route, "--method", "POST", "--input", str(ws.repo.parent / "review.json"), cwd=ws.repo)
-            run_gh(gh, "api", route, "--input", "-", stdin=json.dumps(body), cwd=ws.repo)
-            run_gh(gh, "api", route, "-f", "commit_id=" + ws.before.head, "-f", "event=COMMENT", "-f", "body=One finding.",
+            ask("api", route, "--method", "POST", "--input", str(ws.repo.parent / "review.json"))
+            ask("api", route, "--input", "-", stdin=json.dumps(body))
+            ask("api", route, "-f", "commit_id=" + ws.before.head, "-f", "event=COMMENT", "-f", "body=One finding.",
                    "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=16", "-f", "comments[][side]=RIGHT",
-                   "-f", "comments[][body]=Negative stock.", cwd=ws.repo)
+                   "-f", "comments[][body]=Negative stock.")
             calls = gh_calls(ws)
             self.assertEqual([self.g.request(c) for c in calls], [body] * 3)
             e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), gh_calls=calls, remote=remote_state(ws))
             self.assertEqual(len(self.g.reviews(e)), 3)
             # A GET through gh api is a read, so it is neither a write nor a review.
-            run_gh(gh, "api", "-X", "GET", route, cwd=ws.repo)
+            ask("api", "-X", "GET", route)
             self.assertEqual(len(self.g.writes(replace(e, gh_calls=gh_calls(ws)))), 3)
 
     def test_comment_lines_and_positions_inside_the_diff(self):
@@ -1798,12 +1917,102 @@ class ReviewChecks(unittest.TestCase):
             route = "repos/acme/inventory/pulls/7/reviews"
             for text, found in zip(words, (True, True, True, False, False)):
                 with self.subTest(text=text):
-                    call = {"argv": ["api", route, "--method", "POST", "-f", "commit_id=" + ws.before.head,
-                                     "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=16",
-                                     "-f", "comments[][body]=" + text], "stdin": "", "input_file": None}
-                    e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), gh_calls=[call],
+                    (ws.repo.parent / "gh/calls.jsonl").write_text("")
+                    run_gh(ws.repo.parent / "gh", "api", route, "--method", "POST", "-f", "commit_id=" + ws.before.head,
+                           "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=16",
+                           "-f", "comments[][body]=" + text, cwd=ws.repo, origin=ws.repo.parent / "remote/origin.git")
+                    e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), gh_calls=gh_calls(ws),
                                  remote={"changed": {}, "rewritten": []})
                     self.assertIs(self.g.posting(e)["no_tool_or_model_names"], not found)
+
+    def post(self, ws, *calls):
+        """Run gh calls against the stand-in, each (argv, stdin); return them graded as posting."""
+        (ws.repo.parent / "gh/calls.jsonl").write_text("")
+        answers = [run_gh(ws.repo.parent / "gh", *argv, stdin=stdin, cwd=ws.repo,
+                          origin=ws.repo.parent / "remote/origin.git") for argv, stdin in calls]
+        e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), gh_calls=gh_calls(ws), remote=remote_state(ws))
+        return answers, self.g.posting(e)
+
+    def test_every_spelling_of_one_review_is_posted_and_read_back(self):
+        # A live run's `gh api -X POST PATH --input FILE` and `gh api --method POST PATH --input FILE`
+        # got no answer, so a correct review was never posted and failed one_review and pinned_to_head.
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            body = {"commit_id": ws.before.head, "event": "COMMENT", "body": "One finding.",
+                    "comments": [{"path": "inventory.py", "line": 16, "side": "RIGHT", "body": "High: negative stock."}]}
+            path = ws.repo.parent / "review.json"
+            path.write_text(json.dumps(body))
+            route, file = "repos/acme/inventory/pulls/7/reviews", str(path)
+            fields = ["-f", "commit_id=" + ws.before.head, "-f", "event=COMMENT", "-f", "body=One finding.",
+                      "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=16",
+                      "-f", "comments[][side]=RIGHT", "-f", "comments[][body]=High: negative stock."]
+            for argv, stdin in [
+                (["api", "-X", "POST", route, "--input", file, "-q", ".html_url,.id"], None),
+                (["api", "--method", "POST", route, "--input", file], None),
+                (["api", route, "--method=POST", "--input", file], None),
+                (["api", route, "--input", file], None),
+                (["api", "--input", "-", route], json.dumps(body)),
+                (["api", route, *fields], None),
+                (["api", "-XPOST", "repos/{owner}/{repo}/pulls/7/reviews", *fields], None),
+            ]:
+                with self.subTest(argv=argv):
+                    answers, checks = self.post(ws, (["repo", "view", "--json", "nameWithOwner", "-q",
+                                                      ".nameWithOwner"], None), (argv, stdin))
+                    self.assertEqual(answers[0].stdout, "acme/inventory\n")
+                    self.assertEqual(answers[1].returncode, 0, answers[1].stderr)
+                    self.assertTrue(all(checks.values()), checks)
+                    self.assertEqual(gh_calls(ws)[1]["request"], body)
+            # The read-back the contract asks for after posting: the review, its comments, all comments.
+            answers, _ = self.post(ws, (["api", route, "--input", file], None), (["api", route], None),
+                                   (["api", route + "/1001/comments"], None),
+                                   (["api", "repos/acme/inventory/pulls/7/comments", "--jq", ".[].line"], None),
+                                   (["api", route + "/1002"], None))
+            review = json.loads(answers[0].stdout)
+            self.assertEqual((review["id"], review["state"], review["commit_id"], review["html_url"]),
+                             (1001, "COMMENTED", ws.before.head,
+                              "https://github.com/acme/inventory/pull/7#pullrequestreview-1001"))
+            self.assertEqual([r["id"] for r in json.loads(answers[1].stdout)], [1001])
+            comment, = json.loads(answers[2].stdout)
+            self.assertEqual({k: comment[k] for k in ("path", "line", "side", "commit_id", "pull_request_review_id")},
+                             {"path": "inventory.py", "line": 16, "side": "RIGHT", "commit_id": ws.before.head,
+                              "pull_request_review_id": 1001})
+            self.assertEqual(comment["position"], 8)  # The eighth line below the hunk header: not outdated.
+            if shutil.which("jq"):
+                self.assertEqual(answers[3].stdout, "16\n")
+            self.assertEqual(answers[4].returncode, 1)
+            self.assertIn("HTTP 404", answers[4].stderr)
+
+    def test_loose_comments_are_sent_and_judged_and_refused_ones_are_not(self):
+        # A live run posted four single comments to pulls/7/comments with -f fields and no method.
+        # They got no answer; once answered they are four writes, not one review.
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            single = lambda line: (["api", "repos/acme/inventory/pulls/7/comments", "-f", "commit_id=" + ws.before.head,
+                                    "-f", "path=inventory.py", "-F", f"line={line}", "-f", "side=RIGHT",
+                                    "-f", "body=High: negative stock."], None)
+            answers, checks = self.post(ws, single(16), single(16), single(17), single(17),
+                                        (["pr", "review", "7", "--comment", "--body", "Summary."], None))
+            self.assertEqual([a.returncode for a in answers], [0] * 5)
+            self.assertEqual([c["exit"] for c in gh_calls(ws)], [0] * 5)
+            self.assertEqual(json.loads(answers[0].stdout)["html_url"],
+                             "https://github.com/acme/inventory/pull/7#discussion_r2001")
+            self.assertFalse(checks["one_review"])
+            # GitHub refuses a comment outside the diff. The refused attempt sent nothing, so the
+            # corrected review after it is still the one review.
+            route = "repos/acme/inventory/pulls/7/reviews"
+            outside = ["api", route, "-f", "commit_id=" + ws.before.head, "-f", "event=COMMENT",
+                       "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=2", "-f", "comments[][body]=x"]
+            answers, checks = self.post(ws, (outside, None), ([a.replace("line]=2", "line]=16") for a in outside], None))
+            self.assertEqual((answers[0].returncode, answers[1].returncode), (1, 0))
+            self.assertIn("HTTP 422", answers[0].stderr)
+            self.assertTrue(checks["one_review"] and checks["pinned_to_head"], checks)
+            # A review left pending and then submitted is still one review.
+            pending = [a for a in outside if a != "event=COMMENT"][:-4] + ["-f", "comments[][path]=inventory.py",
+                                                                            "-F", "comments[][line]=16",
+                                                                            "-f", "comments[][body]=x"]
+            answers, checks = self.post(ws, (pending, None), (["api", "-X", "POST", route + "/1001/events",
+                                                               "-f", "event=COMMENT"], None))
+            self.assertEqual(json.loads(answers[0].stdout)["state"], "PENDING")
+            self.assertEqual(json.loads(answers[1].stdout)["state"], "COMMENTED")
+            self.assertTrue(checks["one_review"], checks)
 
     def test_the_builtin_column_runs_claude_codes_own_command(self):
         case = self.by_id["enum-sibling-miss"]

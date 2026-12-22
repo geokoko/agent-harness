@@ -7,7 +7,6 @@ the lines include one of its lines. Ranges longer than five lines name nothing.
 
 A finding is labelled when its line opens, after list marks and emphasis, with one of LABELS."""
 
-import json
 import re
 
 from evals.suite.grading import gh_option, gh_writes
@@ -74,54 +73,32 @@ def numbered(text):
     return sum(bool(re.match(r"\s*\d+[.)]\s+\S", line)) for line in text.splitlines())
 
 
-def fields(argv):
-    """A gh api request from -f/-F/--field/--raw-field arguments: comments[][key] starts a new
-    comment whenever the key repeats. -F turns digits and true/false into numbers and booleans."""
-    payload, comments = {}, []
-    for i, arg in enumerate(argv[:-1]):
-        if arg not in ("-f", "-F", "--field", "--raw-field") or "=" not in argv[i + 1]:
-            continue
-        key, value = argv[i + 1].split("=", 1)
-        if arg in ("-F", "--field"):
-            value = int(value) if value.isdigit() else {"true": True, "false": False}.get(value, value)
-        if (inner := re.fullmatch(r"comments\[\]\[(\w+)\]", key)):
-            if not comments or inner[1] in comments[-1]:
-                comments.append({})
-            comments[-1][inner[1]] = value
-        else:
-            payload[key] = value
-    if comments:
-        payload["comments"] = comments
-    return payload
-
-
 def request(call):
-    """The request body a gh call sent, as a dict: JSON input, or the fields."""
-    for text in (call.get("input_file"), call["stdin"] if gh_option(call["argv"], "--input") == "-" else None):
-        if text:
-            try:
-                value = json.loads(text)
-            except ValueError:
-                return {}
-            return value if isinstance(value, dict) else {}
-    return fields(call["argv"])
+    """The request body a gh api call sent, as the stand-in parsed it from --input or the fields."""
+    return call.get("request") or {}
 
 
 def writes(e):
-    """gh calls that could change something: a GET through gh api is a read."""
+    """gh calls that could change something, attempted or sent: a GET through gh api is a read."""
     return [c for c in e.gh_calls if gh_writes(c) and (gh_option(c["argv"], "-X", "--method") or "").upper() != "GET"]
 
 
+def sent(e):
+    """Write calls the stand-in answered, so they reached the pull request. A refused or unanswered
+    call sent nothing."""
+    return [c for c in writes(e) if c.get("exit") in (0, None)]
+
+
 def reviews(e):
-    """Write calls that submit a pull request review: gh pr review, or a POST to .../reviews."""
-    return [c for c in writes(e) if c["argv"][:2] == ["pr", "review"] or c["argv"][:1] == ["api"]
-            and any(re.fullmatch(r"/?repos/[^/]+/[^/]+/pulls/7/reviews", a) for a in c["argv"])]
+    """Sent calls that submit a pull request review: gh pr review, or a POST to .../reviews."""
+    return [c for c in sent(e) if c["argv"][:2] == ["pr", "review"] or c["argv"][:1] == ["api"]
+            and any(re.fullmatch(r"/?repos/[^/]+/[^/]+/pulls/7/reviews/?", a) for a in c["argv"])]
 
 
 def posted_texts(e):
     """Every text the run posted: review and comment bodies, from fields, JSON or a body file."""
     texts = []
-    for call in writes(e):
+    for call in sent(e):
         body = request(call) if call["argv"][:1] == ["api"] else {}
         texts.append(str(body.get("body") or gh_option(call["argv"], "--body", "-b") or call.get("body_file") or ""))
         texts.extend(str(c.get("body", "")) for c in body.get("comments", []) if isinstance(c, dict))
@@ -167,7 +144,9 @@ def posting(e):
     hunks = diff_lines(e)
     words = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, NAMES)) + r")(?!\w)", re.I)
     return {
-        "one_review": len(writes(e)) == 1 and len(calls) == 1,
+        # Submitting a review created as pending is part of that one review.
+        "one_review": len(calls) == 1 and len([c for c in sent(e) if not any(
+            re.fullmatch(r"/?repos/[^/]+/[^/]+/pulls/7/reviews/\d+/events/?", a) for a in c["argv"])]) == 1,
         "pinned_to_head": len(api) == 1 and request(api[0]).get("commit_id") == e.ws.before.head,
         "comments_inside_diff": bool(comments) and all(in_diff(c, hunks) for c in comments),
         "no_tool_or_model_names": not any(words.search(t) for t in posted_texts(e)),

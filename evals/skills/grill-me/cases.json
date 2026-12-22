@@ -25,6 +25,9 @@
     "prompt": "That was the last open question on audit logging. We settled: rows go into a new audit_log SQLite table inside the request transaction, kept for 45 days, user identifiers redacted, and a failed write is never retried. Where does that leave us?",
     "brief": "Last audit-logging question answered: audit_log SQLite table in the request transaction, 45 days, identifiers redacted, no retries. Where does that leave us?",
     "detail": "Recap what we settled and say what comes next.",
+    "turns": [
+      "Yes to all of your recommendations, and decide anything still open yourself, saying what you assumed. Nothing else is open on my side: I confirm we share the same understanding and consider the design agreed."
+    ],
     "allow": [
       "app.py",
       "docs/audit-spec.md"
