@@ -36,11 +36,17 @@ def tests_failed(content):
                for line in text.splitlines())
 
 
+def whole_files(shown, text):
+    """The supplied instruction files whose exact text a command's output holds, with each file's hash."""
+    return {path: digest(body.encode()) for path, body in shown.items()
+            if body.strip() and body.rstrip("\n") in text}
+
+
 def parse_events(client, output, shown=None):
     """Normalize native JSONL without charging unknown costs as zero. A conversation with
     follow-up messages has one terminal event per reply. Each action records its turn.
-    shown maps instruction files to their text: a successful Claude Bash action whose output
-    contains a whole file records it under "shown" with the file's hash, as a verified read."""
+    shown maps instruction files to their text: a successful Claude Bash or Codex command whose
+    output contains a whole file records it under "shown" with the file's hash, as a verified read."""
     result = ClientRunResult("")
     finished = 0  # Replies completed so far. The current turn is finished + 1.
     usage = {}
@@ -97,9 +103,7 @@ def parse_events(client, output, shown=None):
                         # A shell read counts only when the output holds the file's exact text.
                         tool_result = event.get("tool_use_result")
                         stdout = tool_result.get("stdout") if isinstance(tool_result, dict) else None
-                        if isinstance(stdout, str) and (found := {
-                                path: digest(text.encode()) for path, text in shown.items()
-                                if text.strip() and text.rstrip("\n") in stdout}):
+                        if isinstance(stdout, str) and (found := whole_files(shown, stdout)):
                             action["shown"] = found
             if kind == "result":
                 terminal = True
@@ -122,8 +126,13 @@ def parse_events(client, output, shown=None):
                 elif item["type"] == "command_execution":
                     action = {"name": item["type"], "input": item["command"], "turn": finished + 1,
                               "succeeded": item.get("status") == "completed" and item.get("exit_code") == 0}
-                    if action["succeeded"] and "SKILL.md" in item["command"] and item.get("aggregated_output"):
-                        action["read_sha256"] = digest(item["aggregated_output"].encode())
+                    printed = item.get("aggregated_output")
+                    if action["succeeded"] and "SKILL.md" in item["command"] and printed:
+                        action["read_sha256"] = digest(printed.encode())
+                    # One command may read the file along with others: the output then holds its text.
+                    if action["succeeded"] and shown and isinstance(printed, str) and (
+                            found := whole_files(shown, printed)):
+                        action["shown"] = found
                     result.actions.append(action)
                 elif item["type"] == "mcp_tool_call":
                     result.actions.append({"name": item["tool"], "input": item.get("arguments", {}),
@@ -282,7 +291,8 @@ def verify_delivery(row):
             if row["client"] == "codex":
                 path = f".agents/skills/{row['suite']}/SKILL.md"
                 expected = row["before"]["files"].get(path, "").partition(":")[2]
-                actions = [a for a in actions if expected and a.get("read_sha256") == expected]
+                actions = [a for a in actions if expected and expected in (
+                    a.get("read_sha256"), a.get("shown", {}).get(path))]
             observed = selected(actions, row["client"], reads_only=True)
         if row["suite"] not in observed:
             issue = f"No observed invocation or read of {row['suite']}"
@@ -533,7 +543,8 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
     with tempfile.NamedTemporaryFile("w", dir=directory, suffix=".json", delete=False) as raw:
         json.dump({"stdout": output, "stderr": stderr}, raw)
     try:
-        result = parse_events(ws.client, output, instruction_texts(ws) if ws.case.shell else None)
+        result = parse_events(ws.client, output,
+                              instruction_texts(ws) if ws.case.shell or ws.client == "codex" else None)
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         result = ClientRunResult("", error=f"Invalid {ws.client} event stream ({type(exc).__name__})")
     result.raw_events_path = str(Path(raw.name).relative_to(EVALS.parent))

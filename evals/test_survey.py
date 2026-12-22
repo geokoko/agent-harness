@@ -342,6 +342,15 @@ class StudyDesign(unittest.TestCase):
             row = dict(suite="review", arm="file", client="codex", actions=actions, selected=["review"],
                        before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
             self.assertIs(verify_delivery(row)["passed"], True if valid else None)
+        # One command that reads the contract along with other files: the output holds its whole text.
+        for output, valid in [(body + "## main\n# Decision\n", True), (body[:40] + "## main\n", False)]:
+            event = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed",
+                     "exit_code": 0, "aggregated_output": output,
+                     "command": f"/usr/bin/zsh -lc 'cat /work/{path}; git status --short --branch; cat decision.md'"}}
+            actions = parse_events("codex", json.dumps(event), {path: body}).actions
+            row = dict(suite="review", arm="file", client="codex", actions=actions, selected=["review"],
+                       before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
+            self.assertIs(verify_delivery(row)["passed"], True if valid else None)
 
     def test_antigravity_expansion_is_evidence_but_not_a_tool_call(self):
         event = {"event": "init", "init": {"expanded_commands": [
