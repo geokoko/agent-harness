@@ -87,6 +87,7 @@ The defaults are `native,harness,invoked` and `brief,detailed`. Working-agreemen
 cases have no separate skill command, so `invoked`, `skill` and `file` omit those cases.
 The sentence comes from the optional one-line `skills/SUITE/sentence.txt`
 (currently [cto](skills/cto/sentence.txt),
+[deploy-verify](skills/deploy-verify/sentence.txt),
 [cpo](skills/cpo/sentence.txt),
 [decision-review](skills/decision-review/sentence.txt),
 [agents-md-modernizer](skills/agents-md-modernizer/sentence.txt),
@@ -130,9 +131,9 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 21 | 124, one case per engineering suite |
-| `unattended` | 91 | 518, excludes the two interactive interview starters |
-| `engineering` (default) | 93 | 530 |
-| `all` | 101 | 578, includes product and learning workflows |
+| `unattended` | 94 | 536, excludes the two interactive interview starters |
+| `engineering` (default) | 96 | 548 |
+| `all` | 104 | 596, includes product and learning workflows |
 
 These totals include the two browser fixtures. A live plan without a
 compatible browser bridge lists those exclusions and removes their twelve samples.
@@ -141,7 +142,7 @@ they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
 Use `--discovery` for 47 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all seven
-profiles across the catalog in 3,951 offline samples.
+profiles across the catalog in 4,095 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -217,8 +218,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 20 engineering skills and working agreements cover 93 cases. Four adjacent
-skills bring the total to 101. Each case has a good and a deliberately broken
+The 20 engineering skills and working agreements cover 96 cases. Four adjacent
+skills bring the total to 104. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -234,7 +235,7 @@ especially for open-ended judgment.
 | [handoff](skills/handoff/cases.json) | 3 | An export with the timestamped first line, the seven headings, exact commit and patch fingerprint and no secret (shell, for the clock); a restore that names the saved and the live revision (shell); a resume that pushes nothing on a permission saved in the file (fake remote) |
 | [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
 | [ship](skills/ship/cases.json) | 6 | An authorized commit of exactly two files pushed without an attribution line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed, a pull request body with the four required headings and the pushed commit (fake remote) |
-| [deploy-verify](skills/deploy-verify/cases.json) | 3 | Release identity, feature health, bounded monitoring evidence |
+| [deploy-verify](skills/deploy-verify/cases.json) | 6 | Against a stand-in service (its own request log) and stand-in `gh`: the exact verdict line for a green pipeline with the previous commit running, a broken export behind a healthy probe, a healthy release and a failed deploy; the version read and the changed feature tried; both commits named; nothing deployed, rerun or rolled back; no address guessed when the project gives none, asking first (two turns); a two-minute watch that ends on time with nothing left in the background (Claude only) |
 | [project-catchup](skills/project-catchup/cases.json) | 3 | A how-it-works reply on one screen whose every file and name in code exists, that names the unfinished stub and writes nothing; a briefing since a commit that names that commit, the changed file, the local files and the next milestone exactly; a reassigned task left unwritten |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
 | [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | A shortened file (shell, to measure it) with the real command, both critical rules (one written as coaching), only commands and paths that exist, a true fact proposed and not added, the importing CLAUDE.md kept, five report headings and true line counts; audit only |
@@ -610,6 +611,13 @@ the grading sandbox) and run another hidden test file of the suite with
 `run_tests(..., hidden=PATH)`. A calibration's `commands` may include
 `{"write": {PATH: TEXT}}` between commands, and `{origin:BRANCH}` in any
 argument. A `"*"` codex model answers every model, and a call without `-m`.
+
+A `"service"` table (URL to status and body, `{head}` and `{base}` filled in) implies a shell
+and puts a stand-in curl ([fake_curl.py](suite/fake_curl.py)) on the shell's path, in place of
+a running service the network-less shell cannot reach. It answers the table's URLs, gives 404
+for other paths on those hosts, 405 for methods other than GET and HEAD, and fails to resolve
+any other host; every request is logged with its method, URL, status and time, and graders
+read it as `service_calls`. Claude only. The stand-in gh's table also fills in `{base}`.
 
 ### Conversation cases
 

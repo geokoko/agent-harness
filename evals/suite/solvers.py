@@ -22,7 +22,7 @@ def record_output(state, record):
         transcript().info(action, source=record["client"])
     # Remote cases also show what reached the fake origin and every stand-in gh call. Cases with
     # turns show the files changed after each reply. Each action names its turn.
-    keys = ("changed", "artifacts", "test_output", "checks", "remote", "gh_calls", "turn_changes")
+    keys = ("changed", "artifacts", "test_output", "checks", "remote", "gh_calls", "service_calls", "turn_changes")
     transcript().info({key: record[key] for key in keys if key in record}, source="grader")
     text = record["response_text"]
     # The whole conversation in order. One that ended early shows its later messages unanswered.

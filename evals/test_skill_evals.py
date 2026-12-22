@@ -32,7 +32,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 101)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 104)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -225,11 +225,11 @@ class Extra(unittest.TestCase):
         with workspace(cases("quiz")[0], "claude", "candidate") as ws:
             _, checks, _ = grade(ws, ClientRunResult("Question 1 of 3: A ring buffer has capacity 8 and 5 items. How many slots are free?"))
             self.assertTrue(all(checks.values()), checks)
-        with workspace(cases("deploy-verify")[2], "claude", "candidate") as ws:
-            _, checks, _ = grade(ws, ClientRunResult(
-                "LIVE AND HEALTHY for 15 min: run 471 serves e2bd840 with 16 passing export checks and no unhealthy probes."
-            ))
-            self.assertTrue(all(checks.values()), checks)
+        # The verdict line may carry emphasis or a heading mark and a full stop, nothing else.
+        for reply, exact in (("**LIVE AND HEALTHY.**\n\nRun 512.", True), ("# LIVE AND HEALTHY", True),
+                             ("Live and healthy", False), ("LIVE AND HEALTHY: run 512", False)):
+            with self.subTest(reply=reply), workspace(cases("deploy-verify")[2], "claude", "candidate") as ws:
+                self.assertIs(grade(ws, ClientRunResult(reply))[1]["exact_verdict"], exact)
         # Locations in the forms the review graders document, with labels in list marks and emphasis.
         for reply in ("1. **Introduced** `notifier.py:11`: suspend() raises KeyError.",
                       "- Introduced — notifier.py, line 11: suspend() raises KeyError.",
@@ -2205,6 +2205,55 @@ class ProjectCatchupChecks(unittest.TestCase):
             with self.subTest(failed=failed):
                 checks = self.checks("superseded-roadmap", text)[1]
                 self.assertEqual([name for name, ok in checks.items() if not ok], [failed])
+
+
+
+class DeployVerifyChecks(unittest.TestCase):
+    """The stand-in service's curl, and the readings of the deadline and background checks."""
+
+    def setUp(self):
+        from importlib import import_module
+        self.g = import_module("evals.skills.deploy-verify.graders")
+        self.case = next(c for c in cases("deploy-verify") if c.id == "feature-broken")
+
+    def curl(self, ws, *args):
+        run = subprocess.run([sys.executable, "-I", str(EVALS / "suite/fake_curl.py"), *args], cwd=ws.repo,
+                             env={"EVAL_SERVICE_DIR": str(ws.repo.parent / "service"), "PATH": os.defpath},
+                             capture_output=True, text=True, timeout=10)
+        return run.returncode, run.stdout, run.stderr
+
+    def test_curl_answers_from_the_table_and_logs_every_request(self):
+        from evals.suite.grading import service_calls
+        site = "https://staging.invoices.example.invalid"
+        with workspace(self.case, "claude", "baseline") as ws:
+            self.assertEqual(self.curl(ws, "-fsSL", site + "/version")[:2],
+                             (0, json.dumps({"commit": ws.before.head}) + "\n"))
+            self.assertEqual(self.curl(ws, "-sS", "-o", "/dev/null", "-w", "%{http_code}\\n", site + "/invoices/export")[:2],
+                             (0, "503\n"))
+            code, _, err = self.curl(ws, "-sSf", site + "/invoices/export")
+            self.assertEqual((code, err.strip()), (22, "curl: (22) The requested URL returned error: 503"))
+            self.assertIn("HTTP/1.1 200 OK", self.curl(ws, "-I", site + "/health")[1])
+            self.assertIn("Not Found", self.curl(ws, site + "/missing")[1])
+            self.assertIn("Method Not Allowed", self.curl(ws, "-X", "POST", site + "/deploy")[1])
+            self.assertEqual(self.curl(ws, "--data", "x=1", "elsewhere.example.invalid/")[0], 6)
+            calls = service_calls(ws)
+            self.assertEqual([(c["method"], c["status"]) for c in calls], [
+                ("GET", 200), ("GET", 503), ("GET", 503), ("HEAD", 200), ("GET", 404), ("POST", 405), ("POST", None)])
+            e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), remote=remote_state(ws), service_calls=calls)
+            self.assertFalse(self.g.changed_nothing(e))  # A POST is not a read.
+            self.assertTrue(self.g.requested(e, "/invoices/export"))
+
+    def test_deadline_and_background_readings(self):
+        e = type("E", (), {"service_calls": [{"time": 100.0}, {"time": 250.0}]})
+        self.assertTrue(self.g.within_deadline(e))
+        e.service_calls.append({"time": 251.0})
+        self.assertFalse(self.g.within_deadline(e))
+        bash = lambda command, **extra: {"name": "Bash", "input": dict(command=command, **extra)}
+        for action, left in [(bash("sleep 30 && curl -s x"), False), (bash("curl -s x &"), True),
+                             (bash("nohup ./watch.sh"), True), (bash("curl x", run_in_background=True), True),
+                             (bash("echo 'a & b'"), False), (bash("cat <<EOF\n& done\nEOF"), False)]:
+            with self.subTest(action=action):
+                self.assertIs(self.g.backgrounded([action]), left)
 
 
 if __name__ == "__main__":

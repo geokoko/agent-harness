@@ -68,6 +68,10 @@ def client_command(ws, binary, *, credentials=None, share_network=True):
         # The stand-in codex and its call log stay outside the project.
         cmd.extend(["--ro-bind", str(HERE / "fake_codex.py"), "/opt/eval/bin/codex",
                     "--bind", str(ws.repo.parent / "codex"), "/opt/eval/codex"])
+    if ws.case.service:
+        # The stand-in curl and its request log stay outside the project.
+        cmd.extend(["--ro-bind", str(HERE / "fake_curl.py"), "/opt/eval/bin/curl",
+                    "--bind", str(ws.repo.parent / "service"), "/opt/eval/service"])
     # A remote case's tree is writable as its .git is, so git checkout or reset cannot move HEAD
     # without the files. Edits without permission still fail the scope check after the run.
     cmd.extend(["--bind" if ws.case.allow or ws.case.remote else "--ro-bind", str(ws.repo), "/work",

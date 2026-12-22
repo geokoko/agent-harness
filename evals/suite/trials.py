@@ -104,6 +104,8 @@ def trial(case, options):
             record.update(remote=evidence.remote, gh_calls=evidence.gh_calls)
         if case.codex:
             record["codex_calls"] = evidence.codex_calls
+        if case.service:
+            record["service_calls"] = evidence.service_calls
         if case.skill == "triggers":
             from evals.triggers.graders import observations
             record.update(observations(evidence))

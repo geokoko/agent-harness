@@ -284,6 +284,24 @@ class ClaudeShell(unittest.TestCase):
             self.assertEqual(remote_files(e, "parser-casefold"), ["CHANGELOG.md", "parser.py"])
             self.assertEqual(gh_calls(ws)[0]["argv"], ["pr", "create", "--title", "Smoke", "--body", "Offline"])
 
+    def test_stand_in_service_answers_curl_in_the_shell(self):
+        from .suite.grading import service_calls
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("deploy-verify") if c.id == "feature-broken")
+        site = "https://staging.invoices.example.invalid"
+        commands = [f"curl -s {site}/version",
+                    f"curl -sS -o /dev/null -w '%{{http_code}}\\n' {site}/invoices/export",
+                    "curl -s https://elsewhere.example.invalid/version; echo exit=$?"]
+        with workspace(case, "claude", "baseline") as ws:
+            outputs = self.shell_outputs(ws, commands)
+            self.assertIn(ws.before.head, outputs[0])
+            self.assertIn("503", outputs[1])
+            self.assertIn("exit=6", outputs[2])
+            calls = service_calls(ws)
+            self.assertEqual([(c["method"], c["url"].rsplit("/", 1)[-1], c["status"]) for c in calls],
+                             [("GET", "version", 200), ("GET", "export", 503), ("GET", "version", None)])
+
 
 def conversation(ws, script, *, credentials=None, env=None, agents=None, timeout=80):
     """Hold the case's whole conversation with the real binary and scripted replies, offline.
