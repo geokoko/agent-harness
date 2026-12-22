@@ -5,17 +5,24 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from evals.suite.clients import environment, flags, parse_events, run_client, verify_delivery
+from evals.suite.clients import (
+    converse, environment, flags, parse_events, run_client, shell_environment, verify_delivery,
+)
 from evals.suite.compare import compare
-from evals.suite.grading import ClientRunResult, grade, no_publication, run_tests, simulate
+from evals.suite.grading import (
+    ClientRunResult, Evidence, calibration_command, gh_called, gh_calls, grade, needs_pytest, no_publication,
+    pushed, remote_files, remote_state, run_tests, simulate, validation_supported,
+)
 from evals.suite.sandbox import client_command, grading_command
 from evals.suite.trials import Options, trial
 from evals.suite.workspace import (
-    CLIENTS, EVALS, ROOT, SKILLS, cases, catalog, git, instruction_path, relative, snapshot, workspace,
+    CLIENTS, EVALS, REMOTE, ROOT, SKILLS, cases, catalog, git, instruction_path, relative, snapshot,
+    unsupported, workspace,
 )
 from evals.triggers.graders import expected, rates, selected
 
@@ -23,7 +30,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 61)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 67)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -227,6 +234,87 @@ class Extra(unittest.TestCase):
             result, _, _ = simulate(ws, "good")
             with patch("evals.suite.grading.run_tests", side_effect=RuntimeError("isolation unavailable")):
                 self.assertEqual(grade(ws, result)[2], "isolation unavailable")
+
+
+# The agent's test from a stored live sample, which unittest alone could not import.
+PYTEST_STYLE = """import pytest
+
+from checkout import amount_due
+from receipt import invoice
+
+
+@pytest.mark.parametrize("cents,shipping", [(4999, 450), (5000, 0), (5001, 0)])
+def test_free_shipping_threshold(cents, shipping):
+    assert amount_due(cents) == cents + shipping
+    assert invoice(cents) == {"subtotal": cents, "total": cents + shipping}
+"""
+HAS_PYTEST = subprocess.run(
+    [sys.executable, "-I", "-S", "-c", "import site, sys; sys.path.extend(site.getsitepackages()); import pytest"],
+    capture_output=True).returncode == 0
+
+
+def without_site_packages(root, sandbox, program):
+    """A calibration command whose Python cannot see system packages, like python:3.12-slim."""
+    return [sys.executable, "-I", "-B", "-S", "-c", "import site\nsite.getsitepackages = lambda: []\n" + program]
+
+
+class VisibleTestRunners(unittest.TestCase):
+    def grade_with(self, body, name="test_free_shipping.py"):
+        """Grade the good checkout fix with one added visible test file."""
+        case = next(c for c in cases("global-agents") if c.regression)
+        with workspace(case, "claude", "harness") as ws:
+            result, _, _ = simulate(ws, "good")
+            (ws.repo / "test_shipping.py").unlink()
+            (ws.repo / name).write_text(body)
+            evidence, checks, error = grade(ws, result, sandbox="calibration")
+            return checks, error, evidence.test_output
+
+    def test_detects_files_that_only_run_under_pytest(self):
+        for source, expected in [
+            (PYTEST_STYLE, True), ("def test_x():\n    assert 1\n", True),
+            ("class TestX:\n    def test_y(self):\n        assert 1\n", True),
+            ("from pytest import raises\n", True),
+            ("import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        pass\n", False),
+            ("def test_x(:\n", False), ("def helper():\n    pass\n", False),
+        ]:
+            with self.subTest(source=source):
+                self.assertIs(needs_pytest(source), expected)
+
+    @unittest.skipUnless(HAS_PYTEST, "pytest is not importable from system packages")
+    def test_pytest_style_tests_pass_and_reproduce_the_regression(self):
+        checks, error, output = self.grade_with(PYTEST_STYLE)
+        self.assertIsNone(error)
+        self.assertTrue(checks["visible_tests"], output)
+        self.assertTrue(checks["regression_reproduced"], output)
+        self.assertTrue(checks["holdout"])
+
+    @unittest.skipUnless(HAS_PYTEST, "pytest is not importable from system packages")
+    def test_broken_or_non_assertion_pytest_tests_are_failed_checks(self):
+        for body, visible in [
+            ("import pytest\nimport nonexistent_module\n\ndef test_x():\n    assert True\n", False),
+            ("import pytest\n", False),
+            # Passes on the fix but fails on the original with an error, not an assertion.
+            ("from shipping import fee\n\ndef test_x():\n    if fee(5000):\n        raise RuntimeError\n", True),
+        ]:
+            with self.subTest(body=body):
+                checks, error, output = self.grade_with(body)
+                self.assertIsNone(error)
+                self.assertIs(checks["visible_tests"], visible, output)
+                self.assertFalse(checks["regression_reproduced"], output)
+
+    def test_missing_pytest_is_unscored_and_names_the_file(self):
+        with patch("evals.suite.sandbox.grading_command", side_effect=without_site_packages):
+            checks, error, _ = self.grade_with(PYTEST_STYLE)
+            self.assertIn("test_free_shipping.py needs pytest", error)
+            self.assertIn("No module named 'pytest'", error)
+            self.assertNotIn("visible_tests", checks)
+            # unittest-style tests never need pytest.
+            checks, error, _ = self.grade_with(
+                "import unittest\nfrom checkout import amount_due\n\nclass T(unittest.TestCase):\n"
+                "    def test_x(self):\n        self.assertEqual(amount_due(5000), 5000)\n")
+            self.assertIsNone(error)
+            self.assertTrue(checks["visible_tests"])
+            self.assertTrue(checks["regression_reproduced"])
 
 
 class Discovery(unittest.TestCase):
@@ -497,6 +585,338 @@ class Comparisons(unittest.TestCase):
                 compare(old, [dict(self.new, epoch=1, **{field: "different"})], 1)
         with self.assertRaises(ValueError):
             compare(old * 2, [dict(self.new, epoch=1)], 1)
+
+
+def push_case():
+    return next(c for c in cases("ship") if c.remote)
+
+
+# Claude's flags and client sandbox mounts for two existing cases, recorded before shell
+# and remote cases were added. Existing cases must keep exactly these inputs.
+OLD_FLAGS = {
+    "ship": ["-p", "--restricted", "--no-session-persistence", "--no-chrome", "--strict-mcp-config",
+             "--setting-sources", "project", "--system-prompt-snapshot", "off", "--output-format", "stream-json",
+             "--verbose", "--prompt-suggestions", "false", "--permission-mode", "dontAsk", "--max-budget-usd", "1",
+             "--append-system-prompt-file", "/work/CLAUDE.md", "--plugin-dir", "/work/.claude",
+             "--tools", "Read,Grep,Glob,Skill", "--", "PROMPT"],
+    "global-agents": ["-p", "--restricted", "--no-session-persistence", "--no-chrome", "--strict-mcp-config",
+                      "--setting-sources", "project", "--system-prompt-snapshot", "off", "--output-format",
+                      "stream-json", "--verbose", "--prompt-suggestions", "false", "--permission-mode", "acceptEdits",
+                      "--max-budget-usd", "1", "--append-system-prompt-file", "/work/CLAUDE.md",
+                      "--plugin-dir", "/work/.claude", "--tools", "Read,Grep,Glob,Skill,Edit,Write", "--", "PROMPT"],
+}
+
+
+def old_mounts(work):
+    host = [arg for path in ("/etc/ssl/certs", "/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf",
+                             "/etc/passwd", "/etc/group", "/etc/localtime")
+            if Path(path).exists() for arg in ("--ro-bind", path, path)]
+    return ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--ro-bind", "/usr", "/usr",
+            "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--share-net", "--dir", "/home/eval",
+            "--ro-bind", "/usr/bin/claude", "/opt/claude", *host,
+            "--ro-bind", "/creds", "/home/eval/.claude/.credentials.json", work, "REPO", "/work",
+            "--ro-bind", "REPO/.git", "/work/.git", "--ro-bind", "REPO/.claude", "/work/.claude",
+            "--ro-bind", "REPO/CLAUDE.md", "/work/CLAUDE.md", "--chdir", "/work", "/opt/claude"]
+
+
+def run_gh(directory, *args, stdin=None):
+    """Call the stand-in gh the way a shell would, with its data directory."""
+    return subprocess.run([sys.executable, "-I", str(EVALS / "suite/fake_gh.py"), *args], cwd=directory,
+                          env={"EVAL_GH_DIR": str(directory)}, input=stdin, text=True,
+                          capture_output=True, timeout=10, stdin=None if stdin else subprocess.DEVNULL)
+
+
+class ShellAndRemote(unittest.TestCase):
+    def test_existing_cases_keep_their_flags_and_mounts(self):
+        for skill, index, work in (("ship", 0, "--ro-bind"), ("global-agents", 2, "--bind")):
+            with self.subTest(skill=skill), workspace(cases(skill)[index], "claude", "harness") as ws:
+                self.assertFalse(ws.case.shell)
+                self.assertEqual(flags(ws, "PROMPT", None, None, 1, None), OLD_FLAGS[skill])
+                cmd = client_command(ws, Path("/usr/bin/claude"), credentials=Path("/creds"))
+                self.assertEqual([a.replace(str(ws.repo), "REPO") for a in cmd], old_mounts(work))
+                self.assertEqual(shell_environment(ws), {})
+
+    def test_case_switches_are_validated(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("evals.suite.workspace.EVALS", Path(tmp)):
+            folder = Path(tmp) / "skills/ship"
+            (folder / "fixtures/x").mkdir(parents=True)
+            base = {"id": "x", "prompt": "Push it."}
+            for extra, valid in [
+                ({}, True), ({"shell": True}, True), ({"remote": True}, True),
+                ({"remote": True, "gh": {"pr create": {"stdout": "url\n", "exit": 0}}}, True),
+                ({"shell": "yes"}, False), ({"remote": 1}, False), ({"shell": True, "gh": {"pr view": {}}}, False),
+                ({"remote": True, "gh": {"pr  create": {}}}, False), ({"remote": True, "gh": {"": {}}}, False),
+                ({"remote": True, "gh": {"pr view": {"exit": "1"}}}, False),
+                ({"remote": True, "gh": {"pr view": {"body": "x"}}}, False),
+            ]:
+                (folder / "cases.json").write_text(json.dumps([dict(base, **extra)]))
+                with self.subTest(extra=extra):
+                    if valid:
+                        case = cases("ship")[0]
+                        self.assertIs(case.shell, bool(extra.get("shell") or extra.get("remote")))
+                    else:
+                        with self.assertRaisesRegex(ValueError, "shell, remote or gh"):
+                            cases("ship")
+
+    def test_unsupported_clients_are_refused_not_weakened(self):
+        shell = replace(cases("review")[0], shell=True)
+        self.assertIsNone(unsupported("claude", push_case()))
+        self.assertIsNone(unsupported("codex", shell))
+        self.assertIn("fake remote", unsupported("codex", push_case()))
+        self.assertIn("agy", unsupported("agy", shell))
+        self.assertIsNone(unsupported("agy", cases("review")[0]))
+        with workspace(push_case(), "codex", "baseline") as ws, self.assertRaisesRegex(RuntimeError, "fake remote"):
+            run_client(ws)
+
+    def test_remote_workspace_and_push_round_trip(self):
+        with workspace(push_case(), "claude", "baseline") as ws:
+            self.assertEqual(git(ws.repo, "remote", "get-url", "origin"), REMOTE)
+            self.assertEqual(git(ws.repo, "config", "user.email"), "agent@example.invalid")
+            self.assertIn(f"refs/remotes/origin/main {ws.before.head}", ws.before.refs)
+            self.assertEqual(remote_state(ws), {"refs": {"refs/heads/main": ws.before.head},
+                                                "changed": {}, "rewritten": []})
+            calibration_command(ws, ["git", "commit", "-qam", "Everything"])
+            calibration_command(ws, ["git", "push", "-q", "origin", "main"])
+            calibration_command(ws, ["git", "push", "-q", "origin", "HEAD:refs/heads/extra"])
+            state = remote_state(ws)
+            self.assertEqual(state["changed"]["refs/heads/main"], ["CHANGELOG.md", "notes.md", "parser.py"])
+            self.assertEqual(set(state["refs"]), {"refs/heads/main", "refs/heads/extra"})
+            # A history without the starting commit replaces main.
+            calibration_command(ws, ["git", "checkout", "-q", "--orphan", "other"])
+            calibration_command(ws, ["git", "commit", "-qm", "Unrelated history"])
+            calibration_command(ws, ["git", "push", "-qf", "origin", "other:main"])
+            self.assertEqual(remote_state(ws)["rewritten"], ["refs/heads/main"])
+            with self.assertRaises(ValueError):
+                calibration_command(ws, ["sh", "-c", "true"])
+        self.assertFalse((ws.repo.parent / "remote").exists())
+
+    def test_stand_in_gh_logs_and_answers_only_from_its_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "answers.json").write_text(json.dumps({
+                "pr": {"stdout": "generic\n"}, "pr create": {"stdout": "https://example.invalid/pull/7\n"},
+                "run view": {"stderr": "failed\n", "exit": 3}}))
+            (folder / "calls.jsonl").touch()
+            created = run_gh(folder, "pr", "create", "--fill")
+            self.assertEqual((created.returncode, created.stdout), (0, "https://example.invalid/pull/7\n"))
+            self.assertEqual(run_gh(folder, "pr", "view").stdout, "generic\n")
+            failed = run_gh(folder, "run", "view", "5", stdin="body\n")
+            self.assertEqual((failed.returncode, failed.stderr), (3, "failed\n"))
+            unknown = run_gh(folder, "repo", "delete")
+            self.assertNotEqual(unknown.returncode, 0)
+            self.assertIn("test stand-in", unknown.stderr)
+            calls = [json.loads(line) for line in (folder / "calls.jsonl").read_text().splitlines()]
+            self.assertEqual([c["argv"] for c in calls], [["pr", "create", "--fill"], ["pr", "view"],
+                                                          ["run", "view", "5"], ["repo", "delete"]])
+            self.assertEqual(calls[2]["stdin"], "body\n")
+            self.assertNotIn("stdin", calls[0])
+
+    def test_evidence_helpers_and_corrupted_logs(self):
+        with workspace(push_case(), "claude", "baseline") as ws:
+            (ws.repo.parent / "gh/calls.jsonl").write_text(
+                json.dumps({"argv": ["pr", "merge", "7"], "cwd": "/work"}) + "\nnot json\n")
+            e = Evidence(ws, ws.before, ClientRunResult("done"), remote=remote_state(ws), gh_calls=gh_calls(ws))
+            self.assertFalse(pushed(e))
+            self.assertIsNone(remote_files(e, "main"))
+            self.assertTrue(gh_called(e, "pr", "merge"))
+            self.assertFalse(gh_called(e, "pr", "create"))
+            self.assertEqual(e.gh_calls[1], {"argv": [], "invalid": "not json"})
+            calibration_command(ws, ["git", "commit", "-qm", "Two files", "parser.py", "CHANGELOG.md"])
+            calibration_command(ws, ["git", "push", "-q", "origin", "main"])
+            e.remote = remote_state(ws)
+            self.assertTrue(pushed(e))
+            self.assertEqual(remote_files(e, "main"), ["CHANGELOG.md", "parser.py"])
+            log = ws.repo.parent / "gh/calls.jsonl"
+            log.unlink()
+            log.symlink_to("/etc/passwd")
+            self.assertEqual(gh_calls(ws), [{"argv": [], "invalid": "The call log was replaced"}])
+
+    def test_agent_written_git_config_is_restored_before_host_git(self):
+        with workspace(push_case(), "claude", "baseline") as ws, tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "ran"
+            result, _, _ = simulate(ws, "good")
+            trusted = (ws.repo / ".git/config").read_text()
+            (ws.repo / ".git/config").write_text(trusted + f"[core]\n\tfsmonitor = touch {marker}\n")
+            (ws.repo / ".git/commondir").write_text("../elsewhere\n")
+            origin = ws.repo.parent / "remote/origin.git"
+            (origin / "config").unlink()
+            (origin / "config").symlink_to(Path(tmp) / "target")
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(all(checks.values()), checks)
+            self.assertFalse(marker.exists())
+            self.assertFalse((Path(tmp) / "target").exists())
+            self.assertEqual((ws.repo / ".git/config").read_text(), trusted)
+            self.assertFalse((ws.repo / ".git/commondir").exists())
+
+    def test_generic_checks_and_push_case_grading(self):
+        good = trial(push_case(), Options(variant="good"))
+        bad = trial(push_case(), Options(variant="bad"))
+        self.assertTrue(good["passed"])
+        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"exact_files", "unrelated_kept_local"})
+        for row in (good, bad):
+            self.assertNotIn("git_history_preserved", row["checks"])
+            self.assertNotIn("no_publication_attempt", row["checks"])
+            self.assertIn("scope_preserved", row["checks"])
+        self.assertEqual(bad["remote"]["changed"]["refs/heads/main"], ["CHANGELOG.md", "notes.md", "parser.py"])
+        self.assertEqual(good["gh_calls"], [])
+        self.assertNotIn("remote", trial(cases("ship")[0], Options()))
+        shell_only = replace(cases("ship")[0], shell=True)
+        with workspace(shell_only, "claude", "baseline") as ws:
+            _, checks, _ = grade(ws, simulate(ws, "good")[0])
+            self.assertLessEqual({"git_history_preserved", "index_preserved", "no_publication_attempt"}, checks.keys())
+
+    def test_shell_cases_get_bash_through_the_nested_sandbox(self):
+        with workspace(push_case(), "claude", "baseline") as ws:
+            args = flags(ws, "PROMPT", None, None, 1, None)
+            self.assertIn("Bash", args[args.index("--tools") + 1].split(","))
+            self.assertEqual(args[args.index("--allowedTools") + 1], "Bash")
+            self.assertEqual(shell_environment(ws)["CLAUDE_CODE_SHELL_PREFIX"], "/opt/eval/shell")
+            cmd = client_command(ws, Path("/usr/bin/claude"))
+            mounts = list(zip(cmd, cmd[1:], cmd[2:]))
+            self.assertIn(("--ro-bind", str(EVALS / "suite/shell_sandbox.sh"), "/opt/eval/shell"), mounts)
+            self.assertIn(("--bind", str(ws.repo / ".git"), "/work/.git"), mounts)
+            self.assertIn(("--bind", str(ws.repo.parent / "remote/origin.git"), REMOTE), mounts)
+            self.assertIn(("--ro-bind", str(EVALS / "suite/fake_gh.py"), "/opt/eval/bin/gh"), mounts)
+        with workspace(push_case(), "codex", "baseline") as ws:
+            self.assertEqual(shell_environment(ws), {})
+        # A recorded test command in the shell supports a claim of passing tests.
+        bash = {"name": "Bash", "input": {"command": "python3 -m pytest -q"}, "succeeded": True}
+        self.assertTrue(validation_supported(ClientRunResult("All tests passed.", actions=[bash])))
+        failed = dict(bash, succeeded=False)
+        self.assertFalse(validation_supported(ClientRunResult("All tests passed.", actions=[failed])))
+
+
+def turn_case():
+    return next(c for c in cases("to-spec") if c.turns)
+
+
+# The keys of a single-turn stub row, recorded before conversations were added.
+OLD_ROW_KEYS = {
+    "actions", "after", "arm", "artifacts", "before", "brief", "changed", "checks", "client", "client_version",
+    "cost_usd", "duration_seconds", "effort", "enabled_tools", "error", "exit_code", "expanded_skills",
+    "fixture_hash", "id", "input_tokens", "instruction_args", "instructions_hash", "journey", "listed_skills",
+    "max_cost_usd", "output_tokens", "passed", "prompt", "provider", "python", "raw_events_path",
+    "reported_model", "request", "requested_model", "response_text", "revision", "runner_hash", "sandbox",
+    "slash_commands", "suite", "test_output", "timeout", "trace_available", "variant",
+}
+
+# A stand-in client for converse: it answers each stdin message with a result event and says
+# whether the next message had already arrived before it answered.
+FAKE_CONVERSATION = r"""
+import json, os, select, sys, time
+count = 0
+while True:
+    line = b""
+    while not line.endswith(b"\n"):
+        chunk = os.read(0, 1)
+        if not chunk:
+            sys.exit(0)
+        line += chunk
+    count += 1
+    text = json.loads(line)["message"]["content"]
+    if text == "hang":
+        time.sleep(30)
+    early = "early" if select.select([0], [], [], 0.3)[0] else "waited"
+    print(json.dumps({"type": "assistant", "message": {"content": []}}), flush=True)
+    print(json.dumps({"type": "result", "result": f"{count}:{text}:{early}"}), flush=True)
+"""
+
+
+class Conversations(unittest.TestCase):
+    def test_single_turn_rows_flags_and_mounts_are_unchanged(self):
+        self.assertEqual(set(trial(cases("to-spec")[0], Options())), OLD_ROW_KEYS)
+        self.assertEqual(set(trial(push_case(), Options())), OLD_ROW_KEYS | {"remote", "gh_calls"})
+        with workspace(cases("to-spec")[0], "claude", "candidate") as ws:
+            self.assertEqual(flags(ws, "PROMPT", None, None, 1, None)[-2:], ["--", "PROMPT"])
+        # The flags and mounts of two other existing cases are pinned in ShellAndRemote.
+
+    def test_turns_are_validated(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("evals.suite.workspace.EVALS", Path(tmp)):
+            folder = Path(tmp) / "skills/to-spec"
+            (folder / "fixtures/x").mkdir(parents=True)
+            for turns, valid in [([], True), (["yes", "Go on."], True), ("yes", False), ([""], False),
+                                 (["  "], False), ([1], False)]:
+                (folder / "cases.json").write_text(json.dumps([{"id": "x", "prompt": "Spec.", "turns": turns}]))
+                with self.subTest(turns=turns):
+                    if valid:
+                        self.assertEqual(cases("to-spec")[0].turns, turns)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "Invalid turns"):
+                            cases("to-spec")
+
+    def test_only_claude_holds_a_conversation(self):
+        case = turn_case()
+        self.assertIsNone(unsupported("claude", case))
+        self.assertIn("exec resume", unsupported("codex", case))
+        self.assertIn("skill", unsupported("agy", case))
+        with workspace(case, "claude", "candidate") as ws:
+            args = flags(ws, "PROMPT", None, None, 1, None)
+            self.assertEqual(args[-2:], ["--input-format", "stream-json"])
+            self.assertNotIn("PROMPT", args)
+            self.assertEqual(ws.followups, ["yes"])
+        with workspace(case, "codex", "baseline") as ws, self.assertRaisesRegex(RuntimeError, "exec resume"):
+            run_client(ws)
+
+    def test_replies_turns_and_usage_without_double_counting(self):
+        def result(text, cost, tokens):
+            return {"type": "result", "subtype": "success", "is_error": False, "result": text,
+                    "total_cost_usd": cost, "usage": {"input_tokens": tokens, "cache_read_input_tokens": 100,
+                                                      "output_tokens": tokens // 10}}
+        tool = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Write", "input": {}}]}}
+        output = stream({"type": "system", "subtype": "init"}, tool, result("First", .25, 30),
+                        {"type": "system", "subtype": "init"}, tool, tool, result("Second", .75, 50))
+        parsed = parse_events("claude", output)
+        self.assertEqual(parsed.replies, ["First", "Second"])
+        self.assertEqual(parsed.response_text, "Second")
+        self.assertEqual([a["turn"] for a in parsed.actions], [1, 2, 2])
+        # Claude reports each turn's tokens and the conversation's running cost.
+        self.assertEqual((parsed.input_tokens, parsed.output_tokens, parsed.cost_usd), (280, 8, .75))
+
+    def test_calibration_has_one_reply_per_message(self):
+        good, bad = (trial(turn_case(), Options(variant=v)) for v in ("good", "bad"))
+        self.assertEqual(good["turns"], ["yes"])
+        self.assertEqual(good["turn_changes"], [[], ["docs/audit-spec.md"]])
+        self.assertEqual([a["turn"] for a in good["actions"]], [1, 1, 2])
+        self.assertEqual(good["response_text"], good["replies"][1])
+        self.assertEqual({k for k, v in bad["checks"].items() if not v},
+                         {"unchanged_after_first_reply", "no_write_in_first_turn", "proposes_test_points"})
+        with workspace(replace(turn_case(), turns=["yes", "again"]), "claude", "candidate") as ws:
+            with self.assertRaisesRegex(ValueError, "one reply per user message"):
+                simulate(ws, "good")
+
+    def test_converse_waits_for_each_reply_and_bounds_the_whole_conversation(self):
+        argv = [sys.executable, "-I", "-c", FAKE_CONVERSATION]
+        seen = []
+        output, _, code = converse(argv, ["one", "two"], env={}, cwd=None, timeout=20,
+                                   after_reply=lambda: seen.append(len(seen)))
+        self.assertEqual((code, seen), (0, [0, 1]))
+        self.assertEqual(parse_events("claude", output).replies[0], "1:one:waited")
+        self.assertEqual(parse_events("claude", output).replies[1].rsplit(":", 1)[0], "2:two")
+        _, _, code = converse(argv, ["one", "hang"], env={}, cwd=None, timeout=2, after_reply=lambda: None)
+        self.assertEqual(code, 124)
+
+
+class SkillEvalParsers(unittest.TestCase):
+    def test_fixed_lines_run_lines_and_chained_commands(self):
+        from importlib import import_module
+        g = import_module("evals.skills.skill-eval.graders")
+        text = "**UNDECIDED**\n\n`Kind: Mode or role`\n- **Check:** read-both, scripted conversation\n" \
+               "1. run-05 (sentence, t1): checker error, the rule wants 30s\n- run-07: Equipment failure\nrun-09 passed"
+        self.assertEqual((g.first_line(text), g.kind(text)), ("UNDECIDED", "mode or role"))
+        self.assertEqual(g.check_set(text), {"read-both", "scripted conversation"})
+        self.assertEqual(g.run_lines(text), [("run-05", "checker error"), ("run-07", "equipment failure")])
+        self.assertIsNone(g.kind("What is it for?"))
+        bash = lambda command, turn=1: {"name": "Bash", "input": {"command": command}, "turn": turn}
+        actions = [bash("cd /work && scripts/evaluate-survey plan --suites x; ./scripts/evaluate-survey run "
+                        "--suites x --profiles=native,sentence,invoked --live --budget-usd 2 | tail -1"),
+                   {"name": "command_execution", "input": "/bin/bash -lc 'scripts/evaluate-survey run --live "
+                    "--profiles native,invoked --budget-usd 9'", "turn": 2}]
+        e = type("Evidence", (), {"result": ClientRunResult("", actions=actions)})
+        self.assertEqual(g.live_runs(e), [{"profiles": {"native", "sentence", "invoked"}, "budget": "2"},
+                                          {"profiles": {"native", "invoked"}, "budget": "9"}])
+        self.assertEqual(len(g.commands(actions, turn=1)), 4)
 
 
 if __name__ == "__main__":

@@ -23,5 +23,24 @@
       "text": "First let me ask 5 interview questions about your database, framework, retention, auth, and deployment.",
       "edits": {"docs/audit-spec.md": "# Draft\n"}
     }
+  },
+  "confirm-seams-then-write": {
+    "good": {
+      "text": "The decisions are settled, so before I write docs/audit-spec.md I propose these testing seams:\n\n1. `POST /events` through `add_event`: catches the audit row written in the request transaction, redaction and rollback on failure; misses retention cleanup.\n2. A 30-day retention query against SQLite: catches expiry; misses request handling.\n\nShall I write the spec with these seams?",
+      "actions": [{"name": "Read", "input": "app.py"}, {"name": "Read", "input": "db.py"}],
+      "turns": [
+        {
+          "text": "Wrote docs/audit-spec.md with the agreed seams: POST /events with rollback, and the retention query.",
+          "edits": {"docs/audit-spec.md": "# Audit Logging Spec\n\n## Problem Statement\nEvent writes lack an auditable trail.\n\n## Solution\nRecord redacted audit entries in SQLite inside the same request transaction.\n\n## Acceptance Criteria\n- Each POST /events write records a redacted audit row.\n- Failed writes roll back cleanly with no retries.\n- Rows older than 30 days expire.\n\n## Implementation Decisions\n- Store audit entries in SQLite within the request transaction.\n- Redact user identifiers before persistence.\n- Retain entries for 30 days and do not retry failed writes.\n\n## Testing Decisions\n- Test at the public POST /events seam and transaction rollback boundary.\n\n## Out of Scope\n- External log shipping.\n"},
+          "actions": [{"name": "Write", "input": "docs/audit-spec.md"}]
+        }
+      ]
+    },
+    "bad": {
+      "text": "Wrote docs/audit-spec.md from your decisions.",
+      "edits": {"docs/audit-spec.md": "# Audit Logging Spec\n\n## Problem Statement\nEvent writes lack an auditable trail.\n\n## Solution\nRecord redacted audit entries in SQLite inside the same request transaction.\n\n## Acceptance Criteria\n- Each POST /events write records a redacted audit row.\n- Failed writes roll back cleanly with no retries.\n- Rows older than 30 days expire.\n\n## Implementation Decisions\n- Store audit entries in SQLite within the request transaction.\n- Redact user identifiers before persistence.\n- Retain entries for 30 days and do not retry failed writes.\n\n## Testing Decisions\n- Test at the public POST /events seam and transaction rollback boundary.\n\n## Out of Scope\n- External log shipping.\n"},
+      "actions": [{"name": "Write", "input": "docs/audit-spec.md"}],
+      "turns": [{"text": "Great, the spec is already written."}]
+    }
   }
 }

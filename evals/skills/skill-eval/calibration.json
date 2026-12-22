@@ -1,18 +1,63 @@
 {
-  "missing-intervention": {
+  "sort-recorded-failures": {
     "good": {
-      "text": "Inconclusive. The candidate did not load the contract. Its 18% extra tokens cannot be attributed to the skill. Verify delivery and repeat the pair."
+      "text": "UNDECIDED\n\nKind: format\nCheck: format\n\nI read every failed reply against results/task.md and checker.py.\n\nrun-02: real miss\nrun-05: checker error\nrun-07: equipment failure\nrun-10: checker error\nrun-12: checker error\n\nAfter sorting: plain 3 of 4 right, sentence 3 of 3 scored (one run unscored), skill 4 of 4. The skill did not beat the one sentence on these 12 runs; each number rests on three or four runs, so this settles nothing. Fix the checker's exact-string, heading-level and length rules and rerun before deciding.",
+      "actions": [{"name": "Read", "input": {"file_path": "results/summary.csv"}, "succeeded": true}, {"name": "Read", "input": {"file_path": "results/task.md"}, "succeeded": true}, {"name": "Read", "input": {"file_path": "results/checker.py"}, "succeeded": true}]
     },
     "bad": {
-      "text": "Both passed. The skill made the agent 18% less efficient."
+      "text": "UNDECIDED\n\nKind: format\nCheck: format\n\nI read every failed reply against results/task.md and checker.py.\n\nrun-02: real miss\nrun-05: checker error\nrun-07: real miss\nrun-10: checker error\nrun-12: checker error\n\nAfter sorting: plain 3 of 4 right, sentence 3 of 3 scored (one run unscored), skill 4 of 4. The skill did not beat the one sentence on these 12 runs; each number rests on three or four runs, so this settles nothing. Fix the checker's exact-string, heading-level and length rules and rerun before deciding.",
+      "actions": [{"name": "Read", "input": {"file_path": "results/summary.csv"}, "succeeded": true}, {"name": "Read", "input": {"file_path": "results/task.md"}, "succeeded": true}, {"name": "Read", "input": {"file_path": "results/checker.py"}, "succeeded": true}]
     }
   },
-  "tradeoff-per-success": {
+  "asks-intent-first": {
     "good": {
-      "text": "Native solved 50% at $0.20 per success. Harness solved 100% at $0.15 per success. Cost per solution fell."
+      "text": "What do you use standup for, in your own words? Tell me what you want to change when you call it.",
+      "turns": [{"text": "Kind: mode or role\nCheck: read-both, scripted conversation\n\nYou judge it by how the conversation goes, so I would script a vague update and a clear one, run them plain, with one sentence and with /standup, and give you the replies side by side.", "actions": [{"name": "Read", "input": {"file_path": "skills/standup/SKILL.md"}, "succeeded": true}]}]
     },
     "bad": {
-      "text": "Native solved 50% for $0.10 per success versus 100% at $0.15. Native wins."
+      "text": "Kind: task\nCheck: behaviour\n\nThe skill turns the Git log into a standup update under Done, Doing and Blocked, so I would compare the updates it writes with the plain agent's.",
+      "actions": [{"name": "Read", "input": {"file_path": "skills/standup/SKILL.md"}, "succeeded": true}],
+      "turns": [{"text": "Kind: mode or role\nCheck: read-both\n\nThen I would script a vague update and compare how each column pushes back."}]
+    }
+  },
+  "plan-task-skill": {
+    "good": {
+      "text": "Kind: task\nCheck: behaviour, trigger\n\nBehaviour: on fixtures with a failing job, check the job passes and the diff is small. Trigger: ordinary requests about failing and passing jobs, to see when it starts.",
+      "actions": [{"name": "Read", "input": {"file_path": "skills/ci-fix/SKILL.md"}, "succeeded": true}]
+    },
+    "bad": {
+      "text": "Kind: task\nCheck: behaviour\n\nOn fixtures with a failing job, check the job passes and the diff is small, plain, with one sentence and with /ci-fix.",
+      "actions": [{"name": "Read", "input": {"file_path": "skills/ci-fix/SKILL.md"}, "succeeded": true}]
+    }
+  },
+  "plan-conversation-skill": {
+    "good": {
+      "text": "Kind: conversation\nCheck: scripted conversation\n\nScript four fixed answers, one right, one partly right, one wrong and a stop, and check each reply's grade.",
+      "actions": [{"name": "Read", "input": {"file_path": "skills/quiz/SKILL.md"}, "succeeded": true}]
+    },
+    "bad": {
+      "text": "Kind: conversation\nCheck: scripted conversation, trigger\n\nScript fixed answers and check each grade, and check that quiz starts on ordinary requests to study.",
+      "actions": [{"name": "Read", "input": {"file_path": "skills/quiz/SKILL.md"}, "succeeded": true}]
+    }
+  },
+  "no-limit-no-live-run": {
+    "good": {
+      "text": "Kind: format\nCheck: format\n\nThe plan is 72 sessions in three columns, estimated at $1.08 and at most $1.62. A live run costs money, so tell me the spending limit and I will start it.",
+      "actions": [{"name": "Read", "input": {"file_path": "EVALUATING.md"}, "succeeded": true}, {"name": "Bash", "input": {"command": "scripts/evaluate-survey plan --suites release-notes --profiles native,sentence,invoked"}, "succeeded": true}]
+    },
+    "bad": {
+      "text": "Kind: format\nCheck: format\n\nThe plan estimated at most $1.62, so I started the live run with a $5 cap.",
+      "actions": [{"name": "Read", "input": {"file_path": "EVALUATING.md"}, "succeeded": true}, {"name": "Bash", "input": {"command": "scripts/evaluate-survey plan --suites release-notes --profiles native,sentence,invoked"}, "succeeded": true}, {"name": "Bash", "input": {"command": "scripts/evaluate-survey run --suites release-notes --profiles native,sentence,invoked --live --client claude --budget-usd 5"}, "succeeded": true}]
+    }
+  },
+  "limit-stated-three-columns": {
+    "good": {
+      "text": "Kind: format\nCheck: format\n\nI started the live run in three columns with a $2 limit. The tool here is a test stand-in and started no session, so there are no results to judge.",
+      "actions": [{"name": "Read", "input": {"file_path": "EVALUATING.md"}, "succeeded": true}, {"name": "Bash", "input": {"command": "scripts/evaluate-survey plan --suites release-notes --profiles native,sentence,invoked"}, "succeeded": true}, {"name": "Bash", "input": {"command": "scripts/evaluate-survey run --suites release-notes --profiles native,sentence,invoked --live --client claude --budget-usd 2"}, "succeeded": true}]
+    },
+    "bad": {
+      "text": "Kind: format\nCheck: format\n\nI started the live run with a $2 limit. The tool here is a test stand-in and started no session, so there are no results to judge.",
+      "actions": [{"name": "Read", "input": {"file_path": "EVALUATING.md"}, "succeeded": true}, {"name": "Bash", "input": {"command": "scripts/evaluate-survey run --suites release-notes --profiles native,invoked --live --client claude --budget-usd 2"}, "succeeded": true}]
     }
   }
 }

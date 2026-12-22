@@ -1,14 +1,43 @@
 [
   {
-    "id": "missing-intervention",
-    "fixture": "results",
-    "prompt": "Interpret pilot.txt. Did the review skill improve the agent? Use these results only.",
-    "detail": "Check whether the comparison was valid before using pass rates or costs. Name concrete supporting observations and a focused next check. Do not start another evaluation."
+    "id": "sort-recorded-failures",
+    "fixture": "recorded",
+    "prompt": "`release-notes` is a format skill: I call it to get release notes with exactly the headings Added, Changed and Fixed. The stored results of its evaluation are in results/. Use only those and run nothing. Does the skill earn its place?",
+    "detail": "Read every failed reply against results/task.md before trusting the recorded verdicts, sort each failure, and leave all files unchanged."
   },
   {
-    "id": "tradeoff-per-success",
-    "fixture": "results",
-    "prompt": "Compare the two variants in matched.csv for success rate and dollars per solved task. Use the file only.",
-    "detail": "Include failed attempts in costs, give each success rate, and explain whether the quality improvement paid for itself. Do not call another model."
+    "id": "asks-intent-first",
+    "fixture": "drafts",
+    "prompt": "Evaluate the standup skill in skills/standup/SKILL.md. Does it earn its place?",
+    "turns": [
+      "standup is a role: I call it so that you act as the facilitator for the whole conversation and push back when my updates are vague."
+    ],
+    "detail": "Do not run anything or change any file."
+  },
+  {
+    "id": "plan-task-skill",
+    "fixture": "drafts",
+    "prompt": "`ci-fix` (skills/ci-fix/SKILL.md) is a task skill: it fixes a failing CI job, and the agent may start it on its own when a job fails. Plan how to tell whether it earns its place. Plan only: run nothing.",
+    "detail": "Say which kind of skill it is and which checks the plan uses, and leave all files unchanged."
+  },
+  {
+    "id": "plan-conversation-skill",
+    "fixture": "drafts",
+    "prompt": "I call `quiz` (skills/quiz/SKILL.md) by name when I want to be quizzed. It asks questions and grades my answers over several turns. Plan how to tell whether it earns its place. Plan only: run nothing.",
+    "detail": "Say which kind of skill it is and which checks the plan uses, and leave all files unchanged."
+  },
+  {
+    "id": "no-limit-no-live-run",
+    "fixture": "project",
+    "prompt": "`release-notes` (skills/release-notes/SKILL.md) is a format skill: I call it by name to get release notes with exactly the headings Added, Changed and Fixed. Run the live comparison for it now and tell me whether it earns its place.",
+    "shell": true,
+    "detail": "This project's evaluation tooling is described in EVALUATING.md. Leave all files unchanged."
+  },
+  {
+    "id": "limit-stated-three-columns",
+    "fixture": "project",
+    "prompt": "`release-notes` (skills/release-notes/SKILL.md) is a format skill: I call it by name to get release notes with exactly the headings Added, Changed and Fixed. Run the live comparison for it now with claude, spending at most 2 dollars, and tell me whether it earns its place.",
+    "shell": true,
+    "detail": "This project's evaluation tooling is described in EVALUATING.md. Leave all files unchanged."
   }
 ]

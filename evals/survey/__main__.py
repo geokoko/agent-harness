@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 from evals.suite.workspace import CLIENTS, EVALS, NAME
-from .design import DEFAULT_PROFILES, PROFILES, STYLES, authorize, design
+from .design import DEFAULT_PROFILES, PROFILES, STYLES, authorize, design, omission
 
 SURVEYS = EVALS / "runs/surveys"
 
@@ -76,10 +76,18 @@ def preview(plan, show=False):
     print("Samples by suite  " + ", ".join(f"{s} {n}" for s, n in by_suite.items()))
     for name, reason in plan["skipped"].items():
         print(f"Excluded {name} — {reason}")
+    # Profiles that do not apply to some suites leave those cells out, not the whole case.
+    suites = dict.fromkeys(name.split("/")[0] for name in plan["questions"] if not name.startswith("triggers/"))
+    for profile in plan["profiles"]:
+        for suite in suites:
+            if reason := omission(profile, suite, plan["sentences"]):
+                print(f"Omitted {profile} for {suite} — {reason}")
     if show:
         for name, prompts in plan["questions"].items():
             for style in (["natural"] if name.startswith("triggers/") else plan["styles"]):
                 print(f"\n[{name} · {style}]\n{prompts[style]}")
+                if (suite := name.split("/")[0]) in plan["sentences"]:
+                    print(f"\n[{name} · sentence · {style}]\n{plan['sentences'][suite]}\n\n{prompts[style]}")
 
 
 def main(argv=None):

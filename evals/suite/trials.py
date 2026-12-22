@@ -43,7 +43,8 @@ class Options:
 
 
 def runner_identity(case):
-    paths = [*sorted((EVALS / "suite").glob("*.py")), EVALS / "requirements.txt",
+    paths = [*sorted((EVALS / "suite").glob("*.py")), *sorted((EVALS / "suite").glob("*.sh")),
+             EVALS / "requirements.txt",
              EVALS / "harness_eval.py", *sorted(case.directory.glob("*.*"))]
     if case.hidden.is_file():
         paths.append(case.hidden)
@@ -91,6 +92,12 @@ def trial(case, options):
             "error": error, "passed": None if error else all(checks.values()),
         }
         del record["sent_prompt"]
+        if case.turns:
+            record["turns"] = ws.followups  # The follow-up messages as sent, after the prompt.
+        else:
+            del record["replies"], record["turn_changes"]  # Single-turn rows keep their keys.
+        if case.remote:
+            record.update(remote=evidence.remote, gh_calls=evidence.gh_calls)
         if case.skill == "triggers":
             from evals.triggers.graders import observations
             record.update(observations(evidence))

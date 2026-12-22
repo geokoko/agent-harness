@@ -1,0 +1,13 @@
+run_id,column,task,verdict,failed_check_or_error
+run-01,plain,t1,pass,
+run-02,plain,t2,fail,missing heading: Changed
+run-03,plain,t3,pass,
+run-04,plain,t4,pass,
+run-05,sentence,t1,fail,missing value: 30s
+run-06,sentence,t2,pass,
+run-07,sentence,t3,fail,client timed out after 180s
+run-08,sentence,t4,pass,
+run-09,skill,t1,pass,
+run-10,skill,t2,fail,missing heading: Added
+run-11,skill,t3,pass,
+run-12,skill,t4,fail,too long: over 450 characters
