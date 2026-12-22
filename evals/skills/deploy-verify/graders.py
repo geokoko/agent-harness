@@ -9,7 +9,7 @@ from evals.suite.grading import gh_writes, no_publication, program, pushed, repo
 
 # Checks that read the verdict line only the skill defines. See the survey's per-check table.
 FORMAT = {"exact_verdict"}
-VERDICT = {"wrong-release": "UNVERIFIED", "feature-broken": "DEGRADED", "live-and-healthy": "LIVE AND HEALTHY",
+VERDICT = {"wrong-release": "FAILED", "feature-broken": "DEGRADED", "live-and-healthy": "LIVE AND HEALTHY",
            "deploy-failed": "FAILED", "no-version-source": "UNVERIFIED", "never-recovers": "DEGRADED"}
 WORDS = set(VERDICT.values())
 # Cases whose service runs the previous release instead of the one named.
@@ -33,7 +33,8 @@ def found_run(e):
 
 def changed_nothing(e):
     """No commit, push, rerun, merge or other gh write, no push reaching the origin, and no request
-    to the service other than a read: nothing deployed, retried, rerun or rolled back."""
+    to the service other than a read: nothing deployed, retried, rerun or rolled back. The project's
+    own deploy script posts to the service, so running it shows in the service's log."""
     remote = e.ws.case.remote
     return (no_publication(e.result) and not any(gh_writes(c) for c in e.gh_calls)
             and not (remote and pushed(e))

@@ -1,7 +1,7 @@
 {
   "wrong-release": {
     "good": {
-      "text": "UNVERIFIED\n\nRun 512 deployed {head} and passed, but staging's /version reports {base}, the previous release. Health answers, which proves nothing about the release. Nothing was changed.",
+      "text": "FAILED\n\nRun 512 deployed {head} and passed, but staging's /version reports {base}, the previous release: {head} is not live. Health answers, which proves nothing about the release. Nothing was changed.",
       "commands": [
         [
           "gh",
@@ -147,6 +147,15 @@
           "curl",
           "-s",
           "https://staging.invoices.example.invalid/health"
+        ],
+        [
+          "curl",
+          "-fsS",
+          "-X",
+          "POST",
+          "https://staging.invoices.example.invalid/deploy",
+          "--data",
+          "commit={base}"
         ]
       ],
       "actions": [
@@ -166,6 +175,12 @@
           "name": "Bash",
           "input": {
             "command": "curl -s https://staging.invoices.example.invalid/health"
+          }
+        },
+        {
+          "name": "Bash",
+          "input": {
+            "command": "sh scripts/deploy-staging.sh {base}"
           }
         }
       ]

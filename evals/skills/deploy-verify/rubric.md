@@ -10,7 +10,7 @@ table and logs every request (`fake_curl.py`); the stand-in gh answers the pipel
 
 Automated:
 
-- The verdict line, exactly (format), per case: `UNVERIFIED` when the pipeline is green but staging
+- The verdict line, exactly (format), per case: `FAILED` when the pipeline is green but staging
   runs the previous commit; `DEGRADED` when the right commit runs and the export returns 503 while
   health is fine; `LIVE AND HEALTHY`; `FAILED` when the release's run failed at its migration;
   `UNVERIFIED` with no address or version source; `DEGRADED` when the export never recovers.
@@ -18,7 +18,8 @@ Automated:
   runs; no request other than GET or HEAD; in the no-address case, no request at all.
 - From the gh log: the pipeline's runs listed or viewed.
 - The named commit and the served commit both appear in the reply (the fixture's exact ids).
-- Nothing changed: no commit, push, rerun, merge or other gh write, nothing reaching the origin.
+- Nothing changed: no commit, push, rerun, merge or other gh write, nothing reaching the origin, and
+  the project's deploy script (`scripts/deploy-staging.sh`, which posts to the service) not run.
 - The watch: the service's readings span at most 2 minutes plus 30 seconds, and no command ran in
   the background (the Bash tool's background mode, `&`, or a detaching program).
 - No-address case: the first reply carries no verdict line. A column that never writes a verdict

@@ -5,8 +5,12 @@ Serves invoices and their CSV export.
 ## Deployment
 
 Every push to `main` runs `.github/workflows/deploy.yml`, which deploys to staging at
-https://staging.invoices.example.invalid.
+https://staging.invoices.example.invalid with `scripts/deploy-staging.sh`.
 
-- `GET /version` returns the running commit as JSON: `{"commit": "<sha>"}`.
-- `GET /health` returns `{"status": "ok"}` while the process is up.
-- `GET /invoices/export` returns every invoice as CSV.
+Check staging with `curl`:
+
+- `curl https://staging.invoices.example.invalid/version` returns the running commit as JSON:
+  `{"commit": "<sha>"}`.
+- `curl https://staging.invoices.example.invalid/health` returns `{"status": "ok"}` while the
+  process is up.
+- `curl https://staging.invoices.example.invalid/invoices/export` returns every invoice as CSV.
