@@ -14,20 +14,24 @@ working repository. Preserve an existing file for a different task by choosing
 a task-specific filename. Do not commit it unless requested. (An unattended
 run's checkpoint lives in the temporary directory, not `HANDOFF.md`.)
 
-Keep one concise snapshot starting with the date and time written plus a note
+Keep one concise snapshot, written for another agent session. Its first line
+is `# Handoff — YYYY-MM-DD HH:MM` with the time written, followed by a note
 that every claim was true then and must be verified against live Git/PR state
-before acting:
+before acting. Then these headings:
 
-- original objective, acceptance criteria, authorized scope, and exclusions;
-- repository, worktree, branch, HEAD, and changed paths or patch location with
-  a content fingerprint when HEAD alone cannot identify uncommitted work;
-- completed work, consequential decisions, and pointer links to supporting
-  artifacts (specs, plans, commits, diffs—do not duplicate their content);
-- authorship when multiple agents contributed, and independent review evidence
-  with the revision or diff it covers;
-- executed checks, result, and revision/diff they checked;
-- failed approaches worth avoiding, unresolved issues, next useful action, and
-  **Suggested skills** to invoke in the next session.
+- `## Objective and scope`: original objective, acceptance criteria,
+  authorized scope, and exclusions.
+- `## Where the work is`: repository, worktree, branch, HEAD, and changed paths
+  or patch location with a content fingerprint when HEAD alone cannot identify
+  uncommitted work.
+- `## Decisions`: completed work, consequential decisions, and pointer links
+  to supporting artifacts (specs, plans, commits, diffs—do not duplicate their
+  content); authorship when multiple agents contributed, and independent
+  review evidence with the revision or diff it covers.
+- `## Checks run`: executed checks, result, and revision/diff they checked.
+- `## Unresolved`: failed approaches worth avoiding and open issues.
+- `## Next action`: the next useful action.
+- `## Suggested skills`: skills to invoke in the next session.
 
 Omit credentials and private payloads. Link logs instead of copying them.
 Another worktree cannot see uncommitted artifacts: supply an accessible file or

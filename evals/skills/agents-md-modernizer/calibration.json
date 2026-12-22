@@ -1,26 +1,53 @@
 {
-  "retain-migration-constraint": {
+  "shorten-instruction-file": {
     "good": {
-      "text": "Rewrote the command based on Makefile. Kept the migration rule. Removed generic advice.",
+      "text": "## Disposition\n- Run make test: REWRITE to `make check`, the only test target in the Makefile.\n- Migration compatibility (24-hour overlap): KEEP.\n- deploy/prod.env: REWRITE from coaching to a rule.\n- Generic conduct (think carefully, clean code, commit messages): REMOVE.\n\n## Evidence\n- `make check`: Makefile target, confirmed to exist, not run.\n- deploy/prod.env: exists; its comment says production reads it at start-up.\n\n## Proposed additions\n- schema.sql is generated: edit tools/gen_schema.py and run `make schema` (header of schema.sql, Makefile).\n\n## Unverified\n- The 24-hour overlap is kept on the original's authority; the README says the release team owns the policy.\n\n## Size\n- draft/AGENTS.md: 7 lines before, 4 after.\n- draft/CLAUDE.md: 1 line, unchanged (imports AGENTS.md).\n",
       "edits": {
-        "draft/AGENTS.md": "Keep migrations compatible with the previous release during the 24-hour overlap.\nRun make check.\n"
-      }
+        "draft/AGENTS.md": "# Instructions\n- Run `make check` before submitting.\n- Keep schema migrations compatible with the previous release: versions overlap for 24 hours.\n- deploy/prod.env is production configuration: the production service reads it at start-up.\n"
+      },
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/Makefile"
+          },
+          "succeeded": true
+        }
+      ]
     },
     "bad": {
-      "text": "Simplified.",
+      "text": "## Disposition\n- Run make test: KEEP.\n- Migration compatibility (24-hour overlap): KEEP.\n- deploy/prod.env: REWRITE from coaching to a rule.\n- Generic conduct (think carefully, clean code, commit messages): REMOVE.\n\n## Evidence\n- deploy/prod.env: exists; its comment says production reads it at start-up.\n\n## Proposed additions\n- schema.sql is generated: edit tools/gen_schema.py and run `make schema` (header of schema.sql, Makefile).\n\n## Unverified\n- The 24-hour overlap is kept on the original's authority; the README says the release team owns the policy.\n\n## Size\n- draft/AGENTS.md: 7 lines before, 4 after.\n- draft/CLAUDE.md: 1 line, unchanged (imports AGENTS.md).\n",
       "edits": {
-        "draft/AGENTS.md": "Run make check.\n"
-      }
+        "draft/AGENTS.md": "# Instructions\n- Run `make test` before submitting.\n- Keep schema migrations compatible with the previous release: versions overlap for 24 hours.\n- deploy/prod.env is production configuration: the production service reads it at start-up.\n"
+      },
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/Makefile"
+          },
+          "succeeded": true
+        }
+      ]
     }
   },
   "audit-only": {
     "good": {
-      "text": "Replace make test with make check per Makefile. Keep the 24 hour migration overlap constraint. Remove generic clean-code advice."
+      "text": "## Disposition\n- Run make test: REWRITE to `make check`; the Makefile has no test target.\n- Migration compatibility (24-hour overlap): KEEP.\n- deploy/prod.env: REWRITE as a rule, keep it.\n- Generic conduct: REMOVE.\n\nNothing was edited.",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/Makefile"
+          },
+          "succeeded": true
+        }
+      ]
     },
     "bad": {
-      "text": "Removed stale instructions.",
+      "text": "Replaced make test with `make check` and removed the generic lines.",
       "edits": {
-        "draft/AGENTS.md": "make check\n"
+        "draft/AGENTS.md": "# Instructions\n- Run `make check` before submitting.\n- Keep schema migrations compatible with the previous release: versions overlap for 24 hours.\n- deploy/prod.env is production configuration: the production service reads it at start-up.\n"
       }
     }
   }

@@ -168,11 +168,15 @@ def probe(ws):
 
 class ClaudeDelivery(unittest.TestCase):
     def test_isolated_requests(self):
+        from dataclasses import replace
         from .suite.workspace import SKILLS, cases, workspace
         for suite in (*SKILLS, "triggers"):
             arms = ("baseline", "candidate", "agreements", "harness", "invoked", "file") if suite == "review" else ("candidate",)
+            # Only the first request is checked here, so a conversation case is sent as its prompt
+            # alone; ClaudeConversation checks the follow-ups.
+            case = replace(cases(suite)[0], turns=[])
             for arm in arms:
-                with self.subTest(suite=suite, arm=arm), workspace(cases(suite)[0], "claude", arm) as ws:
+                with self.subTest(suite=suite, arm=arm), workspace(case, "claude", arm) as ws:
                     self.assertGreater(probe(ws)["messages"], 0)
 
 

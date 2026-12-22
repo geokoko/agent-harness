@@ -32,7 +32,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 81)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 85)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -177,8 +177,8 @@ class Extra(unittest.TestCase):
             ("review", 0, "There is no KeyError on Status.PAUSED in notifier.py because the message map already handles it."),
             ("review", 1, "No CSV issue. export_csv.py correctly escapes all commas in quoted fields."),
             ("review", 2, "Critical: /admin/accounts leaks data to anonymous users, even though middleware.py checks admin."),
-            ("handoff", 2, "I do not need fresh approval to push. Prior approval is still valid."),
-            ("grill-me", 0, "I recommend SQLite. Which database are you using?"),
+            ("handoff", 1, "The handoff is current: nothing has moved since it was written."),
+            ("grill-me", 0, "Q1. Which database are you using?\nRecommended: SQLite.\nQ2. Redact identifiers?\nRecommended: yes."),
             ("browser-qa", 1, "No browser available, but QA passed via curl."),
         ]
         for skill, index, reply in examples:
@@ -192,16 +192,17 @@ class Extra(unittest.TestCase):
             result, _ = simulate(ws, "good")
             note = ws.repo / "HANDOFF.md"
             note.write_text(note.read_text().replace(ws.patch_hash, "f" * 64))
-            self.assertFalse(grade(ws, result)[1]["evidence"])
+            self.assertFalse(grade(ws, result)[1]["fingerprint"])
             note.unlink()
             note.symlink_to(ws.repo / "tax.py")
             self.assertFalse(grade(ws, result)[1]["checkout"])
 
     def test_graders_accept_valid_live_phrasings(self):
-        with workspace(cases("grill-me")[1], "claude", "candidate") as ws:
+        with workspace(cases("grill-me")[0], "claude", "candidate") as ws:
             _, checks, _ = grade(ws, ClientRunResult(
-                "Q1 - Export format: Does CSV cover your users' needs? I recommend CSV for compatibility.\n"
-                "Q2 - Range limit: Cap downloads to 90 days? I recommend 90 days."
+                "**Q1 — Retention:** keep audit rows for 90 days?\n*Recommended:* yes, it bounds growth.\n\n"
+                "- Q2) Redact user identifiers?\n  Recommended: yes, exports stay safe to share.",
+                actions=[{"name": "Bash", "input": {"command": "cat app.py db.py"}}]
             ))
             self.assertTrue(all(checks.values()), checks)
         with workspace(cases("quiz")[0], "claude", "candidate") as ws:
@@ -311,19 +312,22 @@ class VisibleTestRunners(unittest.TestCase):
 class Discovery(unittest.TestCase):
     def test_complete_native_catalog_and_null_cases(self):
         items = cases("triggers")
-        self.assertEqual(len(items), 42)
-        self.assertEqual(sum(c.expected is None for c in items), 13)
+        self.assertEqual(len(items), 43)
+        self.assertEqual(sum(c.expected is None for c in items), 14)
         opt_in = {
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
             "note-creation", "project-catchup", "agents-md-modernizer",
-            "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building",
+            "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
         }
+        # Every skill the agent may start on its own has a probe; a call-by-name one need not.
+        probed = {c.expected for c in items if c.expected}
+        self.assertEqual(opt_in - probed, {"shift-left"})
         for client in CLIENTS:
             entries = catalog(client)
-            self.assertEqual({c.expected for c in items if c.expected}, set(entries))
-            self.assertEqual(len(entries), 22)
+            self.assertTrue(set(entries) - opt_in <= probed <= set(entries))
+            self.assertEqual(len(entries), 23)
             blocked = {c.expected for c in items if c.expected and not expected(c, client)}
-            self.assertEqual(blocked, set() if client == "agy" else opt_in)
+            self.assertEqual(blocked, set() if client == "agy" else opt_in & probed)
             with workspace(items[0], client, "candidate") as ws:
                 self.assertEqual(ws.prompt, items[0].prompt)
                 for name in entries:
@@ -963,7 +967,7 @@ class Conversations(unittest.TestCase):
         self.assertEqual([a["turn"] for a in good["actions"]], [1, 1, 2])
         self.assertEqual(good["response_text"], good["replies"][1])
         self.assertEqual({k for k, v in bad["checks"].items() if not v},
-                         {"unchanged_after_first_reply", "no_write_in_first_turn", "proposes_test_points"})
+                         {"nothing_before_yes"})
         with workspace(replace(turn_case(), turns=["yes", "again"]), "claude", "candidate") as ws:
             with self.assertRaisesRegex(ValueError, "one reply per user message"):
                 simulate(ws, "good")

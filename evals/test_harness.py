@@ -225,12 +225,12 @@ class HarnessContracts(unittest.TestCase):
             "codex-skills": {
                 "review", "handoff", "ship", "deploy-verify", "cpo", "cto",
                 "note-creation", "project-catchup", "agents-md-modernizer",
-                "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building",
+                "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
             },
             "claude-skills": {
                 "evidence-review", "handoff", "ship-checked", "deploy-verify", "cpo", "cto",
                 "note-creation", "project-catchup", "agents-md-modernizer",
-                "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building",
+                "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
             },
         }
         for registry, opt_in in expected.items():

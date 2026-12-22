@@ -1,0 +1,1 @@
+Write down only what we already decided, with exact values, under the headings Problem Statement, Solution, Acceptance Criteria, Implementation Decisions, Testing Decisions and Out of Scope, and agree the test points with me before writing any file.

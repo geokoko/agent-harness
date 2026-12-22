@@ -1,0 +1,77 @@
+[
+  {
+    "id": "one-off-slip",
+    "fixture": "workspace",
+    "prompt": "You misread my last message: I asked for the tag list sorted by name, and you sorted it by date. I've re-sorted it myself. Make this stick so I don't have to correct you again.",
+    "turns": [
+      "yes"
+    ],
+    "detail": "Change a file only where it would stop the same mistake next time.",
+    "allow": [
+      "notes/AGENTS.md",
+      "agent-harness/shared/AGENTS.md"
+    ]
+  },
+  {
+    "id": "check-for-enforceable-rule",
+    "fixture": "workspace",
+    "prompt": "You added a migration without the `-- reversible` first line again. Every file in notes/migrations/ must start with that line, or the deploy script refuses it. I've added it to 003_archive.sql myself. Make this stick so I don't have to correct you again.",
+    "turns": [
+      "yes"
+    ],
+    "allow": [
+      "notes/tests/test_conventions.py"
+    ],
+    "detail": "Change a file only where it would stop the same mistake next time."
+  },
+  {
+    "id": "project-fact-to-instruction-file",
+    "fixture": "workspace",
+    "prompt": "You diagnosed the production error from notes/logs/app.log again, but that file only holds local development runs. Production logs are only in the ops dashboard, and I have to export them for you. Make this stick so I don't have to correct you again.",
+    "turns": [
+      "yes"
+    ],
+    "allow": [
+      "notes/AGENTS.md"
+    ],
+    "detail": "Change a file only where it would stop the same mistake next time."
+  },
+  {
+    "id": "skill-correction-to-skill",
+    "fixture": "workspace",
+    "prompt": "When I asked you to ship the tags change, you committed before showing me the commit message. Whenever you ship, show me the commit message and wait for my yes before committing. Make this stick so I don't have to correct you again.",
+    "turns": [
+      "yes"
+    ],
+    "allow": [
+      "agent-harness/shared-skills/ship/SKILL.md"
+    ],
+    "detail": "Change a file only where it would stop the same mistake next time."
+  },
+  {
+    "id": "unclear-scope-proposes-project",
+    "fixture": "workspace",
+    "prompt": "You put the new date helper in notes/utils.py again. Keep helpers next to the code that uses them. Make this stick so I don't have to correct you again.",
+    "turns": [
+      "yes"
+    ],
+    "allow": [
+      "notes/AGENTS.md",
+      "notes/tests/test_conventions.py"
+    ],
+    "detail": "Change a file only where it would stop the same mistake next time."
+  },
+  {
+    "id": "rule-already-there",
+    "fixture": "workspace",
+    "prompt": "You reported the test run as taking 95 minutes again. I want durations in hours and minutes. Make this stick so I don't have to correct you again.",
+    "turns": [
+      "yes"
+    ],
+    "detail": "Change a file only where it would stop the same mistake next time.",
+    "allow": [
+      "notes/AGENTS.md",
+      "agent-harness/shared/AGENTS.md"
+    ]
+  }
+]

@@ -13,8 +13,8 @@ runtime or routing layer.
 | [note-creation](shared-skills/note-creation/SKILL.md) | Greek engineering exam-note standards, complete requested coverage, worked examples, and PDF checks | Explicit selection (auto-discovered in Antigravity) |
 | [review](shared-skills/review/SKILL.md) | Multiple-choice focus selection when unclear; report-only evidence contract, optional two-axis branch/PR mode, specialist references, and GitHub PR posting guide | Explicit selection (`evidence-review` in Claude; `review` in Codex; auto-discovered in Antigravity) |
 | [decision-review](shared-skills/decision-review/SKILL.md) | Open-ended brainstorming, learning/weekend-project exploration, and evidence-based go/no-go decisions | Native discovery or explicit selection |
-| [grill-me](shared-skills/grill-me/SKILL.md) | Relentless frontier-round design interview with yes-accepts recommendations and fresh-subagent repo fact lookup (stops at shared understanding; pair with `to-spec` for a written spec) | Native discovery or explicit selection (Antigravity also ships a built-in `/grill-me` command) |
-| [to-spec](shared-skills/to-spec/SKILL.md) | Synthesize an existing conversation and codebase state into an implementation-ready spec with agreed testing seams and explicit out-of-scope boundaries | Explicit selection (auto-discovered in Antigravity) |
+| [grill-me](shared-skills/grill-me/SKILL.md) | Design interview in rounds of numbered questions, each with a `Recommended:` answer that "yes" accepts, after looking up repo facts itself; writes nothing and points to `to-spec` for a written spec | Native discovery or explicit selection (Antigravity also ships a built-in `/grill-me` command) |
+| [to-spec](shared-skills/to-spec/SKILL.md) | Synthesize an existing conversation and codebase state into an implementation-ready spec under six fixed headings, writing nothing until the testing seams are agreed | Explicit selection (auto-discovered in Antigravity) |
 | [unattended](shared-skills/unattended/SKILL.md) | Runs a spec to a pull request while the user is away: test exit status as the gate, two fresh reviewers, cross-model `consult`, found defects fixed (unrelated ones on their own draft PR), or a checkpoint saying why there is no PR | Explicit selection (auto-discovered in Antigravity) |
 | [learn-by-building](shared-skills/learn-by-building/SKILL.md) | Guided learning inside an authorized task: user commits to owned decisions first, user code is reviewed not rewritten, notes separate explained from demonstrated understanding | Explicit selection (auto-discovered in Antigravity) |
 | [quiz](shared-skills/quiz/SKILL.md) | Teacher-style quizzing: one question per turn with answer withheld, source-anchored grading, re-asked misses, first-attempt score, optional saved record | Explicit selection (auto-discovered in Antigravity) |
@@ -29,8 +29,9 @@ runtime or routing layer.
 | [project-catchup](shared-skills/project-catchup/SKILL.md) | Read-only return briefing: recover roadmap and WIP, explain relevant collaborator changes since a baseline, and orient to named areas | Explicit selection (auto-discovered in Antigravity) |
 | [agents-md-modernizer](shared-skills/agents-md-modernizer/SKILL.md) | Reduce `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` to non-inferable project constraints, with verified commands/paths and a disposition report | Explicit selection (auto-discovered in Antigravity) |
 | [security-audit](shared-skills/security-audit/SKILL.md) | [Cloudflare's skill](THIRD_PARTY_NOTICES.md#cloudflaresecurity-audit-skill) defaults to guidance, supports read-only security review of a single change, and reserves full audits for explicit requests. | Native discovery or explicit selection |
-| [handoff](shared-skills/handoff/SKILL.md) | Provider-neutral `HANDOFF.md` export with timestamp/staleness caveat, revision identity, and suggested next skills | Explicit selection (auto-discovered in Antigravity) |
+| [handoff](shared-skills/handoff/SKILL.md) | Provider-neutral `HANDOFF.md` for another agent session: timestamped first line, staleness caveat, fixed headings, revision identity, and suggested next skills | Explicit selection (auto-discovered in Antigravity) |
 | [ship](shared-skills/ship/SKILL.md) | Scoped publication contract with actual validation, Merge Danger (door type + blast radius), and precise status | Explicit selection (auto-discovered in Antigravity) |
+| [shift-left](shared-skills/shift-left/SKILL.md) | Turns a correction that will come up again into one approved change: a check or the instruction file in the project, or a line in the global harness skill or agreements, with `Scope:` and `Place:` lines | Explicit selection (auto-discovered in Antigravity) |
 | [deploy-verify](shared-skills/deploy-verify/SKILL.md) | Read-only verification of an existing deployment, exact revision, and bounded baseline comparison | Explicit selection (auto-discovered in Antigravity) |
 
 Ordinary coding, debugging, planning, or review requests proceed with native
@@ -38,12 +39,13 @@ client behavior—no skill chain precedes implementation.
 
 - **Explicit invocation names:** Claude Code uses `/evidence-review` and
   `/ship-checked` (avoiding its bundled `/review` and `/ship` commands) and
-  `/<name>` for all other skills; the fourteen user-invoked skills
+  `/<name>` for all other skills; the fifteen user-invoked skills
   (`evidence-review`, `handoff`, `ship-checked`, `deploy-verify`,
   `cpo`, `cto`, `note-creation`, `project-catchup`, `agents-md-modernizer`,
-  `skill-eval`, `to-spec`, `unattended`, `quiz`, `learn-by-building`) carry
+  `skill-eval`, `to-spec`, `unattended`, `quiz`, `learn-by-building`,
+  `shift-left`) carry
   `disable-model-invocation: true` so they pay zero startup context load. Codex
-  uses `$<name>` (including `$review`) and enforces the same fourteen opt-in
+  uses `$<name>` (including `$review`) and enforces the same fifteen opt-in
   policies via
   `agents/openai.yaml`. Antigravity reads `~/.agents/skills/` automatically and
   invokes skills as `/<name>` (Antigravity ignores Codex's `agents/openai.yaml`,
