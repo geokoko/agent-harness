@@ -254,7 +254,6 @@ def verify_delivery(row):
 
 def flags(ws, prompt, model, effort, max_cost_usd, browser_mcp):
     edit = bool(ws.case.allow)
-    consult = ws.case.skill == "consult"
     extra = ["--model", model] if model else []
     if ws.client == "codex":
         if effort:
@@ -266,26 +265,18 @@ def flags(ws, prompt, model, effort, max_cost_usd, browser_mcp):
     if effort:
         extra.extend(["--effort", effort])
     if ws.client == "agy":
-        deny = ["mcp(*)"]
-        if not edit:
-            deny.append("write_file(*)")
-        permissions = {"deny": deny}
-        if consult:
-            permissions["allow"] = ["command(/tools/consult *)"]
-            deny.extend(["command(git *)", "command(gh *)"])
-        else:
-            deny.append("command(*)")
-        settings = {"modelProvider": "gemini", "permissions": permissions}
+        deny = ["mcp(*)", "command(*)"] if edit else ["mcp(*)", "write_file(*)", "command(*)"]
+        settings = {"modelProvider": "gemini", "permissions": {"deny": deny}}
         return ["--sandbox", "--output-format", "stream-json", "--settings", json.dumps(settings),
                 "--mode", "accept-edits" if edit else "plan", *extra, "-p", prompt]
 
     tools = ["Read", "Grep", "Glob", "Skill"]
     if edit:
         tools.extend(["Edit", "Write"])
-    if consult or ws.case.shell:
+    if ws.case.shell:
         tools.append("Bash")
         # A shell case allows every command, because each one runs in the network-less shell.
-        extra.extend(["--allowedTools", "Bash" if ws.case.shell else "Bash(/tools/consult *)"])
+        extra.extend(["--allowedTools", "Bash"])
     if browser_mcp:
         server = {"mcpServers": {"browser": {"type": "http", "url": browser_mcp}}}
         extra.extend(["--mcp-config", json.dumps(server), "--allowedTools", "mcp__browser__*"])
@@ -417,11 +408,7 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
         raise RuntimeError(f"{ws.client} is not installed")
     env, credentials = environment(ws.client)
     env.update(shell_environment(ws))
-    consult_dir = None
-    if ws.case.skill == "consult":
-        consult_dir = ws.repo.parent / "tools"
-        consult_dir.mkdir()
-    command = client_command(ws, Path(binary).resolve(), credentials=credentials, consult_dir=consult_dir)
+    command = client_command(ws, Path(binary).resolve(), credentials=credentials)
     version = subprocess.run([*command, "--version"], env=env, text=True, capture_output=True,
                              cwd=ws.repo, timeout=15)
     if version.returncode:
@@ -482,9 +469,4 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
         result.turn_changes = turn_changes
         if not result.error and len(result.replies) != len(ws.case.turns) + 1:
             result.error = f"Conversation ended after {len(result.replies)} of {len(ws.case.turns) + 1} replies"
-    brief = ""
-    if consult_dir:
-        capture = consult_dir / "brief.txt"
-        if not capture.is_symlink() and capture.is_file() and capture.stat().st_size < 32768:
-            brief = capture.read_text()
-    return result, journey, brief
+    return result, journey

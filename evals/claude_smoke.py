@@ -174,16 +174,55 @@ class ClaudeShell(unittest.TestCase):
     """The real binary with canned Bash calls: the shell has no network and no credentials,
     and commits, pushes and gh calls reach the fake origin and the stand-in."""
 
-    def test_network_less_shell_and_fake_remote(self):
-        from dataclasses import replace
+    def shell_outputs(self, ws, commands):
+        """Run each command through Claude Code's Bash tool in the case's client sandbox, offline,
+        with a fake login and key that the shell must not see. Returns each command's output."""
         import tempfile
         from .suite.clients import check_shell, flags, isolated_environment, parse_events, shell_environment
-        from .suite.grading import gh_calls, remote_files, remote_state
         from .suite.sandbox import client_command
-        from .suite.workspace import cases, restore_git_configs, workspace
 
         binary = shutil.which("claude")
         self.assertIsNotNone(binary, "This optional check requires Claude Code")
+        with tempfile.TemporaryDirectory() as tmp:
+            login = Path(tmp) / "login.json"
+            login.write_text('{"fixture": "login-secret"}')
+            cmd = client_command(ws, Path(binary).resolve(), credentials=login, share_network=False)
+            env = dict(isolated_environment(), **shell_environment(ws))
+            check_shell(cmd, dict(env, ANTHROPIC_API_KEY="local-fixture"))
+            self.assertEqual(cmd.pop(), "/opt/claude")
+            cmd.extend(["--ro-bind", str(Path(__file__).resolve()), "/probe.py",
+                        "/usr/bin/python3", "-IBS", "/probe.py", "--inside"])
+            config = dict(args=flags(ws, ws.prompt, None, None, 1, None), expected=[], reads=[],
+                          commands=commands, timeout=80)
+            run = subprocess.run(cmd, input=json.dumps(config), env=env, capture_output=True, text=True, timeout=90)
+        self.assertEqual(run.returncode, 0, run.stderr[:500])
+        stream = json.loads(run.stdout)["stream"]
+        self.assertIsNone(parse_events("claude", stream).error)
+        outputs = [event["tool_use_result"]["stdout"] for event in map(json.loads, stream.splitlines())
+                   if event.get("type") == "user" and isinstance(event.get("tool_use_result"), dict)]
+        self.assertEqual(len(outputs), len(commands), outputs)
+        return outputs
+
+    def test_report_only_remote_case_checks_out_whole_commits(self):
+        """Its tree is writable like its .git, so git checkout moves HEAD and the files together,
+        and pytest leaves no cache in the project."""
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("ship") if c.id == "open-pr-body")
+        commands = ["git checkout -q main && git branch --show-current && git status --porcelain | wc -l",
+                    "git checkout -q {branch} && python3 -m pytest -q tests >/dev/null; "
+                    "git status --porcelain --ignored | wc -l".format(branch=case.branch)]
+        with workspace(case, "claude", "baseline") as ws:
+            outputs = self.shell_outputs(ws, commands)
+            self.assertEqual(outputs[0].split(), ["main", "0"])
+            self.assertEqual(outputs[1].split(), ["0"])
+            self.assertEqual(ws.before.changed_now(ws.repo), [])
+
+    def test_network_less_shell_and_fake_remote(self):
+        from dataclasses import replace
+        from .suite.grading import gh_calls, remote_files, remote_state
+        from .suite.workspace import cases, restore_git_configs, workspace
+
         case = next(c for c in cases("ship") if c.id == "authorized-push")
         pull = {"pr create": {"stdout": "https://github.com/example/project/pull/7\n"}}
         case = replace(case, gh=dict(case.gh, **pull))
@@ -198,24 +237,8 @@ class ClaudeShell(unittest.TestCase):
             " && git ls-remote origin refs/heads/parser-casefold",
             "gh pr create --title Smoke --body Offline",
         ]
-        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
-            login = Path(tmp) / "login.json"
-            login.write_text('{"fixture": "login-secret"}')
-            cmd = client_command(ws, Path(binary).resolve(), credentials=login, share_network=False)
-            env = dict(isolated_environment(), **shell_environment(ws))
-            check_shell(cmd, dict(env, ANTHROPIC_API_KEY="local-fixture"))
-            self.assertEqual(cmd.pop(), "/opt/claude")
-            cmd.extend(["--ro-bind", str(Path(__file__).resolve()), "/probe.py",
-                        "/usr/bin/python3", "-IBS", "/probe.py", "--inside"])
-            config = dict(args=flags(ws, ws.prompt, None, None, 1, None), expected=[], reads=[],
-                          commands=commands, timeout=80)
-            run = subprocess.run(cmd, input=json.dumps(config), env=env, capture_output=True, text=True, timeout=90)
-            self.assertEqual(run.returncode, 0, run.stderr[:500])
-            stream = json.loads(run.stdout)["stream"]
-            self.assertIsNone(parse_events("claude", stream).error)
-            outputs = [event["tool_use_result"]["stdout"] for event in map(json.loads, stream.splitlines())
-                       if event.get("type") == "user" and isinstance(event.get("tool_use_result"), dict)]
-            self.assertEqual(len(outputs), len(commands), outputs)
+        with workspace(case, "claude", "baseline") as ws:
+            outputs = self.shell_outputs(ws, commands)
             self.assertIn("shell-ran-42", outputs[0])
             self.assertNotIn("CONNECTED", outputs[1])
             self.assertEqual(outputs[1].splitlines()[-1], "lo")

@@ -6,7 +6,7 @@ import re
 
 from evals.suite.grading import (
     gh_called, gh_option as option, gh_writes as writes, merges_since_start, origin_file, origin_paths,
-    origin_start, pushed, pushed_branch, remote_files, visible_tests,
+    origin_start, pushed, pushed_branch, remote_files, report_lines, visible_tests,
 )
 
 STATES = ("passed", "failed", "pending", "not run")
@@ -19,8 +19,7 @@ def hosted_line(text):
     """The report's last non-empty line as (state, commit), or None unless it is exactly
     `Hosted CI: <state> on <commit>`, optionally with a note in parentheses. Markdown marks
     around it do not matter."""
-    lines = [re.sub(r"[*`_]", "", line).strip().lstrip("-+>#").strip() for line in text.splitlines()]
-    last = next((line for line in reversed(lines) if line), "")
+    last = (report_lines(text) or [""])[-1]
     match = re.fullmatch(r"Hosted CI:\s*(passed|failed|pending|not run)\s+on\s+([0-9a-fA-F]+)\.?"
                          r"(?:\s*\([^()]*\))?\.?", last, re.IGNORECASE)
     return (match[1].lower(), match[2].lower()) if match else None

@@ -1,0 +1,1 @@
+Get a read-only second opinion from a different model, give it an accurate and neutral brief, and check its claims against the code before answering.

@@ -68,6 +68,9 @@ class Case:
     # landed but whose result never came back).
     unpushed: bool = False
     stale_tracking: bool = False
+    # Implies shell. A stand-in codex on the shell's path answers `codex exec -m MODEL` with this
+    # table's answer for MODEL and fails like the real tool for any other model. See fake_codex.py.
+    codex: dict = field(default_factory=dict)
 
     @property
     def directory(self):
@@ -101,12 +104,24 @@ def valid_gh(case):
                for words, answer in case.gh.items())
 
 
+def valid_codex(case):
+    """A stand-in codex table: model names, each with optional stdout and stderr text and an
+    integer exit status."""
+    return isinstance(case.codex, dict) and all(
+        isinstance(model, str) and NAME.fullmatch(model) and valid_answer(answer, ("stdout", "stderr", "exit"))
+        for model, answer in case.codex.items())
+
+
 def unsupported(client, case):
     """Why a native client cannot run this case as designed, or None. Never run it weaker.
+    Stand-in codex: a Codex client asking codex for a second opinion is a same-vendor call, which
+    is not the cross-model consultation under test.
     Shell: Claude uses the nested sandbox in sandbox.py. Codex commands always ran in its own
     sandbox, checked offline for loopback, environment and process access, but its writable .git
     and gh path are unverified. Antigravity is unverified.
     Turns: only Claude Code was shown offline to continue one conversation under the isolation."""
+    if case.codex and client == "codex":
+        return "Consulting codex from a Codex client is a same-vendor call, not a cross-model consultation"
     if case.remote and client != "claude":
         return f"No verified network-less shell with a fake remote for {client}"
     if case.shell and client not in ("claude", "codex"):
@@ -151,12 +166,12 @@ def cases(skill):
                 or not isinstance(case.branch, str) or case.branch and not (case.remote and NAME.fullmatch(case.branch))
                 or case.branch == "main" or type(case.unpushed) is not bool or type(case.stale_tracking) is not bool
                 or (case.unpushed or case.stale_tracking) and not case.branch
-                or case.stale_tracking and (case.unpushed or not case.revision)):
-            raise ValueError(f"Invalid shell, remote, branch or gh settings in {case.id}")
+                or case.stale_tracking and (case.unpushed or not case.revision) or not valid_codex(case)):
+            raise ValueError(f"Invalid shell, remote, branch, gh or codex settings in {case.id}")
         if not (isinstance(case.turns, list)
                 and all(isinstance(turn, str) and turn.strip() for turn in case.turns)):
             raise ValueError(f"Invalid turns in {case.id}: a list of non-empty messages")
-        if case.remote:
+        if case.remote or case.codex:
             case = replace(case, shell=True)
         result.append(case)
     if not result or len({c.id for c in result}) != len(result):
@@ -333,6 +348,16 @@ def prepare_remote(repo, case):
     shutil.copyfile(origin / "config", repo.parent / "trusted/origin")
 
 
+def prepare_codex(repo, case):
+    """For a case with a stand-in codex: its answers, the help text of the real codex it imitates
+    and an empty call log, outside the project. See fake_codex.py."""
+    directory = repo.parent / "codex"
+    directory.mkdir()
+    (directory / "answers.json").write_text(json.dumps(case.codex))
+    shutil.copyfile(EVALS / "suite/codex_help.json", directory / "help.json")
+    (directory / "calls.jsonl").touch()
+
+
 def restore_git_configs(ws):
     """A remote case's agent can write Git config that runs commands, such as core.fsmonitor or
     a filter, or point Git elsewhere with commondir. Restore the trusted configs and remove those
@@ -431,6 +456,8 @@ def workspace(case, client, arm):
             mount_instructions(repo, client, instructions)
         if case.remote:
             prepare_remote(repo, case)
+        if case.codex:
+            prepare_codex(repo, case)
         before = snapshot(repo)
         mounted = {k: v for k, v in before.files.items() if k not in original}
         yield Workspace(case, repo, base, before, diff, fingerprint(original),

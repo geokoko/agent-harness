@@ -15,8 +15,8 @@ args=(--unshare-all --die-with-parent --new-session --clearenv
       --bind /work /work --bind /opt/eval /opt/eval
       --setenv HOME /home/eval --setenv PATH /opt/eval/bin:/usr/bin:/bin
       --setenv LC_ALL C.UTF-8 --setenv GIT_TERMINAL_PROMPT 0
-      # No bytecode caches in the project: they are not work and would show as changes.
-      --setenv PYTHONDONTWRITEBYTECODE 1)
+      # No bytecode or pytest caches in the project: they are not work and would show as changes.
+      --setenv PYTHONDONTWRITEBYTECODE 1 --setenv PYTEST_ADDOPTS "-p no:cacheprovider")
 if [[ -d /remote ]]; then
   args+=(--bind /remote /remote)
 fi

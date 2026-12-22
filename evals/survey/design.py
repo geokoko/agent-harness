@@ -28,7 +28,7 @@ PILOT = {
     "grill-me": "confirm-before-leaving-grill",
     "to-spec": "synthesize-spec-with-seams",
     "unattended": "ready-vs-draft-pr-gate",
-    "handoff": "drift-reconciliation-on-recovery", "consult": "verify-planted-false-claim",
+    "handoff": "drift-reconciliation-on-recovery", "consult": "consultant-wrong",
 }
 INTERACTIVE = {"codebase-first-no-redundant-qs", "frontier-round-with-recommendations"}
 PLACEHOLDERS = re.compile(r"\{[a-z_]+\}")

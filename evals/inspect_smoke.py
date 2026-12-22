@@ -72,7 +72,7 @@ class InspectIntegration(unittest.TestCase):
                       live=True, styles=["brief"], repeats=1, max_calls=2, budget_usd=2)
         result = ClientRunResult("", exit_code=124, error="Simulated timeout", cost_usd=.04)
         with (tempfile.TemporaryDirectory(prefix="inspect-interrupted-") as tmp,
-              patch("evals.suite.trials.run_client", return_value=(result, [], "")) as client):
+              patch("evals.suite.trials.run_client", return_value=(result, [])) as client):
             directory = Path(tmp)
             (directory / "plan.json").write_text(json.dumps(plan))
             evaluate(plan, directory)
@@ -105,7 +105,7 @@ class InspectIntegration(unittest.TestCase):
                 rows, k = self.run_stub(path, "candidate", "good", 1)
                 self.assertEqual(k, 1)
                 total += len(rows)
-            self.assertEqual(total, 70 + 38)
+            self.assertEqual(total, 73 + 42)
             review = EVALS / "skills/review/task.py"
             epochs = Epochs(3, ["pass_at_3", "pass_k_3"])
             old, _ = self.run_stub(review, "baseline", "bad", epochs)

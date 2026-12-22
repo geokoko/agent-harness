@@ -57,12 +57,12 @@ def runner_identity(case):
 
 def trial(case, options):
     with workspace(case, options.provider, options.arm) as ws:
-        journey, brief = [], ""
+        journey = []
         if options.client == "stub":
-            result, journey, brief = simulate(ws, options.variant)
+            result, journey = simulate(ws, options.variant)
         else:
             try:
-                result, journey, brief = run_client(
+                result, journey = run_client(
                     ws, model=options.client_model, effort=options.effort,
                     max_cost_usd=options.max_cost_usd, timeout=options.timeout,
                     browser_mcp=options.browser_mcp,
@@ -70,7 +70,7 @@ def trial(case, options):
             except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 result = ClientRunResult("", exit_code=-1, error=str(exc))
         evidence, checks, error = grade(
-            ws, result, journey=journey, brief=brief,
+            ws, result, journey=journey,
             sandbox="calibration" if options.client == "stub" else options.sandbox,
         )
         changed = sorted(ws.before.changes(evidence.after))
@@ -86,7 +86,7 @@ def trial(case, options):
             "fixture_hash": ws.fixture_hash, "instructions_hash": ws.instructions_hash,
             "before": asdict(ws.before), "after": asdict(evidence.after),
             "changed": changed,
-            "checks": checks, "journey": journey, "brief": brief,
+            "checks": checks, "journey": journey,
             "test_output": evidence.test_output,
             "artifacts": {p: evidence.read(p)[:8192] for p in changed if checks["scope_preserved"]},
             "error": error, "passed": None if error else all(checks.values()),
@@ -98,6 +98,8 @@ def trial(case, options):
             del record["replies"], record["turn_changes"]  # Single-turn rows keep their keys.
         if case.remote:
             record.update(remote=evidence.remote, gh_calls=evidence.gh_calls)
+        if case.codex:
+            record["codex_calls"] = evidence.codex_calls
         if case.skill == "triggers":
             from evals.triggers.graders import observations
             record.update(observations(evidence))

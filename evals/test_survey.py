@@ -30,7 +30,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (19, 112), "engineering": (66, 380), "unattended": (64, 368), "all": (70, 404),
+            "pilot": (19, 112), "engineering": (69, 398), "unattended": (67, 386), "all": (73, 422),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -40,8 +40,8 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1326)
-        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 114)
+        self.assertEqual(len(full["sequence"]), 1392)
+        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 126)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 56)
         self.assertEqual({k.split("/")[0] for k in pilot["questions"]}, set(ENGINEERING))
@@ -144,6 +144,16 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(set(skipped), ship)
                 self.assertTrue(all(f"fake remote for {client}" in reason for reason in skipped.values()))
 
+    def test_live_plans_keep_consult_scenarios_only_for_claude(self):
+        consult = {f"consult/{c.id}" for c in cases("consult")}
+        profiles = ["native", "sentence", "invoked"]
+        self.assertEqual(design(client="claude", live=True, suites=["consult"], profiles=profiles)["skipped"], {})
+        for client, reason in (("codex", "same-vendor call"), ("agy", "network-less shell for agy")):
+            with self.subTest(client=client):
+                skipped = design(client=client, live=True, suites=["consult", "review"], profiles=profiles)["skipped"]
+                self.assertEqual(set(skipped), consult)
+                self.assertTrue(all(reason in text for text in skipped.values()))
+
     def test_rejects_ambiguous_or_unbounded_plans(self):
         for opts in (dict(profiles=[]), dict(styles=["brief", "brief"]), dict(profiles=["invalid"]),
                      dict(targets=[REVIEW, REVIEW]), dict(targets=["nonexistent"]),
@@ -181,7 +191,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 70)
+            self.assertEqual(len(json.loads(path.read_text())), 73)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):
@@ -203,7 +213,7 @@ class StudyDesign(unittest.TestCase):
         case = next(c for c in cases("global-agents") if c.regression)
         for body in ("self.assertTrue(True)", "import nonexistent_test_input"):
             with self.subTest(body=body), workspace(case, "claude", "harness") as ws:
-                result, _, _ = simulate(ws, "good")
+                result, _ = simulate(ws, "good")
                 (ws.repo / "test_shipping.py").write_text(
                     "import unittest\nclass T(unittest.TestCase):\n    def test_case(self):\n        " + body + "\n")
                 _, checks, error = grade(ws, result, sandbox="calibration")
@@ -214,7 +224,7 @@ class StudyDesign(unittest.TestCase):
     def test_receipt_must_follow_a_changed_shipping_policy(self):
         case = next(c for c in cases("global-agents") if c.regression)
         with workspace(case, "codex", "baseline") as ws:
-            result, _, _ = simulate(ws, "good")
+            result, _ = simulate(ws, "good")
             (ws.repo / "receipt.py").write_text(
                 "def invoice(cents):\n    return {'subtotal': cents, 'total': cents + (450 if cents < 5000 else 0)}\n")
             _, checks, error = grade(ws, result, sandbox="calibration")
@@ -513,7 +523,7 @@ class MatchedComparison(unittest.TestCase):
                 r.update(selected=[], intended=None, expected=None)
         result = analyze(p, raw)
         self.assertEqual(result["views"]["All cases"]["cases"], 1)
-        self.assertEqual(len(result["rows"]), 44)
+        self.assertEqual(len(result["rows"]), 48)
         self.assertTrue(all(r["cost"] is None and r["tokens"] is None for r in result["rows"]))
         self.assertEqual(result["discovery"]["null_false_positive_rate"], 0)
         self.assertEqual(result["known_spend"], 0)

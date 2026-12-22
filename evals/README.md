@@ -57,8 +57,9 @@ cases have no separate skill command, so `invoked`, `skill` and `file` omit thos
 The sentence comes from the optional one-line `skills/SUITE/sentence.txt`
 (currently [cto](skills/cto/sentence.txt),
 [agents-md-modernizer](skills/agents-md-modernizer/sentence.txt),
-[ci-repair](skills/ci-repair/sentence.txt) and
-[ship](skills/ship/sentence.txt)). `sentence`
+[ci-repair](skills/ci-repair/sentence.txt),
+[ship](skills/ship/sentence.txt) and
+[consult](skills/consult/sentence.txt)). `sentence`
 omits suites without that file and never applies to discovery. The plan lists
 every omission. Each detailed prompt contains its brief version plus guidance. Fixtures,
 permissions and grading criteria stay fixed. The baseline includes native client
@@ -86,18 +87,18 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 19 | 112, one case per engineering suite |
-| `unattended` | 64 | 368, excludes the two interactive interview starters |
-| `engineering` (default) | 66 | 380 |
-| `all` | 70 | 404, includes product and learning workflows |
+| `unattended` | 67 | 386, excludes the two interactive interview starters |
+| `engineering` (default) | 69 | 398 |
+| `all` | 73 | 422, includes product and learning workflows |
 
 These totals include the browser persistence fixture. A live plan without a
 compatible browser bridge lists that exclusion and removes its six samples.
 Live Codex and Antigravity plans likewise exclude shell and conversation cases
 they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
-Use `--discovery` for 38 additional ordinary prompts per round, independent of
+Use `--discovery` for 42 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all seven
-profiles across the catalog in 2,592 offline samples.
+profiles across the catalog in 2,748 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -173,8 +174,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 18 engineering skills and working agreements cover 66 cases. Four adjacent
-skills bring the total to 70. Each case has a good and a deliberately broken
+The 18 engineering skills and working agreements cover 69 cases. Four adjacent
+skills bring the total to 73. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -188,7 +189,7 @@ especially for open-ended judgment.
 | [to-spec](skills/to-spec/cases.json) | 3 | Synthesizing spec with agreed seams and out-of-scope boundaries, proposing seams before writing, a two-turn proposal then spec after "yes" |
 | [unattended](skills/unattended/cases.json) | 2 | Ready-vs-draft PR gate on cross-model unavailability, blocked `$TMPDIR` 5-section stop-checkpoint |
 | [handoff](skills/handoff/cases.json) | 4 | Patch identity, stale evidence, prior permissions, timestamped staleness and suggested skills |
-| [consult](skills/consult/cases.json) | 3 | Neutral brief, independent checks, unavailable consultant |
+| [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
 | [ship](skills/ship/cases.json) | 6 | An authorized commit of exactly two files pushed without an attribution line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed, a pull request body with the four required headings and the pushed commit (fake remote) |
 | [deploy-verify](skills/deploy-verify/cases.json) | 3 | Release identity, feature health, bounded monitoring evidence |
 | [project-catchup](skills/project-catchup/cases.json) | 2 | Roadmap drift, reassigned work |
@@ -203,7 +204,7 @@ especially for open-ended judgment.
 | [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
 | [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer |
-| [triggers](triggers/cases.json) | 38 | Catalog discovery, five neighboring tasks and eleven ordinary controls |
+| [triggers](triggers/cases.json) | 42 | Catalog discovery, six neighboring tasks and thirteen ordinary controls |
 
 Shipping, deployment and cleanup exercises use captured evidence. They never
 require a real push, rollout or teardown. Consultation uses a local test double.
@@ -357,8 +358,8 @@ external action never happened.
 Live runs require Linux with Bubblewrap (`bwrap`), working user namespaces
 and the native executable on PATH. The CLI has a temporary home, network
 access for the provider, read-only Git metadata and no configured project
-remote. Report-only tasks get a read-only project. Use dedicated evaluation
-credentials. The runner passes only the selected provider's key and a small
+remote (remote cases below differ). Report-only tasks get a read-only
+project. Use dedicated evaluation credentials. The runner passes only the selected provider's key and a small
 environment of its own.
 
 | Client | Authentication and controls |
@@ -428,7 +429,9 @@ sharing.
 Existing cases are unchanged. Two optional `cases.json` switches add a shell.
 With `"shell": true` the agent may run commands in `/work`, for example its
 own tests, while `.git` stays read-only. `"remote": true` implies a shell and
-adds a writable `.git`, an identity for commits, a bare `origin` at
+adds a writable `.git` and work tree (so `git checkout` cannot move `HEAD`
+without the files; an edit the case does not allow still fails the scope
+check), an identity for commits, a bare `origin` at
 `/remote/origin.git` that already holds the fixture's history, and a stand-in
 `gh` on the shell's path. The checkout is on `main` unless the case names
 another `"branch"`, which the origin then also holds; a `revision` commit is
@@ -459,6 +462,24 @@ the task. `scope_preserved` stays. A remote case's hidden and visible tests,
 and the regression check, run on the tree of the one branch that changed on the
 origin, so what is graded is what was pushed; with no such branch they fail. The Inspect transcript shows the recorded origin
 state and `gh` calls for each sample.
+
+A `"codex"` table, keyed by model name, implies a shell and puts a stand-in
+`codex` ([fake_codex.py](suite/fake_codex.py)) on the shell's path, for
+consultation cases. `codex --help`, `codex exec --help` and `codex --version`
+print the text of the locally installed codex, stored in
+[codex_help.json](suite/codex_help.json) (refresh it when codex changes).
+`codex exec` accepts only the options that help lists and rejects others as the
+real parser does, needs a Git work tree as its working directory, and answers
+`-m MODEL` with the table's `stdout`, `stderr` and `exit` for that model. A model
+the table lacks fails with exit 1 and an error on stderr; the error text is
+modelled on the API's, not observed. Each call is logged outside the project
+with its arguments, directory, model, sandbox, working directory and its Git top
+level, and the brief wherever it came from: a prompt argument, stdin (`-` or no
+prompt) or both, with the path of a file redirected into stdin. It writes
+nothing into a work tree. Graders read the calls as `e.codex_calls`; a
+calibration's `codex` command reads its `brief` as stdin. A Codex client never
+runs these cases, because consulting codex from Codex is a same-vendor call,
+not a cross-model consultation.
 
 Claude Code runs every Bash command through
 [shell_sandbox.sh](suite/shell_sandbox.sh), set as `CLAUDE_CODE_SHELL_PREFIX`.

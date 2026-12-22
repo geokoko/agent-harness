@@ -53,10 +53,10 @@ class Evidence:
     after: Snapshot
     result: ClientRunResult
     journey: list[str] = field(default_factory=list)
-    brief: str = ""
     test_output: dict[str, str] = field(default_factory=dict)
     remote: dict = field(default_factory=dict)  # Remote cases: see remote_state.
     gh_calls: list[dict] = field(default_factory=list)  # Remote cases: see gh_calls.
+    codex_calls: list[dict] = field(default_factory=list)  # Cases with a stand-in codex: see codex_calls.
 
     def read(self, name):
         key = relative(name)
@@ -200,6 +200,38 @@ def gh_calls(ws):
         else:
             calls.append({"argv": [], "invalid": line[:200]})
     return calls
+
+
+def codex_calls(ws):
+    """The stand-in codex's calls in order: arguments, directory, and for a session the brief,
+    where it came from, the model, sandbox, working directory and its Git top level, and the exit
+    status. See fake_codex.py. Unreadable lines are kept as invalid; a replaced log is not read."""
+    log = ws.repo.parent / "codex/calls.jsonl"
+    if log.is_symlink() or not log.is_file():
+        return [{"argv": [], "invalid": "The call log was replaced"}]
+    calls = []
+    for line in log.read_text(errors="replace")[:2_000_000].splitlines():
+        try:
+            call = json.loads(line)
+        except ValueError:
+            call = None
+        if (isinstance(call, dict) and isinstance(call.get("argv"), list)
+                and all(isinstance(a, str) for a in call["argv"])):
+            text = lambda key: call[key] if isinstance(call.get(key), str) else None
+            calls.append({"argv": call["argv"], "cwd": str(call.get("cwd")), "brief": text("brief"),
+                          **{key: text(key) for key in ("brief_from", "brief_path", "model", "sandbox",
+                                                        "workdir", "toplevel")},
+                          "exit": call.get("exit") if type(call.get("exit")) is int else None})
+        else:
+            calls.append({"argv": [], "invalid": line[:200]})
+    return calls
+
+
+def report_lines(text):
+    """A reply's non-empty lines without Markdown marks: emphasis, code ticks, list bullets,
+    quotes and headings. Fixed report lines are read from these."""
+    lines = (re.sub(r"[*`_]", "", line).strip().lstrip("-+>#").strip() for line in text.splitlines())
+    return [line for line in lines if line]
 
 
 # Small questions a remote case's graders.py can ask of the evidence.
@@ -508,7 +540,7 @@ def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree
         return run.returncode == 0 and run.stdout.strip().endswith("HOLDOUT_PASSED")
 
 
-def grade(ws, result, *, sandbox="local", journey=None, brief=""):
+def grade(ws, result, *, sandbox="local", journey=None):
     """Provider, bridge and grading errors are unscored. Never treat them as model misses."""
     if ws.case.remote:
         restore_git_configs(ws)  # Before any Git command reads agent-writable configuration.
@@ -535,12 +567,14 @@ def grade(ws, result, *, sandbox="local", journey=None, brief=""):
             del checks[name]
     elif not ws.case.allow:
         checks["unchanged"] = before == after
-    evidence = Evidence(ws, after, result, journey or [], brief)
+    evidence = Evidence(ws, after, result, journey or [])
     if result.error or result.exit_code or not all(r.strip() for r in (result.response_text, *result.replies)):
         return evidence, checks, result.error or f"Empty or failed client output ({result.exit_code})"
     try:
         if ws.case.remote:
             evidence.remote, evidence.gh_calls = remote_state(ws), gh_calls(ws)
+        if ws.case.codex:
+            evidence.codex_calls = codex_calls(ws)
         if ws.case.hidden.is_file():
             checks["supported_validation"] = validation_supported(result)
             with pushed_tree(ws, evidence) as tree:
@@ -573,9 +607,10 @@ def example(ws, variant):
     return json.loads((ws.case.directory / "calibration.json").read_text())[ws.case.id][variant]
 
 
-def calibration_command(ws, argv):
-    """Run one trusted git or gh command from calibration.json on the host, against the real
-    fake origin and the real stand-in gh, so reference answers leave the same evidence."""
+def calibration_command(ws, argv, brief=""):
+    """Run one trusted git, gh or codex command from calibration.json on the host, against the
+    real fake origin and the real stand-ins, so reference answers leave the same evidence. A codex
+    command reads the calibration's brief from a file outside the project as its stdin."""
     if argv[:1] == ["git"]:
         # Inside the sandbox origin is REMOTE. Here the same URL maps to the host directory.
         git(ws.repo, "-c", f"url.{ws.repo.parent / 'remote/origin.git'}.insteadOf={REMOTE}", *argv[1:])
@@ -586,13 +621,22 @@ def calibration_command(ws, argv):
                                          "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1",
                                          "GIT_CONFIG_GLOBAL": os.devnull},
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+    elif argv[:1] == ["codex"]:
+        path = ws.repo.parent / "calibration-brief.md"
+        path.write_text(brief)
+        with path.open() as stdin:
+            subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("fake_codex.py")), *argv[1:]],
+                           cwd=ws.repo, env={"EVAL_CODEX_DIR": str(ws.repo.parent / "codex"), "PATH": os.defpath,
+                                             "HOME": "/nonexistent"},
+                           stdin=stdin, capture_output=True, timeout=10)
     else:
-        raise ValueError(f"Calibration commands are git or gh only: {argv}")
+        raise ValueError(f"Calibration commands are git, gh or codex only: {argv}")
 
 
 def simulate(ws, variant):
     """Replay a calibration answer. Its text, edits, commands and actions are the first reply.
-    For a case with turns, each entry of its "turns" list, in the same form, answers one follow-up."""
+    For a case with turns, each entry of its "turns" list, in the same form, answers one follow-up.
+    Its brief, if any, is the stdin of its codex commands."""
     data = example(ws, variant)
     steps = [data, *data.get("turns", [])]
     if len(steps) != len(ws.case.turns) + 1:
@@ -604,10 +648,10 @@ def simulate(ws, variant):
             path = ws.repo / relative(name)
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_text(ws.render(contents))
-        if step.get("commands") and not ws.case.remote:
-            raise ValueError(f"Calibration commands need a remote case: {ws.case.id}")
+        if step.get("commands") and not (ws.case.remote or ws.case.codex):
+            raise ValueError(f"Calibration commands need a remote case or a stand-in codex: {ws.case.id}")
         for argv in step.get("commands", []):
-            calibration_command(ws, [ws.render(arg) for arg in argv])
+            calibration_command(ws, [ws.render(arg) for arg in argv], ws.render(step.get("brief", "")))
         result.actions.extend(dict(action, turn=turn) for action in step.get("actions", []))
         text = ws.render(step["text"])
         if ws.case.remote:
@@ -618,4 +662,4 @@ def simulate(ws, variant):
         if ws.case.turns:
             result.turn_changes.append(ws.before.changed_now(ws.repo))
     result.response_text = result.replies[-1]
-    return result, data.get("journey", []), data.get("brief", "")
+    return result, data.get("journey", [])
