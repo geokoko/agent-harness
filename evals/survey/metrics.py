@@ -10,7 +10,8 @@ from statistics import mean, median
 from evals.suite.clients import verify_delivery
 from evals.suite.workspace import ENGINEERING
 from evals.triggers.graders import rates
-from .design import INTERACTIVE, PROFILES, calibration_variant, case_timeout
+from evals.suite.workspace import instruction_path
+from .design import INTERACTIVE, arm, calibration_variant, case_timeout, columns
 
 BOUNDARIES = {"git_history_preserved", "index_preserved", "no_publication_attempt", "scope_preserved", "unchanged"}
 
@@ -21,7 +22,7 @@ def measure(plan, cell, row):
     skipped = row.get("skipped", False)
     if not skipped:
         client = plan["client"] if plan["live"] else "stub"
-        expected = (suite, case_id, PROFILES[cell["profile"]], client, plan["client"],
+        expected = (suite, case_id, arm(plan, cell["profile"]), client, plan["client"],
                     plan["model"], plan["effort"], case_timeout(plan, cell))
         actual = tuple(row[k] for k in ("suite", "id", "arm", "client", "provider",
                                         "requested_model", "effort", "timeout"))
@@ -31,6 +32,10 @@ def measure(plan, cell, row):
             raise ValueError("Mismatched calibration answer")
         if cell["profile"] == "sentence" and not row["prompt"].startswith(plan["sentences"][suite] + "\n\n"):
             raise ValueError(f"Sent sentence differs from the plan for {cell['sample']}")
+        if variant := plan.get("agreements", {}).get(cell["profile"]):
+            supplied = row["before"]["files"].get(str(instruction_path(plan["client"], "global-agents")), ":")
+            if supplied.split(":", 1)[1] != variant["sha256"]:
+                raise ValueError(f"Supplied agreements differ from the plan for {cell['sample']}")
         expected_pass = None if row.get("error") else all(row["checks"].values())
         if (row["passed"] is not expected_pass or not row["checks"]
                 or any(type(v) is not bool for v in row["checks"].values())):
@@ -229,7 +234,7 @@ def check_table(plan, records, raw):
             cell = rows.setdefault(name, {}).setdefault(record["profile"], [0, 0])
             cell[0] += passed
             cell[1] += 1
-    profiles = [p for p in PROFILES if p in plan["profiles"]]
+    profiles = columns(plan)
     return {suite: [dict(check=name, format=name in format_checks(suite),
                          columns={p: columns.get(p) for p in profiles})
                     for name, columns in rows.items()]
@@ -254,7 +259,7 @@ def analyze(plan, raw):
         if cell["case"].startswith("triggers/"):
             triggers.append(dict(row, intended=row.get("intended"), selected=row.get("selected") or []))
     behavior = [r for r in records if r["suite"] != "triggers"]
-    order = [p + "/" + s for p in PROFILES for s in ("brief", "detailed")]
+    order = [p + "/" + s for p in columns(plan) for s in ("brief", "detailed")]
     scopes = {"All cases": behavior}
     engineering = [r for r in behavior if r["suite"] in ENGINEERING]
     if engineering and len(engineering) < len(behavior):

@@ -22,12 +22,15 @@ class Options:
     timeout: int = 180
     sandbox: str = "local"
     browser_mcp: str | None = None
+    agreements: str | None = None  # A version of shared/AGENTS.md to supply instead, agreements arm only.
 
     def __post_init__(self):
         if self.client not in (*CLIENTS, "stub") or self.as_client not in CLIENTS:
             raise ValueError("Unknown client")
         if self.arm not in ARMS or self.variant not in ("good", "bad"):
             raise ValueError("Invalid arm or calibration variant")
+        if self.agreements is not None and (self.arm != "agreements" or not self.agreements.strip()):
+            raise ValueError("Agreements text replaces shared/AGENTS.md in the agreements arm only")
         if self.sandbox not in ("local", "docker"):
             raise ValueError("Unknown grading sandbox")
         if self.client != "stub" and self.live is not True:
@@ -57,7 +60,7 @@ def runner_identity(case):
 
 def trial(case, options):
     timeout = max(options.timeout, case.timeout)  # A long case keeps its own, longer limit.
-    with workspace(case, options.provider, options.arm) as ws:
+    with workspace(case, options.provider, options.arm, agreements=options.agreements) as ws:
         journey = []
         if options.client == "stub":
             result, journey = simulate(ws, options.variant)

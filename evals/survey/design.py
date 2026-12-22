@@ -10,6 +10,7 @@ import re
 from evals.suite.workspace import (
     CLIENTS, ENGINEERING, EVALS, SKILLS, cases, fingerprint, unsupported,
 )
+from .agreements import VARIANTS, ablation, supplied
 
 PROFILES = {
     "native": "baseline",       # no personal instructions
@@ -104,13 +105,22 @@ def select(scope, suites, targets):
 def design(*, client="claude", live=False, scope="engineering", suites=(), targets=(),
            profiles=DEFAULT_PROFILES, styles=STYLES, repeats=3, seed=42, discovery=False,
            prompts=None, model=None, effort=None, timeout=180, browser_mcp=None,
-           max_cost_usd=None, budget_usd=None, max_calls=None, prices=None, variant="mixed"):
+           max_cost_usd=None, budget_usd=None, max_calls=None, prices=None, variant="mixed", ablate=None):
     if client not in CLIENTS or scope not in ("engineering", "all", "unattended", "pilot"):
         raise ValueError("Unknown client or scope")
     if variant not in ("good", "bad", "mixed") or (live and variant != "mixed"):
         raise ValueError("Calibration variants apply only to offline runs")
-    if not profiles or not styles or set(profiles) - PROFILES.keys() or set(styles) - set(STYLES):
-        raise ValueError(f"Profiles: {', '.join(PROFILES)}. Prompt styles: brief, detailed.")
+    if (not (profiles or ablate) or not styles or set(profiles) - PROFILES.keys() - VARIANTS.keys()
+            or set(styles) - set(STYLES)):
+        raise ValueError(f"Profiles: {', '.join(PROFILES)}; agreement variants: {', '.join(VARIANTS)}. "
+                         "Prompt styles: brief, detailed.")
+    # Columns that supply a version of the agreements in place of shared/AGENTS.md: named
+    # variants, and with ablate one column per block of that section with the block dropped.
+    edits = {p: VARIANTS[p] for p in profiles if p not in PROFILES}
+    if ablate:
+        edits.update(ablation(ablate))
+        profiles = [*profiles, *ablation(ablate)]
+    agreements = {name: supplied(change) for name, change in edits.items()}
     if any(len(set(group)) != len(group) for group in (profiles, styles, suites, targets)):
         raise ValueError("Duplicate selection")
     if repeats < 1 or timeout < 1 or (max_calls is not None and max_calls < 1):
@@ -175,11 +185,22 @@ def design(*, client="claude", live=False, scope="engineering", suites=(), targe
                                      profile=profile, style=style, repeat=repetition))
     return dict(schema=1, live=live, client=client, model=model, effort=effort,
                 profiles=list(profiles), styles=list(styles), questions=requests, sentences=sentences,
+                agreements=agreements, ablate=ablate,
                 skipped=skipped,
                 repeats=repeats, seed=seed, variant=None if live else variant,
                 timeout=timeout, timeouts=timeouts, discovery=discovery, browser_bridge=bool(browser_mcp),
                 max_cost_usd=(max_cost_usd or 1.0) if client == "claude" else None,
                 budget_usd=budget_usd, max_calls=max_calls, prices=prices, sequence=sequence)
+
+
+def arm(plan, profile):
+    """The instructions a column supplies: its profile's, or the agreements alone for a variant."""
+    return "agreements" if profile in plan.get("agreements", {}) else PROFILES[profile]
+
+
+def columns(plan):
+    """The plan's profiles in display order: the fixed profiles, then agreement variants."""
+    return [p for p in PROFILES if p in plan["profiles"]] + [p for p in plan["profiles"] if p not in PROFILES]
 
 
 def case_timeout(plan, cell):

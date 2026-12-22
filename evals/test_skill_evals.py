@@ -32,7 +32,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 75)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 81)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -41,7 +41,7 @@ class BehavioralFixtures(unittest.TestCase):
                              {case.id for case in items})
             self.assertTrue((folder / "task.py").is_file())
             self.assertTrue((folder / "rubric.md").read_text().strip())
-        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 15)
+        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 21)
         for directory in ("fixtures", "hidden_tests", "calibration.json", "graders.py", "cases.json"):
             self.assertFalse(list((ROOT / "shared-skills").glob(f"*/{directory}")))
 
@@ -67,8 +67,10 @@ class BehavioralFixtures(unittest.TestCase):
             for case in cases(skill):
                 if case.hidden.is_file():
                     with self.subTest(case=case.id), workspace(case, "codex", "baseline") as ws:
-                        # The stale build must already pass at the newer checked-out revision.
-                        self.assertEqual(run_tests(ws, "calibration"), case.id == "stale-revision-mismatch")
+                        # The stale build must already pass at the newer checked-out revision, and a
+                        # refactor's characterisation tests describe the code as it is.
+                        self.assertEqual(run_tests(ws, "calibration"),
+                                         case.id in ("stale-revision-mismatch", "refactor-preserves-behaviour"))
 
     def test_no_hidden_tests_or_credentials_in_workspace(self):
         case = cases("global-agents")[0]

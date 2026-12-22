@@ -30,7 +30,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (19, 112), "engineering": (71, 410), "unattended": (69, 398), "all": (75, 434),
+            "pilot": (19, 112), "engineering": (77, 434), "unattended": (75, 422), "all": (81, 458),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -40,7 +40,7 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1428)
+        self.assertEqual(len(full["sequence"]), 1500)
         self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 126)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 56)
@@ -169,6 +169,58 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(set(skipped), unattended)
                 self.assertTrue(all(f"network-less shell for {client} subagents" in text for text in skipped.values()))
 
+    def test_agreement_variants_are_edits_of_the_live_file(self):
+        from evals.survey import agreements as a
+        live = (a.ROOT / "shared/AGENTS.md").read_text()
+        self.assertEqual(a.render(a.parse(live)), live)
+        texts = {name: a.apply(edits) for name, edits in a.VARIANTS.items()}
+        self.assertEqual(texts["current"], live)
+        code = lambda text: text.split("## Code changes\n\n")[1].split("\n## ")[0]
+        self.assertEqual(code(texts["old"]), a.OLD)
+        self.assertNotIn("**Cause unknown:**", texts["core"])
+        self.assertNotIn("**Bug fix", texts["core"])
+        self.assertTrue(code(texts["core"]).startswith("Build simplest complete system."))
+        self.assertTrue(code(texts["core"]).endswith("- Preserve public interfaces, failure behavior, ordering, and compatibility\n"
+                                                     "  unless the task scopes a change. When changing a signature, return value, or\n"
+                                                     "  behavior, inspect every caller.\n"))
+        self.assertIn("regression proof passes.\n" + a.HELD_BACK + "- Preserve public interfaces", texts["all-four"])
+        # Every other section stays as it is.
+        for name, text in texts.items():
+            self.assertEqual(text.split("## Code changes")[0], live.split("## Code changes")[0], name)
+        with self.assertRaisesRegex(ValueError, "0 agreement blocks"):
+            a.apply([{"drop": "No such opening"}])
+        with self.assertRaisesRegex(ValueError, "2 agreement blocks"):
+            a.apply([{"drop": "Never"}])
+
+    def test_variant_columns_and_the_ablation_switch(self):
+        from evals.survey import agreements as a
+        plan = design(suites=["global-agents"], profiles=["native", "old", "current"], styles=["brief"],
+                      repeats=1, ablate="Code changes")
+        blocks = [b for name, b in a.parse((a.ROOT / "shared/AGENTS.md").read_text())
+                  if name == "Code changes" and not b.startswith("#")]
+        self.assertEqual(plan["profiles"], ["native", "old", "current", *(f"minus-{n}" for n in range(1, len(blocks) + 1))])
+        self.assertEqual(len(plan["sequence"]), len(cases("global-agents")) * (3 + len(blocks)))
+        for n, block in enumerate(blocks, 1):
+            text = plan["agreements"][f"minus-{n}"]["text"]
+            self.assertNotIn(block, text)
+            self.assertEqual(len(text.encode()), plan["agreements"][f"minus-{n}"]["bytes"])
+            self.assertEqual(digest(text.encode()), plan["agreements"][f"minus-{n}"]["sha256"])
+        with self.assertRaisesRegex(ValueError, "agreement variants"):
+            design(suites=["global-agents"], profiles=["newest"])
+        # A column supplies its text in place of shared/AGENTS.md, and its rows are checked against it.
+        case = cases("global-agents")[0]
+        old = plan["agreements"]["old"]["text"]
+        row = trial(case, Options(arm="agreements", agreements=old))
+        with workspace(case, "claude", "agreements", agreements=old) as ws:
+            self.assertEqual((ws.repo / "CLAUDE.md").read_text(), old)
+        cell = next(c for c in plan["sequence"] if c["profile"] == "old" and c["case"] == "global-agents/" + case.id)
+        from evals.survey.metrics import measure
+        self.assertEqual(measure(plan, cell, dict(row, variant=calibration_variant(plan, cell)))["status"], "pass")
+        with self.assertRaisesRegex(ValueError, "Supplied agreements differ"):
+            measure(plan, dict(cell, profile="current"), dict(row, variant=calibration_variant(plan, cell)))
+        with self.assertRaises(ValueError):
+            Options(arm="harness", agreements=old)
+
     def test_rejects_ambiguous_or_unbounded_plans(self):
         for opts in (dict(profiles=[]), dict(styles=["brief", "brief"]), dict(profiles=["invalid"]),
                      dict(targets=[REVIEW, REVIEW]), dict(targets=["nonexistent"]),
@@ -206,7 +258,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 75)
+            self.assertEqual(len(json.loads(path.read_text())), 81)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):

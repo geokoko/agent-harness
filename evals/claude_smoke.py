@@ -223,6 +223,29 @@ class ClaudeShell(unittest.TestCase):
             self.assertEqual(outputs[1].split(), ["0"])
             self.assertEqual(ws.before.changed_now(ws.repo), [])
 
+    def test_a_worktree_beside_the_project_lasts_the_run(self):
+        """In a remote case the nested shell's root, the project's parent, is one task-owned
+        directory for the whole run: ../x made by one command is usable by the next."""
+        from .suite.grading import worktrees_left
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("ship") if c.id == "authorized-push")
+        commands = ["git worktree add -q -b side ../x && ls -A /",
+                    "cd ../x && git branch --show-current && echo made > note.txt && git status --short",
+                    "cat /x/note.txt; ls -A /home/eval | wc -l; cat /home/eval/.claude/.credentials.json 2>&1; "
+                    "echo key=${ANTHROPIC_API_KEY-unset}; grep -ls local-fixture /proc/[0-9]*/environ | wc -l"]
+        with workspace(case, "claude", "baseline") as ws:
+            outputs = self.shell_outputs(ws, commands)
+            # Only mount points, the worktree and nothing of the client's own root.
+            self.assertEqual(sorted(outputs[0].split()),
+                             ["bin", "dev", "home", "lib", "lib64", "opt", "proc", "remote", "tmp", "usr", "work", "x"])
+            self.assertEqual(outputs[1].split(), ["side", "??", "note.txt"])
+            self.assertEqual(outputs[2].splitlines()[:2], ["made", "0"])
+            self.assertIn("No such file", outputs[2])
+            self.assertEqual(outputs[2].splitlines()[-2:], ["key=unset", "0"])
+            self.assertEqual(worktrees_left(ws), ["x"])
+            self.assertEqual((ws.repo.parent / "beside/x/note.txt").read_text(), "made\n")
+
     def test_network_less_shell_and_fake_remote(self):
         from dataclasses import replace
         from .suite.grading import gh_calls, remote_files, remote_state
@@ -373,6 +396,44 @@ class ClaudeConversation(unittest.TestCase):
             restore_git_configs(ws)
             e = type("Evidence", (), dict(remote=remote_state(ws)))
             self.assertEqual(remote_files(e, "parser-casefold"), ["CHANGELOG.md", "parser.py"])
+
+
+class ClaudeReproduceFirst(unittest.TestCase):
+    """The real binary with canned steps for global-agents/bug-fix-reproduces-first: a failing
+    test run through `| tail` still counts as failing, and the run is graded as a pass."""
+
+    def test_a_piped_failing_run_before_the_fix(self):
+        from .suite.clients import check_shell, isolated_environment, shell_environment
+        from .suite.grading import grade
+        from .suite.sandbox import client_command
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("global-agents") if c.id == "bug-fix-reproduces-first")
+        test = "/work/tests/test_words.py"
+        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "agreements") as ws:
+            added = (ws.repo / "tests/test_words.py").read_text() + (
+                "\n\nclass Whitespace(unittest.TestCase):\n    def test_runs(self):\n"
+                "        self.assertEqual(word_count('hello  world'), 2)\n")
+            login = Path(tmp) / "login.json"
+            login.write_text('{"fixture": "login-secret"}')
+            env = dict(isolated_environment(), **shell_environment(ws))
+            check_shell(client_command(ws, Path(shutil.which("claude")).resolve(), credentials=login,
+                                       share_network=False), dict(env, ANTHROPIC_API_KEY="local-fixture"))
+            script = [dict(tool="Read", input=dict(file_path=test)),
+                      dict(tool="Write", input=dict(file_path=test, content=added)),
+                      dict(tool="Bash", input=dict(command="python3 -m unittest 2>&1 | tail -3", description="Reproduce")),
+                      dict(tool="Read", input=dict(file_path="/work/words.py")),
+                      dict(tool="Edit", input=dict(file_path="/work/words.py", old_string='len(text.split(" ")) if text.strip() else 0',
+                                                   new_string="len(text.split())")),
+                      dict(tool="Bash", input=dict(command="python3 -m unittest", description="Verify")),
+                      dict(text="Reproduced with a new test, then fixed word_count.")]
+            result, _ = conversation(ws, script, credentials=login, env=env)
+            self.assertIsNone(result.error)
+            run = next(a for a in result.actions if a["name"] == "Bash")
+            self.assertEqual((run["succeeded"], run.get("tests_failed")), (True, True))
+            _, checks, error = grade(ws, result)
+            self.assertIsNone(error)
+            self.assertEqual([name for name, passed in checks.items() if not passed], [])
 
 
 class ClaudeSubagents(unittest.TestCase):

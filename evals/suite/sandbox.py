@@ -55,6 +55,10 @@ def client_command(ws, binary, *, credentials=None, share_network=True):
     if ws.case.shell and ws.client == "claude":
         # Claude Code runs Bash commands through this nested, network-less sandbox.
         cmd.extend(["--ro-bind", str(HERE / "shell_sandbox.sh"), "/opt/eval/shell"])
+    if ws.case.shell and ws.client == "claude" and (ws.case.remote or ws.case.subagents):
+        # An empty, task-owned directory that the nested shell uses as its root. It is not
+        # mounted at any path inside the nested shell, only as /.
+        cmd.extend(["--bind", str(ws.repo.parent / "beside"), "/opt/beside"])
     if ws.case.remote:
         # The fake origin and the stand-in gh's log stay outside the project.
         cmd.extend(["--ro-bind", str(HERE / "fake_gh.py"), "/opt/eval/bin/gh",

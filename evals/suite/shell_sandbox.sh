@@ -6,9 +6,16 @@
 # provider login file and a clean environment without the provider key.
 # There is no fallback: if the nested sandbox cannot start, the command fails.
 set -euo pipefail
-args=(--unshare-all --die-with-parent --new-session --clearenv
-      --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64
-      --proc /proc --dev /dev --dir /home/eval
+args=(--unshare-all --die-with-parent --new-session --clearenv)
+if [[ -d /opt/beside ]]; then
+  # Remote and subagent cases: the root, which holds /work, is an empty task-owned directory
+  # instead of a fresh tmpfs, so paths beside the project, such as a worktree made as ../name,
+  # persist across the run's commands. Every mount below still comes from the client sandbox.
+  args+=(--bind /opt/beside /)
+fi
+args+=(--ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64
+      # Home stays empty and per command.
+      --proc /proc --dev /dev --tmpfs /home/eval
       # Claude Code reads the command's final directory back from /tmp.
       --bind /tmp /tmp
       # Recursive binds keep the client sandbox's read-only parts, such as /work/.git, read-only.

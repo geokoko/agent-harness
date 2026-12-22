@@ -309,10 +309,14 @@ def catalog(client):
     return entries
 
 
-def mount_instructions(repo, client, skill):
-    """Copy, never link back into the real checkout. Preserve native wrappers and policy files."""
+def mount_instructions(repo, client, skill, agreements=None):
+    """Copy, never link back into the real checkout. Preserve native wrappers and policy files.
+    agreements: a version of shared/AGENTS.md to supply in its place."""
     if skill == "global-agents":
-        shutil.copyfile(ROOT / "shared/AGENTS.md", repo / instruction_path(client, skill))
+        if agreements is not None:
+            (repo / instruction_path(client, skill)).write_text(agreements)
+        else:
+            shutil.copyfile(ROOT / "shared/AGENTS.md", repo / instruction_path(client, skill))
         return
     entries = catalog(client)
     for name in entries if skill == "triggers" else [skill]:
@@ -429,7 +433,7 @@ class Workspace:
 
 
 @contextmanager
-def workspace(case, client, arm):
+def workspace(case, client, arm, agreements=None):
     if client not in CLIENTS or arm not in ARMS:
         raise ValueError("Invalid client or arm")
     with tempfile.TemporaryDirectory(prefix="harness-eval-") as tmp:
@@ -465,11 +469,15 @@ def workspace(case, client, arm):
         (repo / ".git/info").mkdir(exist_ok=True)
         (repo / ".git/info/exclude").write_text("".join(f"/{path}\n" for path in INSTRUCTION_PATHS))
         for instructions in instruction_sets(arm, case.skill):
-            mount_instructions(repo, client, instructions)
+            mount_instructions(repo, client, instructions, agreements)
         if case.remote:
             prepare_remote(repo, case)
         if case.codex:
             prepare_codex(repo, case)
+        if case.remote or case.subagents:
+            # The nested shell's root, the project's parent: a worktree made as ../name in one
+            # command is still there in the next. See shell_sandbox.sh.
+            (repo.parent / "beside").mkdir()
         before = snapshot(repo)
         mounted = {k: v for k, v in before.files.items() if k not in original}
         yield Workspace(case, repo, base, before, diff, fingerprint(original),
