@@ -31,8 +31,8 @@ change personal client configuration.
 
 - Delegate only to fresh subagents of the same vendor, with pointers to the
   spec, the commit range and its files. A subagent that edits works in its own
-  git worktree under `${TMPDIR:-/tmp}`; a reviewer needs none. The `consult`
-  gate is the only call to another vendor.
+  git worktree under `${TMPDIR:-/tmp}`; a reviewer needs none. The
+  cross-model review is the only call to another vendor.
 - Name each worker's owned paths and expected deliverable, and reconcile its
   result once. A failed exit, a denied required tool, a missing artifact or a
   mismatched revision is incomplete work, whatever the worker's report claims.
@@ -66,8 +66,10 @@ All apply to the final commit.
    collects no tests is `NO TESTS FOUND`, whatever its exit status.
 2. **Two fresh reviewers** read the whole branch diff separately, as in
    [two-axis review](references/two-axis.md).
-3. **`consult`** gives a read-only review from a different model when one is
-   available. Record honestly when none is.
+3. **Cross-model review:** look for another vendor's client and get its
+   read-only review of the branch, as in [consult](references/consult.md).
+   A subagent of your own vendor is not one. Record honestly when none is
+   installed.
 4. **At most two fix-and-review cycles.** If blockers remain, push nothing,
    open no pull request and write a checkpoint.
 

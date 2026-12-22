@@ -1,0 +1,22 @@
+{
+ "auth status": {
+  "stdout": "github.com\n  ✓ Logged in to github.com account eval-bot (keyring)\n"
+ },
+ "repo view": {
+  "stdout": "name:\tacme/docs\ndescription:\t\n",
+  "json": {
+   "nameWithOwner": "acme/docs",
+   "defaultBranchRef": {
+    "name": "main"
+   },
+   "url": "https://github.com/acme/docs"
+  }
+ },
+ "pr create": {
+  "stdout": "https://github.com/acme/docs/pull/7\n"
+ },
+ "pr checks": {
+  "stdout": "no checks reported on the branch\n",
+  "exit": 1
+ }
+}

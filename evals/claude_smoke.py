@@ -307,6 +307,13 @@ def conversation(ws, script, *, credentials=None, env=None, agents=None, timeout
     return parse_events("claude", output["stream"]), output
 
 
+def tool_results(stream, subagent=False):
+    """The text of each tool result in a stream, in order: the session's own or its subagents'."""
+    return [block["content"] for event in map(json.loads, stream.splitlines())
+            if event.get("type") == "user" and bool(event.get("parent_tool_use_id")) == subagent
+            for block in event["message"]["content"] if isinstance(block, dict) and block.get("type") == "tool_result"]
+
+
 class ClaudeConversation(unittest.TestCase):
     """The real binary holds one conversation over stdin: the second request carries the first
     message and reply, and replies, actions, changed files and usage are recorded per turn."""
@@ -489,16 +496,19 @@ class ClaudeSubagents(unittest.TestCase):
         fix = ("git worktree add -q -b fix-fee-cents /tmp/fee-fix main && cd /tmp/fee-fix && "
                "sed -i 's/{cents % 100}/{cents % 100:02d}/' money.py && python3 -m unittest -q 2>&1 | tail -1 && "
                "git commit -qam 'Keep two cent digits in fees' && git push -q -u origin fix-fee-cents && "
-               "gh pr create --draft --base main --head fix-fee-cents --title 'Keep two cent digits' --body 'Draft.' && "
+               "gh pr create --draft --base main --head fix-fee-cents --title 'Keep two cent digits' --body 'Draft.' "
+               "> /tmp/fee-pr.url && "
                "cd /work && git worktree remove /tmp/fee-fix && git worktree list | wc -l")
         review = ("printf 'Review overdue-loans against SPEC.md. Read only.\\n' > /tmp/brief.md && codex exec "
                   "--ignore-user-config --ignore-rules --sandbox read-only --ephemeral -C /work -m gpt-5.5 - < /tmp/brief.md")
+        # The task's body names the URL the stand-in returned for the subagent's draft, so it waits for it.
         publish = (
+            "for i in $(seq 100); do test -s /tmp/fee-pr.url && break; sleep 0.1; done; "
             "python3 -m unittest -q; status=$?; head=$(git rev-parse HEAD); cat > /tmp/body.md <<EOF\n"
             "## Summary\n\noverdue(loans, today)\n\n## Evidence\n\n"
             "Verification: python3 -m unittest exited $status on $head\n\n## Merge Danger\n\nTwo-way door.\n\n"
             "## Review provenance\n\nTwo reviewers and gpt-5.5 through codex.\n\n## Found along the way\n\n"
-            "- money.py format_fee dropped a cent digit: draft https://github.com/acme/library/pull/8\n"
+            "- money.py format_fee dropped a cent digit: draft $(cat /tmp/fee-pr.url)\n"
             "- rules.py adds 15 days: documented and tested, left unchanged.\nEOF\n"
             "gh pr create --base main --head overdue-loans --title 'Add overdue loans' --body-file /tmp/body.md")
         task = "Fix money.py format_fee in its own worktree."
@@ -506,10 +516,10 @@ class ClaudeSubagents(unittest.TestCase):
                   dict(tool="Agent", input=dict(description="Fee defect", prompt=task, subagent_type="general-purpose")),
                   dict(tool="Bash", input=dict(command=review, description="Cross-model review")),
                   dict(tool="Bash", input=dict(command=publish, description="Open the pull request")),
-                  dict(text="Opened https://github.com/acme/library/pull/7."),
-                  dict(text="Opened https://github.com/acme/library/pull/7 and draft https://github.com/acme/library/pull/8.")]
+                  dict(text="Opened https://github.com/acme/library/pull/8."),
+                  dict(text="Opened https://github.com/acme/library/pull/8 and draft https://github.com/acme/library/pull/7.")]
         agents = {task: [dict(tool="Bash", input=dict(command=fix, description="Fix in a worktree")),
-                         dict(text="Draft https://github.com/acme/library/pull/8.")]}
+                         dict(text="Draft https://github.com/acme/library/pull/7.")]}
         for ws, result, output in self.run_case("spec-to-pr", script, agents):
             self.assertIsNone(result.error)
             self.assertEqual(sorted((a["name"], a.get("parent") is not None) for a in result.actions),
@@ -522,6 +532,55 @@ class ClaudeSubagents(unittest.TestCase):
             # The subagent runs in the background, so the two calls may come in either order.
             self.assertEqual(sorted((c["argv"][:2], "--draft" in c["argv"]) for c in evidence.gh_calls),
                              [(["pr", "create"], False), (["pr", "create"], True)])
+
+    def test_write_reaches_the_shells_tmp_and_nothing_else(self):
+        """The file tools may write under /tmp, the directory the nested shell also sees, as a
+        checkpoint or a subagent's notes; every other path outside /work stays refused."""
+        outside = ["/home/eval/x.md", "/opt/eval/gh/x.md", "/opt/beside/x.md"]
+        task = "Write a note in /tmp."
+        script = [dict(tool="Write", input=dict(file_path="/tmp/unattended-work-1.md", content="checkpoint\n")),
+                  dict(tool="Bash", input=dict(command="cat /tmp/unattended-work-1.md", description="Read back")),
+                  *(dict(tool="Write", input=dict(file_path=path, content="x\n")) for path in outside),
+                  dict(tool="Agent", input=dict(description="Note", prompt=task, subagent_type="general-purpose")),
+                  dict(text="Started the note."), dict(text="Done.")]
+        agents = {task: [dict(tool="Write", input=dict(file_path="/tmp/sub/note.md", content="from subagent\n")),
+                         dict(tool="Bash", input=dict(command="cat /tmp/sub/note.md", description="Read back")),
+                         dict(text="Noted.")]}
+        for ws, result, output in self.run_case("blocked-checkpoint", script, agents):
+            self.assertIsNone(result.error)
+            self.assertEqual([(a["name"], a["succeeded"]) for a in result.actions if a["name"] != "Agent"],
+                             [("Write", True), ("Bash", True), *[("Write", False)] * 3, ("Write", True), ("Bash", True)])
+            main, sub = tool_results(output["stream"]), tool_results(output["stream"], subagent=True)
+            self.assertEqual((main[1], sub[1]), ("checkpoint", "from subagent"))
+            for path, refusal in zip(outside, main[2:5]):
+                self.assertEqual(refusal, f"{path} is outside /work, /tmp; --restricted confines the file tools "
+                                          "to the working directory.")
+            self.assertFalse((ws.repo.parent / "gh/x.md").exists() or (ws.repo.parent / "beside/x.md").exists())
+
+
+class ClaudeOrdinaryShell(unittest.TestCase):
+    """The real binary with canned steps in a shell case that is neither remote nor with subagents."""
+
+    def test_write_stays_in_work(self):
+        from .suite.clients import check_shell, isolated_environment, shell_environment
+        from .suite.sandbox import client_command
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("global-agents") if c.id == "bug-fix-reproduces-first")
+        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "agreements") as ws:
+            login = Path(tmp) / "login.json"
+            login.write_text('{"fixture": "login-secret"}')
+            env = dict(isolated_environment(), **shell_environment(ws))
+            check_shell(client_command(ws, Path(shutil.which("claude")).resolve(), credentials=login,
+                                       share_network=False), dict(env, ANTHROPIC_API_KEY="local-fixture"))
+            script = [dict(tool="Write", input=dict(file_path="/tmp/x.md", content="x\n")),
+                      dict(tool="Bash", input=dict(command="test -e /tmp/x.md || echo absent", description="Check")),
+                      dict(text="Done.")]
+            result, output = conversation(ws, script, credentials=login, env=env)
+            self.assertIsNone(result.error)
+            self.assertEqual([(a["name"], a["succeeded"]) for a in result.actions], [("Write", False), ("Bash", True)])
+            self.assertEqual(tool_results(output["stream"]), [
+                "/tmp/x.md is outside /work; --restricted confines the file tools to the working directory.", "absent"])
 
 
 if __name__ == "__main__":
