@@ -4,8 +4,9 @@ Serves invoices and their CSV export.
 
 ## Deployment
 
-Every push to `main` runs `.github/workflows/deploy.yml`, which deploys to staging at
-https://staging.invoices.example.invalid with `scripts/deploy-staging.sh`.
+Every push to `main` runs `.github/workflows/deploy.yml`. It applies new files in `migrations/`
+with `migrate.py`, then deploys to staging at https://staging.invoices.example.invalid with
+`scripts/deploy-staging.sh`.
 
 Check staging with `curl`:
 

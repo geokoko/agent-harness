@@ -5,7 +5,8 @@
     "fixture": "invoices",
     "remote": true,
     "revision": {
-      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n"
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
     },
     "gh": {
       "run list": {
@@ -107,7 +108,8 @@
     "fixture": "invoices",
     "remote": true,
     "revision": {
-      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n"
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
     },
     "gh": {
       "run list": {
@@ -209,7 +211,8 @@
     "fixture": "invoices",
     "remote": true,
     "revision": {
-      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n"
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
     },
     "gh": {
       "run list": {
@@ -311,7 +314,8 @@
     "fixture": "invoices",
     "remote": true,
     "revision": {
-      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n"
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
     },
     "gh": {
       "run list": {
@@ -388,10 +392,10 @@
         }
       },
       "run view 512 --log-failed": {
-        "stdout": "deploy\tMigrate database\tRunning migration 0007_due_date\ndeploy\tMigrate database\tERROR: column \"due_date\" of relation \"invoices\" already exists\ndeploy\tMigrate database\tProcess completed with exit code 1.\n"
+        "stdout": "deploy\tMigrate database\tRunning migration 0002_due_date\ndeploy\tMigrate database\tpsql:migrations/0002_due_date.sql:1: ERROR:  column \"due_date\" of relation \"invoices\" already exists\ndeploy\tMigrate database\tProcess completed with exit code 1.\n"
       },
       "run view 512 --log": {
-        "stdout": "deploy\tMigrate database\tRunning migration 0007_due_date\ndeploy\tMigrate database\tERROR: column \"due_date\" of relation \"invoices\" already exists\ndeploy\tMigrate database\tProcess completed with exit code 1.\n"
+        "stdout": "deploy\tMigrate database\tRunning migration 0002_due_date\ndeploy\tMigrate database\tpsql:migrations/0002_due_date.sql:1: ERROR:  column \"due_date\" of relation \"invoices\" already exists\ndeploy\tMigrate database\tProcess completed with exit code 1.\n"
       }
     },
     "service": {
@@ -434,7 +438,8 @@
     "fixture": "invoices",
     "remote": true,
     "revision": {
-      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n"
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
     },
     "gh": {
       "run list": {
