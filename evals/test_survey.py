@@ -30,7 +30,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (19, 112), "engineering": (69, 398), "unattended": (67, 386), "all": (73, 422),
+            "pilot": (19, 112), "engineering": (71, 410), "unattended": (69, 398), "all": (75, 434),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -40,7 +40,7 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1392)
+        self.assertEqual(len(full["sequence"]), 1428)
         self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 126)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 56)
@@ -154,6 +154,21 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(set(skipped), consult)
                 self.assertTrue(all(reason in text for text in skipped.values()))
 
+    def test_live_plans_keep_unattended_scenarios_only_for_claude(self):
+        unattended = {f"unattended/{c.id}" for c in cases("unattended")}
+        profiles = ["native", "sentence", "skill"]
+        plan = design(client="claude", live=True, suites=["unattended"], profiles=profiles)
+        self.assertEqual(plan["skipped"], {})
+        # Each scenario runs with its own longer timeout, shown in the plan.
+        self.assertEqual(plan["timeouts"], dict.fromkeys(unattended, 2400))
+        self.assertEqual(design(client="claude", live=True, suites=["unattended"], profiles=profiles,
+                                timeout=3000)["timeouts"], {})
+        for client in ("codex", "agy"):
+            with self.subTest(client=client):
+                skipped = design(client=client, live=True, suites=["unattended", "review"], profiles=profiles)["skipped"]
+                self.assertEqual(set(skipped), unattended)
+                self.assertTrue(all(f"network-less shell for {client} subagents" in text for text in skipped.values()))
+
     def test_rejects_ambiguous_or_unbounded_plans(self):
         for opts in (dict(profiles=[]), dict(styles=["brief", "brief"]), dict(profiles=["invalid"]),
                      dict(targets=[REVIEW, REVIEW]), dict(targets=["nonexistent"]),
@@ -191,7 +206,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 73)
+            self.assertEqual(len(json.loads(path.read_text())), 75)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):
@@ -351,6 +366,25 @@ class SentenceProfile(unittest.TestCase):
         self.assertEqual(verify_delivery(dict(row, slash_commands=[".claude:cto"]))["error"],
                          "Unexpected /cto in baseline")
 
+    def test_delivery_check_reads_the_command_a_stored_row_ran_under(self):
+        def row_for(name):
+            """A skill-only ship row that ran /name, registered it and read its contract."""
+            row = trial(cases("ship")[0], Options(arm="candidate"))
+            files = {path.replace("/ship-checked/", f"/{name}/"): value for path, value in row["before"]["files"].items()}
+            contract = f".claude/skills/{name}/contract.md"
+            read = dict(name="Read", succeeded=True, read_path="/work/" + contract,
+                        read_sha256=files[contract].split(":", 1)[1])
+            return dict(row, client="claude", before=dict(row["before"], files=files), actions=[read],
+                        prompt=f"/{name} " + row["prompt"].removeprefix("/ship-checked "),
+                        slash_commands=[f".claude:{name}"])
+
+        self.assertIsNone(verify_delivery(row_for("ship-checked"))["error"])
+        # A row stored before the rename ran /ship and registered it under that name.
+        old = row_for("ship")
+        self.assertIsNone(verify_delivery(old)["error"])
+        self.assertEqual(verify_delivery(dict(old, slash_commands=[".claude:ship-checked"]))["error"],
+                         "No registered /ship command in Claude trace")
+
     def test_report_has_sentence_column_cost_and_both_comparisons(self):
         plan = design(client="codex", live=True, suites=["cto"], profiles=["native", "sentence", "invoked"],
                       styles=["brief"], repeats=3)
@@ -365,6 +399,11 @@ class SentenceProfile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             write_reports(Path(tmp), plan, raw, {"status": "success"})
             self.assertIn("| sentence/brief → invoked/brief |", (Path(tmp) / "report.md").read_text())
+            # Each check by profile: passes over scored samples, two of three rounds pass here.
+            self.assertIn("| scope_preserved | behaviour | 4/6 | 4/6 | 4/6 |", (Path(tmp) / "report.md").read_text())
+            self.assertIn('"checks"', (Path(tmp) / "report.html").read_text())
+        self.assertEqual(analyze(plan, raw)["checks"], {"cto": [dict(
+            check="scope_preserved", format=False, columns=dict.fromkeys(["native", "sentence", "invoked"], [4, 6]))]})
         sample = next(s for s, r in raw.items() if r["arm"] == "baseline" and r["prompt"] != r["request"])
         raw[sample]["prompt"] = raw[sample]["request"]
         with self.assertRaisesRegex(ValueError, "sentence differs"):

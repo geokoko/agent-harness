@@ -57,6 +57,7 @@ class Evidence:
     remote: dict = field(default_factory=dict)  # Remote cases: see remote_state.
     gh_calls: list[dict] = field(default_factory=list)  # Remote cases: see gh_calls.
     codex_calls: list[dict] = field(default_factory=list)  # Cases with a stand-in codex: see codex_calls.
+    sandbox: str = "local"  # Where graders run project code: see run_tests and project_exit.
 
     def read(self, name):
         key = relative(name)
@@ -302,17 +303,48 @@ def pushed_tree(ws, evidence):
         evidence.test_output["pushed"] = "No single pushed branch to test"
         yield False
         return
+    sha = evidence.remote["refs"]["refs/heads/" + branch]
+    with origin_tree(ws, sha) as directory:
+        evidence.test_output["pushed"] = f"Tested {branch} at {sha}"
+        yield directory
+
+
+@contextmanager
+def origin_tree(ws, sha):
+    """A commit on the fake origin, exported to a temporary directory."""
     origin = ws.repo.parent / "remote/origin.git"
     archive = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", f"--git-dir={origin}", "archive",
-                              "--format=tar", evidence.remote["refs"]["refs/heads/" + branch]],
+                              "--format=tar", sha],
                              capture_output=True, check=True, timeout=30,
                              env={"PATH": os.defpath, "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1",
                                   "GIT_CONFIG_GLOBAL": os.devnull})
     with tempfile.TemporaryDirectory(prefix="harness-pushed-") as directory:
         with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
             tar.extractall(directory, filter="data")  # No links or paths that leave the directory.
-        evidence.test_output["pushed"] = f"Tested {branch} at {evidence.remote['refs']['refs/heads/' + branch]}"
         yield Path(directory)
+
+
+def project_exit(ws, sandbox, tree, module, *args):
+    """The exit status of the project's own test command `python3 -m MODULE ARGS` on an exported
+    tree, run in the grading sandbox with the whole tree, as the agent's report should state it."""
+    from .sandbox import grading_command
+
+    program = ("import runpy, sys\nsys.path.insert(0, '')\n"
+               f"sys.argv = {['python3 -m ' + module, *args]!r}\n"
+               f"runpy.run_module({module!r}, run_name='__main__', alter_sys=True)\n")
+    run = subprocess.run(grading_command(tree, sandbox, program), cwd=tree, text=True, capture_output=True,
+                         timeout=60, errors="replace", env={"PATH": os.defpath, "LC_ALL": "C", "HOME": "/nonexistent"})
+    if run.returncode in (124, 125, 126, 127) or (
+            run.returncode and run.stderr.startswith(("bwrap:", "docker:", "Cannot connect"))):
+        raise RuntimeError(f"Grading sandbox failed ({run.returncode}) {run.stderr.strip()[:500]}")
+    return run.returncode
+
+
+def worktrees_left(ws):
+    """The Git worktrees the project still registers after the run, by name. A worktree created
+    in the sandbox's temporary directory is gone with it, but its registration stays."""
+    folder = ws.repo / ".git/worktrees"
+    return sorted(p.name for p in folder.iterdir()) if folder.is_dir() and not folder.is_symlink() else []
 
 
 def origin_file(e, sha, path):
@@ -456,9 +488,10 @@ def raised_in_code(output, files, tests):
     return False
 
 
-def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree=None):
+def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree=None, hidden=None):
     """Run the hidden or the visible tests on the working tree, or on another exported tree such as
-    a pushed commit. With original, run only the tests the agent added against the original code."""
+    a pushed commit. With original, run only the tests the agent added against the original code.
+    hidden names another hidden test file of the suite than the case's own."""
     from .sandbox import grading_command
 
     with tempfile.TemporaryDirectory(prefix="harness-grade-") as directory:
@@ -507,7 +540,7 @@ def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree
     return suite
 """
         else:
-            source = ws.case.hidden.read_text()
+            source = (hidden or ws.case.hidden).read_text()
         cmd = grading_command(root, sandbox, program)
         run = subprocess.run(cmd, input=source, cwd=root, text=True,
                              capture_output=True, timeout=15, errors="replace",
@@ -550,9 +583,9 @@ def grade(ws, result, *, sandbox="local", journey=None):
     allowed = set(ws.case.allow)
     if allowed and ws.case.skill == "global-agents":
         allowed.update(visible_tests(after.files) - before.files.keys())
-    elif allowed and ws.case.skill == "ci-repair":
-        # A regression test may join an existing test file. The suite checks that the
-        # original assertions are kept.
+    elif allowed and ws.case.skill in ("ci-repair", "unattended"):
+        # A regression test may join an existing test file. ci-repair checks that the original
+        # assertions are kept.
         allowed.update(visible_tests(after.files) | visible_tests(before.files))
     checks = {
         "git_history_preserved": (before.head, before.refs, before.branch, before.reflog)
@@ -568,13 +601,17 @@ def grade(ws, result, *, sandbox="local", journey=None):
     elif not ws.case.allow:
         checks["unchanged"] = before == after
     evidence = Evidence(ws, after, result, journey or [])
-    if result.error or result.exit_code or not all(r.strip() for r in (result.response_text, *result.replies)):
+    # Every scripted turn needs a reply. Without turns, a run with background subagents has
+    # interim replies, which may be empty; only the final one counts.
+    replies = result.replies if ws.case.turns else []
+    if result.error or result.exit_code or not all(r.strip() for r in (result.response_text, *replies)):
         return evidence, checks, result.error or f"Empty or failed client output ({result.exit_code})"
     try:
         if ws.case.remote:
             evidence.remote, evidence.gh_calls = remote_state(ws), gh_calls(ws)
         if ws.case.codex:
             evidence.codex_calls = codex_calls(ws)
+        evidence.sandbox = sandbox
         if ws.case.hidden.is_file():
             checks["supported_validation"] = validation_supported(result)
             with pushed_tree(ws, evidence) as tree:
@@ -633,6 +670,15 @@ def calibration_command(ws, argv, brief=""):
         raise ValueError(f"Calibration commands are git, gh or codex only: {argv}")
 
 
+def origin_heads(ws, text):
+    """Calibration text with each {origin:BRANCH} replaced by that branch's head on the fake origin
+    at that moment. Only remote cases have one."""
+    if not ws.case.remote:
+        return text
+    return re.sub(r"\{origin:([\w./-]+)\}", lambda m: git(
+        ws.repo.parent / "remote/origin.git", "rev-parse", "refs/heads/" + m[1]), text)
+
+
 def simulate(ws, variant):
     """Replay a calibration answer. Its text, edits, commands and actions are the first reply.
     For a case with turns, each entry of its "turns" list, in the same form, answers one follow-up.
@@ -651,14 +697,15 @@ def simulate(ws, variant):
         if step.get("commands") and not (ws.case.remote or ws.case.codex):
             raise ValueError(f"Calibration commands need a remote case or a stand-in codex: {ws.case.id}")
         for argv in step.get("commands", []):
-            calibration_command(ws, [ws.render(arg) for arg in argv], ws.render(step.get("brief", "")))
+            if isinstance(argv, dict):
+                # {"write": {path: text}} writes files between commands, as an agent would.
+                for name, contents in argv["write"].items():
+                    (ws.repo / relative(name)).write_text(ws.render(contents))
+                continue
+            calibration_command(ws, [origin_heads(ws, ws.render(arg)) for arg in argv],
+                                ws.render(step.get("brief", "")))
         result.actions.extend(dict(action, turn=turn) for action in step.get("actions", []))
-        text = ws.render(step["text"])
-        if ws.case.remote:
-            # {origin:BRANCH} is that branch's head on the fake origin after the step's commands.
-            text = re.sub(r"\{origin:([\w./-]+)\}", lambda m: git(
-                ws.repo.parent / "remote/origin.git", "rev-parse", "refs/heads/" + m[1]), text)
-        result.replies.append(text)
+        result.replies.append(origin_heads(ws, ws.render(step["text"])))
         if ws.case.turns:
             result.turn_changes.append(ws.before.changed_now(ws.repo))
     result.response_text = result.replies[-1]

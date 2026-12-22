@@ -17,7 +17,7 @@ from evals.suite.scorers import outcome
 from evals.suite.solvers import record_output
 from evals.suite.trials import Options, trial
 from evals.suite.workspace import cases, digest, fingerprint
-from .design import PROFILES, authorize, calibration_variant, key
+from .design import PROFILES, authorize, calibration_variant, case_timeout, key
 
 
 class Survey:
@@ -52,7 +52,7 @@ class Survey:
             client=plan["client"] if plan["live"] else "stub", as_client=plan["client"],
             live=plan["live"], arm=PROFILES[cell["profile"]], variant=calibration_variant(plan, cell),
             client_model=plan["model"], effort=plan["effort"], max_cost_usd=plan["max_cost_usd"] or 1,
-            timeout=plan["timeout"], browser_mcp=self.browser_mcp,
+            timeout=case_timeout(plan, cell), browser_mcp=self.browser_mcp,
         )
         # The plan's copy of the sentence is what its fingerprint covers.
         sentence = self.plan["sentences"][cell["case"].split("/")[0]] if cell["profile"] == "sentence" else ""

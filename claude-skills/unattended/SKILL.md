@@ -1,6 +1,6 @@
 ---
 name: unattended
-description: Execute an away-from-keyboard implementation run with verification, two-axis clean-context review, cross-model check, and feature-branch PR on request.
+description: Run a spec, plan or ticket list to a pull request while the user is away, on request.
 disable-model-invocation: true
 ---
 

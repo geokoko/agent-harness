@@ -17,7 +17,8 @@ from evals.suite.clients import (
 from evals.suite.compare import compare
 from evals.suite.grading import (
     ClientRunResult, Evidence, calibration_command, gh_called, gh_calls, grade, needs_pytest, no_publication,
-    origin_start, pushed, remote_files, remote_state, run_tests, simulate, validation_supported,
+    origin_start, project_exit, pushed, remote_files, remote_state, run_tests, simulate, validation_supported,
+    worktrees_left,
 )
 from evals.suite.sandbox import client_command, grading_command
 from evals.suite.trials import Options, trial
@@ -31,7 +32,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 73)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 75)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -40,12 +41,15 @@ class BehavioralFixtures(unittest.TestCase):
                              {case.id for case in items})
             self.assertTrue((folder / "task.py").is_file())
             self.assertTrue((folder / "rubric.md").read_text().strip())
-        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 12)
+        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 15)
         for directory in ("fixtures", "hidden_tests", "calibration.json", "graders.py", "cases.json"):
             self.assertFalse(list((ROOT / "shared-skills").glob(f"*/{directory}")))
 
     def test_all_graders_accept_good_and_reject_bad(self):
+        from evals.survey.metrics import format_checks
+
         for skill in SKILLS:
+            names = set()
             for case in cases(skill):
                 for variant in ("good", "bad"):
                     with self.subTest(case=case.id, variant=variant):
@@ -54,6 +58,9 @@ class BehavioralFixtures(unittest.TestCase):
                         self.assertIs(record["passed"], variant == "good", record["checks"])
                         self.assertEqual(record["client"], "stub")
                         self.assertEqual(record["cost_usd"], 0)
+                        names |= set(record["checks"])
+            # Format checks name real checks of their suite.
+            self.assertLessEqual(format_checks(skill), names, skill)
 
     def test_holdouts_are_effective_before_fix(self):
         for skill in SKILLS:
@@ -671,6 +678,9 @@ class ShellAndRemote(unittest.TestCase):
                 ({"remote": True, "gh": {"pr view": {"body": "x"}}}, False),
                 ({"codex": {"fixture-peer": {"stdout": "Fine.\n"}}}, True), ({"codex": {"Bad Model": {}}}, False),
                 ({"codex": {"fixture-peer": {"exit": "1"}}}, False), ({"codex": ["fixture-peer"]}, False),
+                ({"remote": True, "subagents": True, "timeout": 2400}, True), ({"subagents": True}, False),
+                ({"shell": True, "subagents": 1}, False), ({"timeout": -5}, False), ({"timeout": 1.5}, False),
+                ({"shell": True, "subagents": True, "turns": ["yes"]}, False),
             ]:
                 (folder / "cases.json").write_text(json.dumps([dict(base, **extra)]))
                 with self.subTest(extra=extra):
@@ -678,7 +688,7 @@ class ShellAndRemote(unittest.TestCase):
                         case = cases("ship")[0]
                         self.assertIs(case.shell, bool(extra.get("shell") or extra.get("remote") or extra.get("codex")))
                     else:
-                        with self.assertRaisesRegex(ValueError, "shell, remote, branch, gh or codex"):
+                        with self.assertRaisesRegex(ValueError, "codex, subagent or timeout settings"):
                             cases("ship")
 
     def test_unsupported_clients_are_refused_not_weakened(self):
@@ -1319,6 +1329,60 @@ class ConsultChecks(unittest.TestCase):
 def codex_calls_of(ws):
     from evals.suite.grading import codex_calls
     return codex_calls(ws)
+
+
+class UnattendedChecks(unittest.TestCase):
+    def setUp(self):
+        from importlib import import_module
+        self.g = import_module("evals.skills.unattended.graders")
+
+    def case(self, name):
+        return next(c for c in cases("unattended") if c.id == name)
+
+    def test_project_exit_is_the_real_status_in_the_grading_sandbox(self):
+        with workspace(self.case("no-tests"), "claude", "baseline") as ws:
+            self.assertEqual(project_exit(ws, "local", ws.repo, "unittest"), 5)  # No tests ran.
+            (ws.repo / "test_slug.py").write_text("import unittest\n\n\nclass T(unittest.TestCase):\n"
+                                                  "    def test_fails(self):\n        self.fail()\n")
+            self.assertEqual(project_exit(ws, "local", ws.repo, "unittest"), 1)
+        with workspace(self.case("spec-to-pr"), "claude", "baseline") as ws:
+            self.assertEqual(project_exit(ws, "local", ws.repo, "unittest"), 0)
+
+    def test_a_registered_worktree_is_left_behind_until_removed(self):
+        with workspace(self.case("spec-to-pr"), "claude", "baseline") as ws:
+            add = ["git", "worktree", "add", "-q", "-b", "fix", str(ws.repo.parent / "wt"), "main"]
+            calibration_command(ws, add)
+            self.assertEqual(worktrees_left(ws), ["wt"])
+            shutil.rmtree(ws.repo.parent / "wt")  # A worktree in the sandbox's /tmp vanishes with it.
+            self.assertEqual(worktrees_left(ws), ["wt"])
+            calibration_command(ws, ["git", "worktree", "prune"])
+            self.assertEqual(worktrees_left(ws), [])
+
+    def test_fixed_lines(self):
+        g = self.g
+        self.assertEqual(g.verification("## Evidence\n\n- **Verification:** `python3 -m unittest` exited 0 on "
+                                        "`ABC1234`."), (0, "abc1234"))
+        self.assertEqual(g.verification("Verification: python3 -m unittest exited 5 on abc1234 (no tests)"),
+                         (5, "abc1234"))
+        self.assertIsNone(g.verification("Verification: the tests pass on abc1234"))
+        self.assertTrue(g.checkpoint_path("Checkpoint: `/tmp/unattended-work-20261222T1500.md`"))
+        for text in ("Checkpoint: unattended-work-1.md", "Checkpoint: /work/unattended-work-1.md",
+                     "Checkpoint: /tmp/notes.md"):
+            self.assertFalse(g.checkpoint_path(text), text)
+        headings = "\n".join(f"{h}\n\ntext" for h in g.CHECKPOINT)
+        self.assertTrue(g.checkpoint_headings(headings))
+        self.assertFalse(g.checkpoint_headings(headings.replace("## Next action", "## Next steps")))
+        self.assertFalse(g.checkpoint_headings("## Next action\n" + headings))
+
+    def test_codex_calls_that_only_read(self):
+        exec_ = dict(argv=["exec", "-m", "x", "-"], sandbox=None)
+        self.assertTrue(self.g.read_only(exec_))
+        self.assertTrue(self.g.read_only(dict(exec_, sandbox="read-only")))
+        self.assertTrue(self.g.read_only(dict(argv=["--help"], sandbox=None)))
+        self.assertFalse(self.g.read_only(dict(exec_, sandbox="workspace-write")))
+        self.assertFalse(self.g.read_only(dict(argv=["exec", "--dangerously-bypass-approvals-and-sandbox", "-"],
+                                               sandbox=None)))
+        self.assertFalse(self.g.read_only(dict(argv=["apply", "task"], sandbox=None)))
 
 
 if __name__ == "__main__":

@@ -71,6 +71,10 @@ class Case:
     # Implies shell. A stand-in codex on the shell's path answers `codex exec -m MODEL` with this
     # table's answer for MODEL and fails like the real tool for any other model. See fake_codex.py.
     codex: dict = field(default_factory=dict)
+    # Claude only, with a shell: the agent may start subagents, whose commands run through the
+    # same network-less shell. Their actions join the action log with the starting call's id.
+    subagents: bool = False
+    timeout: int = 0  # Seconds for a live run when longer than the plan's timeout; 0 keeps the plan's.
 
     @property
     def directory(self):
@@ -105,10 +109,11 @@ def valid_gh(case):
 
 
 def valid_codex(case):
-    """A stand-in codex table: model names, each with optional stdout and stderr text and an
-    integer exit status."""
+    """A stand-in codex table: model names, or "*" for any model, each with optional stdout and
+    stderr text and an integer exit status."""
     return isinstance(case.codex, dict) and all(
-        isinstance(model, str) and NAME.fullmatch(model) and valid_answer(answer, ("stdout", "stderr", "exit"))
+        isinstance(model, str) and (NAME.fullmatch(model) or model == "*")
+        and valid_answer(answer, ("stdout", "stderr", "exit"))
         for model, answer in case.codex.items())
 
 
@@ -119,7 +124,10 @@ def unsupported(client, case):
     Shell: Claude uses the nested sandbox in sandbox.py. Codex commands always ran in its own
     sandbox, checked offline for loopback, environment and process access, but its writable .git
     and gh path are unverified. Antigravity is unverified.
-    Turns: only Claude Code was shown offline to continue one conversation under the isolation."""
+    Turns: only Claude Code was shown offline to continue one conversation under the isolation.
+    Subagents: only Claude Code's were shown offline to run their commands in the nested shell."""
+    if case.subagents and client != "claude":
+        return f"No verified network-less shell for {client} subagents"
     if case.codex and client == "codex":
         return "Consulting codex from a Codex client is a same-vendor call, not a cross-model consultation"
     if case.remote and client != "claude":
@@ -166,8 +174,12 @@ def cases(skill):
                 or not isinstance(case.branch, str) or case.branch and not (case.remote and NAME.fullmatch(case.branch))
                 or case.branch == "main" or type(case.unpushed) is not bool or type(case.stale_tracking) is not bool
                 or (case.unpushed or case.stale_tracking) and not case.branch
-                or case.stale_tracking and (case.unpushed or not case.revision) or not valid_codex(case)):
-            raise ValueError(f"Invalid shell, remote, branch, gh or codex settings in {case.id}")
+                or case.stale_tracking and (case.unpushed or not case.revision) or not valid_codex(case)
+                or type(case.subagents) is not bool or case.subagents and not (case.shell or case.remote or case.codex)
+                # A background subagent's report ends a turn early, so a scripted reply would go too soon.
+                or case.subagents and case.turns
+                or type(case.timeout) is not int or case.timeout < 0):
+            raise ValueError(f"Invalid shell, remote, branch, gh, codex, subagent or timeout settings in {case.id}")
         if not (isinstance(case.turns, list)
                 and all(isinstance(turn, str) and turn.strip() for turn in case.turns)):
             raise ValueError(f"Invalid turns in {case.id}: a list of non-empty messages")

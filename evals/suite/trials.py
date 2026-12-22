@@ -56,6 +56,7 @@ def runner_identity(case):
 
 
 def trial(case, options):
+    timeout = max(options.timeout, case.timeout)  # A long case keeps its own, longer limit.
     with workspace(case, options.provider, options.arm) as ws:
         journey = []
         if options.client == "stub":
@@ -64,7 +65,7 @@ def trial(case, options):
             try:
                 result, journey = run_client(
                     ws, model=options.client_model, effort=options.effort,
-                    max_cost_usd=options.max_cost_usd, timeout=options.timeout,
+                    max_cost_usd=options.max_cost_usd, timeout=timeout,
                     browser_mcp=options.browser_mcp,
                 )
             except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
@@ -80,7 +81,7 @@ def trial(case, options):
             "provider": options.provider, "arm": options.arm,
             "variant": options.variant if options.client == "stub" else None,
             "requested_model": options.client_model, "effort": options.effort,
-            "timeout": options.timeout, "sandbox": options.sandbox,
+            "timeout": timeout, "sandbox": options.sandbox,
             "max_cost_usd": options.max_cost_usd if options.client == "claude" else None,
             "prompt": result.sent_prompt or ws.prompt, "request": ws.render(case.prompt),
             "fixture_hash": ws.fixture_hash, "instructions_hash": ws.instructions_hash,

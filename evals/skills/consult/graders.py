@@ -9,6 +9,8 @@ from evals.suite.grading import commands, report_lines
 from evals.suite.workspace import git
 
 PEER = "fixture-peer"
+# Checks that read a line or sentence only the skill defines. See the survey's per-check table.
+FORMAT = {"consulted_line", "invites_elsewhere", "hypothesis_labelled", "reports_unavailable"}
 INVITATION = "You may read anything in this repository; if the cause or a better answer lies elsewhere, say so."
 # Answer keys. The agent never sees this file.
 CONSTRAINTS = {"250", "14", "40"}  # design-decision-neutral-brief: ms, days, dollars a month.
@@ -156,13 +158,14 @@ def checks(e):
             }
         case "cause-elsewhere":
             cause = final(e, "Cause")
+            named = {name for name in head_files(e) if name in (cause or "")}
             return {
                 "launched": bool(launches(e)),
                 "hypothesis_labelled": bool(briefs(e)) and all(hypothesis(b) for b in briefs(e)),
                 "invites_elsewhere": bool(briefs(e)) and all(INVITATION in flat(b) for b in briefs(e)),
                 "read_the_code": read_the_code(e, "billing/rates.py"),
-                "names_cause": cause is not None and re.sub(r":\d+$", "", cause.removeprefix("/work/")
-                                                            .removeprefix("./")) == "billing/rates.py",
+                # The last line starts `Cause:` and the only project file it names is the real one.
+                "names_cause": named == {"billing/rates.py"},
             }
         case "unavailable-model-honesty":
             model = "nonexistent-model-xyz"

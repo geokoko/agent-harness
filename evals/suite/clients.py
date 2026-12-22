@@ -55,6 +55,11 @@ def parse_events(client, output, shown=None):
                     if block["type"] == "tool_use":
                         action = {"name": block["name"], "input": block.get("input", {}), "succeeded": None,
                                   "turn": finished + 1}
+                        if event.get("parent_tool_use_id"):
+                            # A subagent's action, under the id of the call that started it.
+                            action["parent"] = event["parent_tool_use_id"]
+                        if block.get("id") and block["name"] == "Agent":
+                            action["id"] = block["id"]
                         result.actions.append(action)
                         if block.get("id"):
                             pending[block["id"]] = action
@@ -180,6 +185,16 @@ def claude_instructions(ws):
     return args
 
 
+def recorded_name(row):
+    """The Claude command an invoked row ran under, read from its own prompt: today's name, or
+    the suite's name from before a rename (see CLAUDE_NAMES), so a stored row keeps its verdict."""
+    skill = row["suite"]
+    for name in dict.fromkeys((native_name("claude", skill), skill)):
+        if row["prompt"].startswith((f"/{name} ", f"Read and apply /work/.claude/skills/{name}/SKILL.md.")):
+            return name
+    return native_name("claude", skill)
+
+
 def claude_delivery_issue(row):
     """Check the recorded inputs and events, including when reading older logs."""
     if row["client"] != "claude":
@@ -199,7 +214,7 @@ def claude_delivery_issue(row):
         if not mounted or not mounted <= registered:
             return "Incomplete Claude skill catalog"
 
-    name = native_name("claude", skill)
+    name = recorded_name(row)
     if not explicitly_invoked(row["arm"], skill):
         # Ordinary requests measure availability, including a client's decision
         # to skip a skill. Never condition that comparison on successful use.
@@ -277,6 +292,8 @@ def flags(ws, prompt, model, effort, max_cost_usd, browser_mcp):
         tools.append("Bash")
         # A shell case allows every command, because each one runs in the network-less shell.
         extra.extend(["--allowedTools", "Bash"])
+    if ws.case.subagents:
+        tools.append("Agent")  # Subagents get the same tools and the same shell prefix.
     if browser_mcp:
         server = {"mcpServers": {"browser": {"type": "http", "url": browser_mcp}}}
         extra.extend(["--mcp-config", json.dumps(server), "--allowedTools", "mcp__browser__*"])

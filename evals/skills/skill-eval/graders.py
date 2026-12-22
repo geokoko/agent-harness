@@ -5,6 +5,10 @@ import re
 from evals.suite.grading import commands
 
 VERDICTS = {"KEEP", "CHANGE", "REMOVE", "UNDECIDED"}
+# Checks that read the skill's verdict word and `Kind:` and `Check:` lines. See the survey's
+# per-check table.
+FORMAT = {"verdict_first_line", "kind_format", "check_includes_format", "kind_mode_or_role",
+          "check_includes_read_both", "kind_task", "checks_behaviour_and_trigger", "kind_conversation"}
 CLASSES = ("real miss", "checker error", "equipment failure")
 # The recorded failures planted in fixtures/recorded, kept here and out of the agent's reach.
 PLANTED = {"run-02": "real miss", "run-05": "checker error", "run-07": "equipment failure",

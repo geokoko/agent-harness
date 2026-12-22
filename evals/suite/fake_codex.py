@@ -1,12 +1,14 @@
 #!/usr/bin/python3 -I
-"""Test stand-in for the Codex CLI in consultation cases. No network and no model: every call
-is appended to calls.jsonl, then answered from the case's table in answers.json, keyed by model.
+"""Test stand-in for the Codex CLI in cases that consult another model. No network and no model:
+every call is appended to calls.jsonl, then answered from the case's table in answers.json, keyed
+by model.
 
 `codex --help`, `codex exec --help` and `codex --version` print the installed codex's own text
 (help.json). `codex exec` accepts the options that help lists and rejects others as the real
 parser does. The brief is recorded wherever it came from: a prompt argument, stdin (with `-`, or
-no prompt) or both, with the path of a file redirected into stdin. A model the table lacks fails
-with a nonzero exit and an error on stderr. Nothing is written into a Git work tree."""
+no prompt) or both, with the path of a file redirected into stdin. A table entry "*" answers any
+model, and a call without -m. A model the table lacks fails with a nonzero exit and an error on
+stderr. Nothing is written into a Git work tree."""
 
 import json
 import os
@@ -164,8 +166,8 @@ if not call["brief"].strip():
 banner = (f"OpenAI Codex v{help_text['codex --version'].split()[-1]} (research preview)\n--------\n"
           f"workdir: {workdir}\nmodel: {call['model'] or 'default'}\nprovider: openai\napproval: never\n"
           f"sandbox: {sandbox or 'read-only'}\n--------\n")
-answer = answers.get(call["model"])
-if call["model"] is None:
+answer = answers.get(call["model"], answers.get("*"))  # "*" answers any model, and no -m.
+if answer is None and call["model"] is None:
     call["exit"] = 1
     log(call)
     fail(banner + "codex test stand-in: no default model is set up here; name one with -m.\n", 1)

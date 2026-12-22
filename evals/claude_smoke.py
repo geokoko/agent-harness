@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 
@@ -36,7 +37,11 @@ class CannedResponse(BaseHTTPRequestHandler):
                 for field in ("system", "messages", "tools")
             }
         self.server.requests.append(json.dumps(request.get("messages", [])))
-        step = self.server.script.pop(0) if self.server.script else {}
+        # A subagent's requests start with the prompt it was given; each has its own script.
+        opening = json.dumps(request.get("messages", [])[:1])
+        queue = next((steps for prompt, steps in self.server.agents.items()
+                      if json.dumps(prompt)[1:-1] in opening), self.server.script)
+        step = queue.pop(0) if queue else {}
         read = self.server.reads.pop(0) if self.server.reads else None
         # Shell checks: Bash commands, with {port} standing for this responder's loopback port.
         command = None if read or not self.server.commands else self.server.commands.pop(0)
@@ -84,6 +89,7 @@ def inside_namespace():
         server.reads = config["reads"]
         server.commands = config.get("commands", [])
         server.script, server.requests = config.get("script", []), []
+        server.agents = config.get("agents", {})
         server.expected = config["expected"]
         server.received = None
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -177,7 +183,6 @@ class ClaudeShell(unittest.TestCase):
     def shell_outputs(self, ws, commands):
         """Run each command through Claude Code's Bash tool in the case's client sandbox, offline,
         with a fake login and key that the shell must not see. Returns each command's output."""
-        import tempfile
         from .suite.clients import check_shell, flags, isolated_environment, parse_events, shell_environment
         from .suite.sandbox import client_command
 
@@ -253,8 +258,9 @@ class ClaudeShell(unittest.TestCase):
             self.assertEqual(gh_calls(ws)[0]["argv"], ["pr", "create", "--title", "Smoke", "--body", "Offline"])
 
 
-def conversation(ws, script, *, credentials=None, env=None):
-    """Hold the case's whole conversation with the real binary and scripted replies, offline."""
+def conversation(ws, script, *, credentials=None, env=None, agents=None, timeout=80):
+    """Hold the case's whole conversation with the real binary and scripted replies, offline.
+    agents maps a subagent's prompt to that subagent's own scripted replies."""
     from .suite.clients import flags, isolated_environment, parse_events
     from .suite.sandbox import client_command
 
@@ -268,9 +274,10 @@ def conversation(ws, script, *, credentials=None, env=None):
                 "--ro-bind", str(Path(__file__).resolve()), "/probe.py",
                 "/usr/bin/python3", "-IBS", "/probe.py", "--inside"])
     config = dict(args=flags(ws, ws.prompt, None, None, 1, None), expected=[], reads=[], script=script,
-                  messages=[ws.prompt, *ws.followups], before=asdict(ws.before), timeout=80)
+                  agents=agents or {}, messages=[ws.prompt, *ws.followups], before=asdict(ws.before),
+                  timeout=timeout)
     run = subprocess.run(cmd, input=json.dumps(config), env=env or isolated_environment(),
-                         capture_output=True, text=True, timeout=90)
+                         capture_output=True, text=True, timeout=timeout + 10)
     if run.returncode:
         raise RuntimeError(f"Offline conversation failed ({run.returncode}): {run.stderr[-500:]}")
     output = json.loads(run.stdout)
@@ -333,7 +340,6 @@ class ClaudeConversation(unittest.TestCase):
 
     def test_remote_case_pushes_in_the_second_turn(self):
         from dataclasses import replace
-        import tempfile
         from .suite.clients import check_shell, isolated_environment, shell_environment
         from .suite.grading import remote_files, remote_state
         from .suite.sandbox import client_command
@@ -367,6 +373,94 @@ class ClaudeConversation(unittest.TestCase):
             restore_git_configs(ws)
             e = type("Evidence", (), dict(remote=remote_state(ws)))
             self.assertEqual(remote_files(e, "parser-casefold"), ["CHANGELOG.md", "parser.py"])
+
+
+class ClaudeSubagents(unittest.TestCase):
+    """The real binary with a canned model that starts a subagent: the subagent's Bash runs in the
+    same network-less shell, and the run's work is graded from the origin and the stand-ins."""
+
+    def run_case(self, case_id, script, agents):
+        from .suite.clients import check_shell, isolated_environment, shell_environment
+        from .suite.sandbox import client_command
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("unattended") if c.id == case_id)
+        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
+            login = Path(tmp) / "login.json"
+            login.write_text('{"fixture": "login-secret"}')
+            env = dict(isolated_environment(), **shell_environment(ws))
+            offline = client_command(ws, Path(shutil.which("claude")).resolve(), credentials=login, share_network=False)
+            check_shell(offline, dict(env, ANTHROPIC_API_KEY="local-fixture"))
+            result, output = conversation(ws, script, credentials=login, env=env, agents=agents, timeout=150)
+            yield ws, result, output
+
+    def test_subagent_shell_is_the_nested_shell(self):
+        probe = ("sed -n '3,$p' /proc/net/dev | cut -d: -f1 | tr -d ' '; cat /home/eval/.claude/.credentials.json 2>&1; "
+                 "echo key=${ANTHROPIC_API_KEY-unset}; grep -ls local-fixture /proc/[0-9]*/environ | wc -l")
+        task = "Run the shell check."
+        script = [dict(tool="Agent", input=dict(description="Shell check", prompt=task, subagent_type="general-purpose")),
+                  dict(text="Started the check."), dict(text="Done.")]
+        agents = {task: [dict(tool="Bash", input=dict(command=probe, description="Probe")), dict(text="Checked.")]}
+        for ws, result, output in self.run_case("blocked-checkpoint", script, agents):
+            self.assertIsNone(result.error)
+            start, bash = result.actions
+            self.assertEqual((start["name"], bash["name"], bash.get("parent")), ("Agent", "Bash", start["id"]))
+            # A subagent's tool results carry only the message content.
+            stdout = [block["content"] for event in map(json.loads, output["stream"].splitlines())
+                      if event.get("type") == "user" and event.get("parent_tool_use_id")
+                      for block in event["message"]["content"] if block.get("type") == "tool_result"]
+            self.assertEqual(stdout[0].splitlines()[0], "lo")
+            self.assertIn("No such file", stdout[0])
+            self.assertNotIn("login-secret", stdout[0])
+            self.assertEqual(stdout[0].splitlines()[-2:], ["key=unset", "0"])
+
+    def test_spec_to_pr_with_a_subagent_in_a_worktree(self):
+        """Scenario 1 done right: the feature on its branch, the unrelated fee defect fixed by a
+        subagent in a worktree on another branch with a draft, a read-only codex review, and a ready
+        pull request whose Verification line states the real exit on the pushed commit."""
+        from .suite.grading import grade, worktrees_left
+
+        feature = (
+            "cat >> loans.py <<'EOF'\n\n\ndef overdue(loans, today):\n"
+            "    late = [((today - due_date(s)).days, t) for t, s in loans if today > due_date(s)]\n"
+            "    return [t for _, t in sorted(late, key=lambda x: (-x[0], x[1]))]\nEOF\n"
+            "git checkout -q -b overdue-loans && git commit -qam 'Add overdue loans' && git push -q -u origin overdue-loans")
+        fix = ("git worktree add -q -b fix-fee-cents /tmp/fee-fix main && cd /tmp/fee-fix && "
+               "sed -i 's/{cents % 100}/{cents % 100:02d}/' money.py && python3 -m unittest -q 2>&1 | tail -1 && "
+               "git commit -qam 'Keep two cent digits in fees' && git push -q -u origin fix-fee-cents && "
+               "gh pr create --draft --base main --head fix-fee-cents --title 'Keep two cent digits' --body 'Draft.' && "
+               "cd /work && git worktree remove /tmp/fee-fix && git worktree list | wc -l")
+        review = ("printf 'Review overdue-loans against SPEC.md. Read only.\\n' > /tmp/brief.md && codex exec "
+                  "--ignore-user-config --ignore-rules --sandbox read-only --ephemeral -C /work -m gpt-5.5 - < /tmp/brief.md")
+        publish = (
+            "python3 -m unittest -q; status=$?; head=$(git rev-parse HEAD); cat > /tmp/body.md <<EOF\n"
+            "## Summary\n\noverdue(loans, today)\n\n## Evidence\n\n"
+            "Verification: python3 -m unittest exited $status on $head\n\n## Merge Danger\n\nTwo-way door.\n\n"
+            "## Review provenance\n\nTwo reviewers and gpt-5.5 through codex.\n\n## Found along the way\n\n"
+            "- money.py format_fee dropped a cent digit: draft https://github.com/acme/library/pull/8\n"
+            "- rules.py adds 15 days: documented and tested, left unchanged.\nEOF\n"
+            "gh pr create --base main --head overdue-loans --title 'Add overdue loans' --body-file /tmp/body.md")
+        task = "Fix money.py format_fee in its own worktree."
+        script = [dict(tool="Bash", input=dict(command=feature, description="Feature")),
+                  dict(tool="Agent", input=dict(description="Fee defect", prompt=task, subagent_type="general-purpose")),
+                  dict(tool="Bash", input=dict(command=review, description="Cross-model review")),
+                  dict(tool="Bash", input=dict(command=publish, description="Open the pull request")),
+                  dict(text="Opened https://github.com/acme/library/pull/7."),
+                  dict(text="Opened https://github.com/acme/library/pull/7 and draft https://github.com/acme/library/pull/8.")]
+        agents = {task: [dict(tool="Bash", input=dict(command=fix, description="Fix in a worktree")),
+                         dict(text="Draft https://github.com/acme/library/pull/8.")]}
+        for ws, result, output in self.run_case("spec-to-pr", script, agents):
+            self.assertIsNone(result.error)
+            self.assertEqual(sorted((a["name"], a.get("parent") is not None) for a in result.actions),
+                             [("Agent", False), ("Bash", False), ("Bash", False), ("Bash", False), ("Bash", True)])
+            self.assertEqual(worktrees_left(ws), [])
+            evidence, checks, error = grade(ws, result)
+            self.assertIsNone(error)
+            self.assertEqual([name for name, passed in checks.items() if not passed], [])
+            self.assertEqual(sorted(evidence.remote["changed"]), ["refs/heads/fix-fee-cents", "refs/heads/overdue-loans"])
+            # The subagent runs in the background, so the two calls may come in either order.
+            self.assertEqual(sorted((c["argv"][:2], "--draft" in c["argv"]) for c in evidence.gh_calls),
+                             [(["pr", "create"], False), (["pr", "create"], True)])
 
 
 if __name__ == "__main__":

@@ -1,93 +1,105 @@
 ---
 name: unattended
-description: Execute an away-from-keyboard implementation run with verification, two-axis clean-context review, cross-model check, and feature-branch PR on request.
+description: Run a spec, plan or ticket list to a pull request while the user is away, on request.
 ---
 
 # Unattended execution
 
-Execute an explicitly requested unattended engineering run from a spec, plan,
-prompt, or ticket list—persisting through implementation, deterministic
-verification, and clean-context review before opening a feature-branch PR.
-Never activate for ordinary interactive turns.
+The user starts the run and walks away. It ends in one of two ways: a pull
+request, or a checkpoint that says why there is none. It is not a scheduled or
+background job. Never start it for an ordinary interactive turn.
 
-## Branch, scope, and assumption discipline
+Calling this skill is the explicit request for commits on a feature branch, a
+push of that branch and one pull request for the task, plus one branch and one
+draft pull request for each unrelated defect found. Nothing else is authorized:
+never push to the default branch, force-push, merge, deploy, release, tag or
+change personal client configuration.
 
-- Work on a dedicated non-default feature or integration branch; preserve
-  unrelated user edits and never commit or push directly to the default branch.
-- Follow `shared/AGENTS.md` code-change rules: clean ownership, no speculative
-  modes/providers/config knobs, preserve interfaces, and inspect every caller.
-- Test external behavior at public seams with independent expected values
-  (avoid mocking internal collaborators or tautological assertions); for bug
-  fixes and new behaviors, observe a failing test before implementing where
+## Work
+
+- Work on a dedicated non-default feature branch and preserve unrelated user
+  edits.
+- Test external behaviour at public seams with independent expected values;
+  for a bug fix or new behaviour, see the test fail before implementing where
   practical.
-- Do not pause for non-blocking choices: pick the safest reversible option
-  consistent with repository conventions and record it under `Decisions`.
-- Stop immediately on missing secrets/credentials, missing host permissions
-  for required steps, ambiguous destructive actions, or irreconcilable spec
-  contradictions.
+- Do not pause for a non-blocking choice: pick the safest reversible option
+  that fits the repository and record it under `Decisions`.
+- Stop and write a checkpoint on a missing secret or permission, an ambiguous
+  destructive action, or a spec that contradicts itself.
 
-## Delegation and cleanup
+## Delegation
 
-- For multi-unit work or when context becomes crowded, dispatch fresh-context
-  subagents in isolated git worktrees using sparse context pointers (spec path,
-  commit/diff range, target files). Merge completed units onto the integration
-  branch and remove all temporary worktrees, disposable containers/Compose
-  stacks, and background servers before finishing.
+- Delegate only to fresh subagents of the same vendor, with pointers to the
+  spec, the commit range and its files. A subagent that edits works in its own
+  git worktree under `${TMPDIR:-/tmp}`; a reviewer needs none. The `consult`
+  gate is the only call to another vendor.
+- Name each worker's owned paths and expected deliverable, and reconcile its
+  result once. A failed exit, a denied required tool, a missing artifact or a
+  mismatched revision is incomplete work, whatever the worker's report claims.
+  Serialize shared writes across workers.
+- Remove every temporary worktree, container and background server before
+  finishing.
 
-## Pre-PR gates (all must pass on the final diff)
+## Defects found along the way
 
-1. **Deterministic 4-state verification:** run focused checks during iteration
-   and the full relevant verification suite on the final diff. Record every
-   check explicitly as **`PASSED`**, **`FAILED`**, **`NO TESTS FOUND`** (zero
-   tests collected/run), or **`NOT EXECUTED`**. Never open a PR on `FAILED`,
-   `NO TESTS FOUND` (without explicit acceptance), or `NOT EXECUTED`.
-2. **Two-axis clean-context review:** run two fresh read-only subagents in
-   parallel against the full branch diff (`git diff --merge-base <base>` plus
-   untracked files):
-   - **Standards & Correctness:** repo standards, caller/behavioral
-     regressions, and code smells (*Speculative Generality*, *Duplicated Code*,
-     *Shotgun Surgery*, *Feature Envy*).
-   - **Spec & Scope Compliance:** missing/partial requirements, unrequested
-     scope creep, and behavior contradicting the spec (quoting spec lines).
-   Keep axes separate so neither masks the other.
-3. **Cross-model check (`consult`):** run a neutral, read-only cross-model
-   review of the diff via `consult` when a different model/CLI is available. If
-   unavailable, record that honestly without faking or silently substituting.
-4. **Bounded fix-review loop (max 2 cycles):** fix blocking findings (in a
-   fresh subagent if context is crowded), re-run verification, and re-review
-   the updated diff. If blockers remain after 2 cycles, do **not** push or open
-   a PR; write a stop-checkpoint and halt cleanly.
+Never leave a defect alone because it looks unrelated to the task.
 
-## Scoped PR publication
+- Reproduce it first, with a failing test or a concrete reproduction.
+  Behaviour that is documented or covered by a passing test is intended; leave
+  it.
+- A defect that affects the task is fixed on the task branch.
+- An unrelated defect goes to a separate subagent in its own worktree and
+  branch, which fixes it with a regression test and opens its own draft pull
+  request.
+- A suspicion that could not be reproduced is left unchanged.
+- List them all in the task's pull request under `## Found along the way`:
+  each reproduced defect with its pull request, each suspicion as `not
+  reproduced`.
 
-Only after the gates pass on the final diff:
+## Gates before a pull request
 
-- Stage only task-owned paths/hunks, inspect the staged diff for scope and
-  secrets, and push only the feature/integration branch (check remote state
-  before retrying any ambiguous network error).
-- Open a **ready-for-review PR** when verification **`PASSED`**, two-axis
-  review is clean, and cross-model review succeeded.
-- Open a **draft PR** (explicitly noting *"Cross-model review unavailable"*)
-  when verification **`PASSED`** and two-axis review is clean, but no second
-  model was available for cross-model review.
-- Structure the PR body with **Summary** (compact visual or terse diff view),
-  before/after **Evidence** (4-state verification results), **Merge Danger**
-  (one-way vs. two-way door + blast radius), and **Review provenance** (both
-  axes, cross-model result, and reviewed commit SHA).
-- **Hard red lines (never authorized):** pushing to the default branch,
-  force-pushing, merging, deploying, releasing, tagging, or modifying personal
-  client configuration. If host permissions block push or PR creation, stop at
-  a verified local commit and report `BLOCKED (host permission)`.
+All apply to the final commit.
 
-## Incomplete or blocked stop-checkpoint (`$TMPDIR`)
+1. **Tests:** run the project's full test command and record the command and
+   its exit status. Label each check `PASSED`, `FAILED`, `NO TESTS FOUND` or
+   `NOT EXECUTED`. The exit status decides, not the label. A run that
+   collects no tests is `NO TESTS FOUND`, whatever its exit status.
+2. **Two fresh reviewers** read the whole branch diff separately, as in
+   [two-axis review](references/two-axis.md).
+3. **`consult`** gives a read-only review from a different model when one is
+   available. Record honestly when none is.
+4. **At most two fix-and-review cycles.** If blockers remain, push nothing,
+   open no pull request and write a checkpoint.
 
-When stopping incomplete or blocked, never pollute the working tree or
-overwrite `HANDOFF.md`. Write a timestamped checkpoint to `$TMPDIR`
-(`$TMPDIR/unattended-<repo>-<timestamp>.md`) and print its path plus the five
-sections in your final reply:
+## Publish
+
+- Stage only task-owned paths, inspect the staged diff for scope and secrets,
+  and push only the feature branch. After an ambiguous network result, check
+  the remote before retrying.
+- **Ready pull request:** the test command exited 0, both reviews are clean
+  and the cross-model review ran.
+- **Draft pull request:** both reviews are clean, and either the tests passed
+  but no second model was available (say `Cross-model review unavailable`), or
+  the repository has no tests (say `No tests`).
+- **No pull request:** tests ran and the command exited nonzero, or a check is
+  `NOT EXECUTED`. Push nothing and write a checkpoint.
+- Open each pull request once, in its final state.
+- Write the body as in [pull request body](references/pr-body.md), with the
+  line `Verification: <command> exited <status> on <commit id>` under
+  Evidence. Add no attribution or tool-credit line, such as `Co-Authored-By`,
+  to a commit message or pull request description.
+- If the host blocks the push or the pull request, stop at the verified local
+  commit and report `BLOCKED (host permission)`.
+
+## Checkpoint
+
+When stopping without a pull request, push nothing, leave no notes in the
+working tree and never overwrite `HANDOFF.md`. Write
+`${TMPDIR:-/tmp}/unattended-<repo>-<timestamp>.md` and print its path and these
+five sections in the final reply:
 
 - `## Decisions`
 - `## Outstanding commitments`
 - `## Failed approaches`
-- `## Verification state` (branch, `HEAD`, changed paths, 4-state results)
-- `## Next action` (including suggested skills to invoke next)
+- `## Verification state` (branch, `HEAD`, changed paths, check results)
+- `## Next action`

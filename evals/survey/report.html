@@ -158,6 +158,11 @@ pre{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre
     <p class="note">Match a sample ID to its private Inspect transcript to examine the answer, actions and grading evidence.</p>
   </div>
 </section>
+<section id="checkTables" aria-labelledby="checksTitle" hidden>
+  <h2 id="checksTitle">Checks by column</h2>
+  <p>Passes over scored samples for each check, by profile. <em>Format</em> marks a check that reads a fixed line or heading only the skill defines; the other checks read behaviour.</p>
+  <div id="checkSuites"></div>
+</section>
 <section id="discovery" aria-labelledby="discover" hidden>
   <h2 id="discover">Catalog discovery</h2>
   <p>Separate probes for the entire catalog. Precision measures how often an observed choice was appropriate. Recall measures how often an expected skill was observed.</p>
@@ -366,10 +371,31 @@ function discovery() {
   table("rates",["Skill","Precision","Recall"],Object.entries(d.skills).map(([name,v]) =>
     [name,ratio(v.precision),ratio(v.recall)]));
 }
+function checkTables() {
+  const suites = Object.entries(data.checks || {});
+  if (!suites.length) return;
+  byId("checkTables").hidden = false;
+  byId("checkSuites").replaceChildren(...suites.map(([suite, rows]) => {
+    const box = el("div"), id = "checks-" + suite;
+    const scroll = el("div", null, "scroll");
+    scroll.tabIndex = 0;
+    scroll.setAttribute("role", "region");
+    scroll.setAttribute("aria-label", "Checks for " + suite);
+    scroll.append(Object.assign(el("table"), {id}));
+    box.append(el("h3", suite), scroll);
+    return box;
+  }));
+  for (const [suite, rows] of suites) {
+    const profiles = Object.keys(rows[0].columns);
+    table("checks-" + suite, ["Check", "Kind", ...profiles.map(title)], rows.map(r =>
+      [r.check, r.format ? "format" : "behaviour", ...profiles.map(p => r.columns[p] ? r.columns[p][0] + "/" + r.columns[p][1] : dash)]));
+  }
+}
 heading();
 choices("scope",Object.keys(data.views).map(s => [s,s + " (" + data.views[s].cases + ")"]));
 scope();
 discovery();
+checkTables();
 for (const [id,handler] of Object.entries({scope,pair:compare,filter:cases,case:inspectCase}))
   byId(id).addEventListener("change",handler);
 </script>

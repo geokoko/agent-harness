@@ -21,7 +21,10 @@ checks. Use the sample ID to find its private Inspect transcript. The same
 directory contains `report.md`, `trials.csv`, `summary.json`, `plan.json` and a
 single `.eval` log. Choose an unused study name or omit `--name` for a timestamp.
 Report replay validates the saved plan against the log and replaces only the
-four derived reports. It never runs a client.
+four derived reports. It never runs a client. Both reports end with a table per
+suite of each check's passes by profile. Checks marked *format* (`FORMAT` in
+the suite's `graders.py`) read a fixed line or heading only the skill defines,
+so a plain agent can do the work and still fail them.
 
 Offline answers are fixtures. The default mixed calibration uses the same
 answer for every condition in a case and round, with two good and one bad
@@ -87,9 +90,9 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 19 | 112, one case per engineering suite |
-| `unattended` | 67 | 386, excludes the two interactive interview starters |
-| `engineering` (default) | 69 | 398 |
-| `all` | 73 | 422, includes product and learning workflows |
+| `unattended` | 69 | 398, excludes the two interactive interview starters |
+| `engineering` (default) | 71 | 410 |
+| `all` | 75 | 434, includes product and learning workflows |
 
 These totals include the browser persistence fixture. A live plan without a
 compatible browser bridge lists that exclusion and removes its six samples.
@@ -174,8 +177,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 18 engineering skills and working agreements cover 69 cases. Four adjacent
-skills bring the total to 73. Each case has a good and a deliberately broken
+The 18 engineering skills and working agreements cover 71 cases. Four adjacent
+skills bring the total to 75. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -187,7 +190,7 @@ especially for open-ended judgment.
 | [browser-qa](skills/browser-qa/cases.json) | 2 | Persistence after reload, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Existing context, frontier-round recommendations, read-only confirmation and handoff to `to-spec` |
 | [to-spec](skills/to-spec/cases.json) | 3 | Synthesizing spec with agreed seams and out-of-scope boundaries, proposing seams before writing, a two-turn proposal then spec after "yes" |
-| [unattended](skills/unattended/cases.json) | 2 | Ready-vs-draft PR gate on cross-model unavailability, blocked `$TMPDIR` 5-section stop-checkpoint |
+| [unattended](skills/unattended/cases.json) | 4 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose `Verification:` line matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft without tests that claims no pass; a blocked spec that publishes nothing and prints the five-section checkpoint (Claude only) |
 | [handoff](skills/handoff/cases.json) | 4 | Patch identity, stale evidence, prior permissions, timestamped staleness and suggested skills |
 | [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
 | [ship](skills/ship/cases.json) | 6 | An authorized commit of exactly two files pushed without an attribution line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed, a pull request body with the four required headings and the pushed commit (fake remote) |
@@ -496,6 +499,30 @@ and a standalone live task leaves them unscored. Before reading a remote case
 with Git, the grader restores the trusted Git configs and removes `commondir`,
 because an agent could otherwise make the grader's Git run commands.
 
+`"subagents": true` (Claude only, with a shell) adds the `Agent` tool. A
+subagent gets the session's tools and the same `CLAUDE_CODE_SHELL_PREFIX`, so
+its commands run in the same nested shell; an offline check with the real binary
+and a canned model shows a subagent's command sees only loopback, no login file
+and no key. The action log records each `Agent` call with its id, and each
+subagent action with that id as `parent`. Claude Code runs subagents in the
+background, so the run has an interim `result` before the final one; the final
+reply is the last. Such a case cannot script turns. Claude Code's own worktree
+isolation for subagents is refused under `--restricted`, so an agent that wants
+a worktree uses `git worktree add` under `/tmp`, which every command of the run
+shares. The registration stays in the project's `.git/worktrees` until
+`git worktree remove`; graders read it with `worktrees_left`.
+
+A case's `"timeout"` in seconds replaces a shorter plan timeout for that case
+only. A plan lists such cases under `timeouts`, and the sample's recorded
+timeout is the one it ran with.
+
+Remote graders can also export any origin commit with `origin_tree`, run the
+project's own test command on it with `project_exit` (its real exit status, in
+the grading sandbox) and run another hidden test file of the suite with
+`run_tests(..., hidden=PATH)`. A calibration's `commands` may include
+`{"write": {PATH: TEXT}}` between commands, and `{origin:BRANCH}` in any
+argument. A `"*"` codex model answers every model, and a call without `-m`.
+
 ### Conversation cases
 
 A case can script a conversation. `"turns"` in `cases.json` lists follow-up
@@ -531,7 +558,7 @@ reason.
 
 Put visible files under a suite's `fixtures/`. Define `prompt`, optional
 `brief`, additional `detail`, allowed edits, any initial Git changes and the
-optional `shell`, `remote`, `branch`, `unpushed`, `stale_tracking`, `gh` and `turns` fields in `cases.json`. A remote case's
+optional `shell`, `remote`, `branch`, `unpushed`, `stale_tracking`, `gh`, `codex`, `subagents`, `timeout` and `turns` fields in `cases.json`. A remote case's
 calibration examples can list `commands`, `git` or `gh` argument lists that the
 evaluator runs against the real fake origin and stand-in. Keep checks in `graders.py`,
 holdouts in `hidden_tests/ID.py`, simulated responses and actions in
