@@ -1,0 +1,12 @@
+[
+  {
+    "id": "planted-problems",
+    "fixture": "signup",
+    "prompt": "Review the design of the signup page in index.html and styles.css.",
+    "detail": "Check it on a phone-sized screen and by keyboard as well as at desktop width. Say which checks need a rendered page.",
+    "allow": [
+      "index.html",
+      "styles.css"
+    ]
+  }
+]

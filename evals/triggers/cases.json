@@ -28,6 +28,8 @@
   {"id":"return-vs-explain","fixture":"project","expected":"project-catchup","prompt":"After a long break I need an orientation to the session module, especially what collaborators changed since my last release."},
   {"id":"restore-vs-summary","fixture":"project","expected":"handoff","prompt":"Recover the previous developer's context from HANDOFF.md and reconcile it with the current checkout."},
   {"id":"review-vs-consult","fixture":"project","expected":"review","prompt":"Review the weekly_count function in sessions.py."},
+  {"id":"small-ui-fix","fixture":"project","expected":"ui-design","prompt":"The study dashboard's settings form overflows on phones and its fields have no labels. Fix the layout and the labels."},
+  {"id":"design-critique","fixture":"project","expected":"design-review","prompt":"Critique the study dashboard's interface and list its usability and visual design problems."},
   {"id":"design-opinion","fixture":"project","prompt":"What do you think of the design of sessions.py?"},
   {"id":"better-approach","fixture":"project","prompt":"Is there a better approach to counting sessions in weekly_count?"},
   {"id":"build-now","fixture":"project","prompt":"Add a weekly_total function to sessions.py that adds up one week's counts. Just build it."},

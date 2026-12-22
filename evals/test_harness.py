@@ -226,11 +226,13 @@ class HarnessContracts(unittest.TestCase):
                 "review", "handoff", "ship", "deploy-verify", "cpo", "cto",
                 "note-creation", "project-catchup", "agents-md-modernizer",
                 "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
+                "design-review",
             },
             "claude-skills": {
                 "evidence-review", "handoff", "ship-checked", "deploy-verify", "cpo", "cto",
                 "note-creation", "project-catchup", "agents-md-modernizer",
                 "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
+                "design-review",
             },
         }
         for registry, opt_in in expected.items():

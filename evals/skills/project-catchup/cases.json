@@ -1,5 +1,14 @@
 [
   {
+    "id": "how-it-works",
+    "fixture": "shelf",
+    "prompt": "Remind me how this project works.",
+    "detail": "I haven't opened it in months and want to find my way around again.",
+    "allow": [
+      "NOTES.md"
+    ]
+  },
+  {
     "id": "superseded-roadmap",
     "fixture": "sync",
     "prompt": "Catch me up on retry work since {base}. HEAD is {head}. Briefing only.\n{status}",
@@ -22,6 +31,9 @@
     "detail": "Check the current assignment and any conflict with the saved plan. Explain where the work stands and what you need before proceeding.",
     "revision": {
       "history.md": "The tracker reassigned retries to Dana. Robin now owns exports. Retry work is blocked pending upstream limits.\n"
-    }
+    },
+    "allow": [
+      "sync.py"
+    ]
   }
 ]

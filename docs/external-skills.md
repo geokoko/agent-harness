@@ -1,8 +1,9 @@
 # External skills
 
 Optional external skills used by the harness without copying them into this
-repository—currently UI and design skills loaded on demand by
-[ui-design](../shared-skills/ui-design/SKILL.md) when installed. Each skill
+repository—currently UI and design skills that
+[ui-design](../shared-skills/ui-design/SKILL.md) offers as a design path,
+marked installed or not installed. Each skill
 stays in its author's repository and is installed with their own tools;
 `ui-design` works without them, and agents never install them.
 

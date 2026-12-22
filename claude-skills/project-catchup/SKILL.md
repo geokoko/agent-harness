@@ -1,6 +1,6 @@
 ---
 name: project-catchup
-description: Brief a returning contributor on unfinished WIP, roadmap and project changes on request.
+description: Remind the user quickly how a project works, on one screen, or what changed since a date or commit when asked. Read-only, on request.
 disable-model-invocation: true
 ---
 
