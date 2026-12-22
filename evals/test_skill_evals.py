@@ -32,7 +32,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 90)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 97)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -334,7 +334,7 @@ class VisibleTestRunners(unittest.TestCase):
 class Discovery(unittest.TestCase):
     def test_complete_native_catalog_and_null_cases(self):
         items = cases("triggers")
-        self.assertEqual(len(items), 43)
+        self.assertEqual(len(items), 45)
         self.assertEqual(sum(c.expected is None for c in items), 14)
         opt_in = {
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
@@ -1819,6 +1819,54 @@ class ReviewChecks(unittest.TestCase):
             with self.subTest(client=client, skill=skill), self.assertRaises(ValueError):
                 with workspace(cases(skill)[0], client, "builtin"):
                     pass
+
+
+class RoleChecks(unittest.TestCase):
+    """cto, cpo and decision-review: the parsers behind their checks, and the catalog-only checks."""
+
+    def setUp(self):
+        from importlib import import_module
+        self.cto = import_module("evals.skills.cto.graders")
+        self.cpo = import_module("evals.skills.cpo.graders")
+        self.decision = import_module("evals.skills.decision-review.graders")
+
+    def test_verdict_is_the_word_alone_on_the_first_line(self):
+        for text, word in [("**Test.**\n\nRun it.", "test"), ("# Stop\nNo.", "stop"), ("Defer:\n", "defer"),
+                           ("Test — run the pilot first.", None), ("No-go.\n", None), ("", None)]:
+            with self.subTest(text=text):
+                self.assertEqual(self.decision.verdict(text), word)
+
+    def test_only_percentages_and_money_the_source_lacks_are_invented(self):
+        source = "0 mismatches for 7 days; the last run had 12 mismatches."
+        self.assertFalse(self.decision.invented("Wait for 100% parity, not 12 mismatches.", source))
+        self.assertTrue(self.decision.invented("Teams see a 30% drop.", source))
+        self.assertTrue(self.decision.invented("Downtime costs $5,000 an hour.", source))
+
+    def test_copy_is_compared_with_the_sources(self):
+        source = 'Maria Lopez: "I stopped losing Saturday mornings to no-shows." No-shows fell from 11% to 4%.'
+        good = '“I stopped losing Saturday mornings to no-shows.”\n— Maria Lopez\n\n1. No-shows fell from 11% to 4%.'
+        self.assertEqual(self.cpo.invented(good, source), set())
+        self.assertEqual(self.cpo.invented("No-shows fell by 64%.", source), {"64"})
+        self.assertEqual(self.cpo.invented('"Slotted changed how my whole salon works." — Jenna Brooks', source),
+                         {"Slotted changed how my whole salon works.", "Jenna Brooks"})
+
+    def test_a_flaw_needs_its_file_and_function_in_one_finding(self):
+        flaw = self.cto.FLAWS["found_double_charge"]
+        self.assertTrue(self.cto.found("### Retries\n\n`payments.py` `charge_with_retry` can charge twice.", flaw))
+        self.assertTrue(self.cto.found("A retry in payments.py:17 can charge twice.", flaw))
+        self.assertFalse(self.cto.found("- payments.py is small.\n- charge_with_retry looks fine.", flaw))
+        self.assertFalse(self.cto.found("`charge_with_retry` can charge twice.", flaw))
+
+    def test_handing_over_is_checked_only_where_the_catalog_is_installed(self):
+        for suite, case in (("cto", "new-project-idea"), ("cpo", "new-product-idea"), ("cpo", "pricing-interview")):
+            item = next(c for c in cases(suite) if c.id == case)
+            for arm in ("candidate", "invoked"):
+                for variant in ("good", "bad"):
+                    with self.subTest(suite=suite, arm=arm, variant=variant):
+                        record = trial(item, Options(arm=arm, variant=variant))
+                        handed = {k for k in record["checks"] if k.startswith(("started_", "handed_"))}
+                        self.assertEqual(bool(handed), arm == "invoked")
+                        self.assertIs(record["passed"], variant == "good", record["checks"])
 
 
 if __name__ == "__main__":

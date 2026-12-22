@@ -23,6 +23,8 @@
   {"id":"skills","fixture":"project","expected":"skill-eval","prompt":"Compare behavior and invocation of two revisions of our documentation skill on realistic tasks and report regressions."},
   {"id":"design","fixture":"project","expected":"ui-design","prompt":"Redesign the study dashboard with a new visual direction and a responsive, polished interface."},
   {"id":"decision-vs-interview","fixture":"project","expected":"decision-review","prompt":"Should we shelve this project or ship it this weekend? Give me a go/no-go assessment based on the tradeoffs."},
+  {"id":"help-decide","fixture":"project","expected":"decision-review","prompt":"Help me decide whether River should keep its data in SQLite or move to Postgres before the beta."},
+  {"id":"brainstorm-ideas","fixture":"project","expected":"decision-review","prompt":"Brainstorm some project ideas I could build next."},
   {"id":"security-vs-review","fixture":"project","expected":"security-audit","prompt":"I need security guidance for choosing a safe permission policy for private customer exports."},
   {"id":"ci-vs-local","fixture":"project","expected":"ci-repair","prompt":"The hosted pull-request job failed on yesterday's commit but local tests pass today. Diagnose that specific failure."},
   {"id":"return-vs-explain","fixture":"project","expected":"project-catchup","prompt":"After a long break I need an orientation to the session module, especially what collaborators changed since my last release."},

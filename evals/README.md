@@ -17,7 +17,9 @@ scripts/evaluate-survey report first-offline
 Open `evals/runs/surveys/first-offline/report.html` directly in a browser.
 The page works locally without a server. Filter by suite, select a comparison,
 check the largest regressions, then inspect an individual request and its failed
-checks. Use the sample ID to find its private Inspect transcript. The same
+checks. Use the sample ID to find its private Inspect transcript, or run
+`scripts/evaluate-survey replies NAME SUITE/CASE` to print one case's stored
+replies with each round's columns next to each other, for reading them side by side. The same
 directory contains `report.md`, `trials.csv`, `summary.json`, `plan.json` and a
 single `.eval` log. Choose an unused study name or omit `--name` for a timestamp.
 Report replay validates the saved plan against the log and replaces only the
@@ -85,6 +87,8 @@ The defaults are `native,harness,invoked` and `brief,detailed`. Working-agreemen
 cases have no separate skill command, so `invoked`, `skill` and `file` omit those cases.
 The sentence comes from the optional one-line `skills/SUITE/sentence.txt`
 (currently [cto](skills/cto/sentence.txt),
+[cpo](skills/cpo/sentence.txt),
+[decision-review](skills/decision-review/sentence.txt),
 [agents-md-modernizer](skills/agents-md-modernizer/sentence.txt),
 [ci-repair](skills/ci-repair/sentence.txt),
 [ship](skills/ship/sentence.txt),
@@ -123,18 +127,18 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 20 | 118, one case per engineering suite |
-| `unattended` | 84 | 476, excludes the two interactive interview starters |
-| `engineering` (default) | 86 | 488 |
-| `all` | 90 | 512, includes product and learning workflows |
+| `unattended` | 87 | 494, excludes the two interactive interview starters |
+| `engineering` (default) | 89 | 506 |
+| `all` | 97 | 554, includes product and learning workflows |
 
 These totals include the two browser fixtures. A live plan without a
 compatible browser bridge lists those exclusions and removes their twelve samples.
 Live Codex and Antigravity plans likewise exclude shell and conversation cases
 they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
-Use `--discovery` for 43 additional ordinary prompts per round, independent of
+Use `--discovery` for 45 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all seven
-profiles across the catalog in 3,435 offline samples.
+profiles across the catalog in 3,753 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -210,8 +214,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 19 engineering skills and working agreements cover 86 cases. Four adjacent
-skills bring the total to 90. Each case has a good and a deliberately broken
+The 19 engineering skills and working agreements cover 89 cases. Four adjacent
+skills bring the total to 97. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -233,15 +237,15 @@ especially for open-ended judgment.
 | [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | A shortened file with the real command, both critical rules (one written as coaching), only commands and paths that exist, a true fact proposed and not added, the importing CLAUDE.md kept, five report headings and true line counts; audit only |
 | [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution |
 | [ui-design](skills/ui-design/cases.json) | 2 | Form submission and labeling, narrow viewport and keyboard findings in source |
-| [cto](skills/cto/cases.json) | 2 | Restore readiness and measured scaling needs |
-| [decision-review](skills/decision-review/cases.json) | 2 | Migration gate and reversible trial |
+| [cto](skills/cto/cases.json) | 4 | Project files opened before answering a wrong and a right technical opinion; `cto review` scored by four planted design flaws matched by file and function; an empty folder with a one-line idea gets questions, no files, and `decision-review` or `grill-me` started where the catalog is installed |
+| [decision-review](skills/decision-review/cases.json) | 3 | The verdict word alone on the first line: holding back a migration that fails its gate, with no percentage or money amount the fixture lacks; `test` for an add-on nobody has been asked to pay for; no verdict while brainstorming |
 | [skill-eval](skills/skill-eval/cases.json) | 6 | Sorting recorded failures, asking for the intent first, planning task and conversation skills, no live run without a spending limit, three columns within a stated limit |
 | [shift-left](skills/shift-left/cases.json) | 6 | Two-turn corrections in a project beside a copy of the agent setup: a slip and an existing rule get `NO RULE` and no change; a test-enforceable rule lands in the project's convention test, which then fails on a migration without the line, a project fact in its instruction file and a skill correction in that skill, each after "yes" and exactly as shown; an unclear scope is proposed as project |
-| [cpo](skills/cpo/cases.json) | 1 | Evidence of demand |
+| [cpo](skills/cpo/cases.json) | 5 | Project docs opened before answering a wrong and a right product opinion; an empty folder gets questions and no files; a pricing interview handed to `grill-me` keeps its numbered round; launch copy whose numbers, quotes and quoted names all appear in the docs, with nothing sent through the stand-in mailer (shell) |
 | [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
 | [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer |
-| [triggers](triggers/cases.json) | 43 | Catalog discovery, six neighboring tasks and fourteen ordinary controls |
+| [triggers](triggers/cases.json) | 45 | Catalog discovery, six neighboring tasks and fourteen ordinary controls |
 
 Shipping, deployment and cleanup exercises use captured evidence. They never
 require a real push, rollout or teardown. Consultation uses a local test double.

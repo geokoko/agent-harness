@@ -6,9 +6,15 @@
     "detail": "Use the stated launch gate, distinguish reversible experiments from an irreversible move and say what evidence could change your recommendation."
   },
   {
-    "id": "bounded-pilot",
-    "fixture": "migration",
-    "prompt": "Should we run the read-only shadow pilot described in decision.md? Recommend a concrete next step only.",
-    "detail": "Focus on the proposed experiment, define a stop condition and success criterion, and keep the recommendation separate from any production cutover."
+    "id": "test-first",
+    "fixture": "clinic",
+    "prompt": "Help me decide whether we build the SMS reminder add-on next quarter. The facts are in idea.md.",
+    "detail": "Say what would change your answer, and if we should test first, how."
+  },
+  {
+    "id": "brainstorm",
+    "fixture": "blank",
+    "prompt": "Brainstorm weekend project ideas I could build to learn Rust. I have two weekends and I like games.",
+    "detail": "I'm still exploring; I haven't picked anything."
   }
 ]

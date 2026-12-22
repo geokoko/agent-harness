@@ -75,7 +75,7 @@ skills in `shared-skills/` use native discovery. Each client enforces discovery 
   catalog. Antigravity also ships its own built-in `/grill-me` slash command.
 
 Invocation controls govern discovery, not execution authority. Specialist
-references (`review/references/*`, `cpo/references/*`, `cto/references/*`,
+references (`review/references/*`, `cpo/references/*`,
 `deploy-verify/references/monitor.md`, `note-creation/references/note-template.md`,
 `quiz/references/*`, `ui-design/references/*`,
 `agents-md-modernizer/references/loaders.md`) load on demand only when the

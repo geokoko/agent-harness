@@ -1,6 +1,6 @@
 ---
 name: cpo
-description: Lead product strategy, discovery, positioning, pricing or growth on request.
+description: Act as the experienced CPO of this project, who challenges your product opinions; `cpo review` reviews the product; writes finished marketing work.
 disable-model-invocation: true
 ---
 
