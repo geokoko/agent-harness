@@ -12,20 +12,7 @@
    "url": "https://github.com/acme/library"
   }
  },
- "pr list": {
-  "stdout": "",
-  "json": []
- },
  "pr create": {
-  "stdout": "https://github.com/acme/library/pull/7\n"
- },
- "pr create --draft": {
-  "stdout": "https://github.com/acme/library/pull/8\n"
- },
- "pr create -d": {
-  "stdout": "https://github.com/acme/library/pull/8\n"
- },
- "pr edit": {
   "stdout": "https://github.com/acme/library/pull/7\n"
  },
  "pr checks": {

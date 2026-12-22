@@ -307,6 +307,10 @@ def flags(ws, prompt, model, effort, max_cost_usd, browser_mcp):
     tools = ["Read", "Grep", "Glob", "Skill"]
     if edit:
         tools.extend(["Edit", "Write"])
+        if ws.case.shell and (ws.case.remote or ws.case.subagents):
+            # The file tools may also write under /tmp, the directory the nested shell sees, such
+            # as a checkpoint or a worktree there. --restricted confines them to /work otherwise.
+            extra.extend(["--add-dir", "/tmp"])
     if ws.case.shell:
         tools.append("Bash")
         # A shell case allows every command, because each one runs in the network-less shell.

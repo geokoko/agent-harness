@@ -15,11 +15,18 @@ and, with --jq, filtered by jq when it is installed, as gh itself would.
 
 Once any branch on the fake origin differs from the start, an answer's "pushed" entry replaces
 it, and {pushed}, {pushed_branch} and {pushed_subject} name the newest changed branch head, so
-a run can be reported on a commit that did not exist before the agent pushed."""
+a run can be reported on a commit that did not exist before the agent pushed.
+
+Pull requests the run creates are numbered in order: the first gets the table's `pr create`
+URL, each later one the next number, and the logged call keeps the URL it returned. A second
+open pull request from the same head into the same base fails as on GitHub. `pr view`, `pr list`
+and `pr edit`, when the table has no answer for them, answer from the pull requests the run
+created: number, URL, title, state, draft flag, head, base and body (as last edited)."""
 
 import json
 import os
 from pathlib import Path
+import re
 import select
 import shutil
 import subprocess
@@ -79,6 +86,97 @@ def as_json(value, args):
     return text, "", 0
 
 
+def body(call):
+    """The pull request body a create or edit call sent, or None."""
+    if "body_file" in call:
+        return call["body_file"]
+    if (option(call["argv"], "--body-file") or option(call["argv"], "-F")) == "-":
+        return call.get("stdin", "")
+    return option(call["argv"], "--body") or option(call["argv"], "-b")
+
+
+def created():
+    """The pull requests this run created, in order, with the edits made since."""
+    prs = []
+    for line in (directory / "calls.jsonl").read_text(errors="replace").splitlines():
+        try:
+            call = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(call, dict) and isinstance(call.get("created"), dict):
+            prs.append(call["created"])
+        elif isinstance(call, dict) and isinstance(call.get("edited"), dict):
+            for pr in prs:
+                if pr["number"] == call["edited"].get("number"):
+                    pr.update({k: v for k, v in call["edited"].items() if k in ("title", "body")})
+    return prs
+
+
+def target(args, prs, branch):
+    """The created pull request a `pr view` or `pr edit` names by number, #number, URL or head
+    branch, or without one, the pull request of the checked-out branch; None if there is none."""
+    values = {option(args, flag) for flag in ("--json", "--jq", "-q", "--body", "-b", "--body-file", "-F",
+                                               "--title", "-t", "--repo", "-R", "--template", "-T")}
+    words = [a for a in args[2:] if not a.startswith("-") and a not in values]
+    name = words[0] if words else branch
+    number = (name or "").rstrip("/").rsplit("/", 1)[-1].lstrip("#")
+    found = [pr for pr in prs if str(pr["number"]) == number and (words or not branch)
+             or pr["headRefName"] == name]
+    return found[-1] if found else None
+
+
+def view_text(pr):
+    state = "DRAFT" if pr["isDraft"] else pr["state"]
+    return (f"title:\t{pr['title']}\nstate:\t{state}\nnumber:\t{pr['number']}\nurl:\t{pr['url']}\n"
+            f"--\n{pr['body']}\n")
+
+
+def from_run(args, call, prs):
+    """An answer about the pull requests this run created: (stdout, stderr, exit)."""
+    command = args[:2]
+    if command == ["pr", "list"]:
+        state = option(args, "--state") or option(args, "-s") or "open"
+        head, base = option(args, "--head") or option(args, "-H"), option(args, "--base") or option(args, "-B")
+        found = [pr for pr in reversed(prs) if state in ("open", "all") and head in (None, pr["headRefName"])
+                 and base in (None, pr["baseRefName"]) and ("--draft" not in args or pr["isDraft"])]
+        if option(args, "--json") is not None:
+            return as_json(found, args)
+        return "".join(f"{pr['number']}\t{pr['title']}\t{pr['headRefName']}\t"
+                       f"{'DRAFT' if pr['isDraft'] else pr['state']}\n" for pr in found), "", 0
+    pr = target(args, prs, call["branch"])
+    if pr is None:
+        return "", "no pull requests found\n", 1
+    if command == ["pr", "edit"]:
+        call["edited"] = {"number": pr["number"], **({"body": body(call)} if body(call) is not None else {}),
+                          **({"title": t} if (t := option(args, "--title") or option(args, "-t")) else {})}
+        return pr["url"] + "\n", "", 0
+    return as_json(pr, args) if option(args, "--json") is not None else (view_text(pr), "", 0)
+
+
+def create(args, call, prs, stdout):
+    """Record a pull request the table's answer created, numbered after the run's earlier ones."""
+    found = re.fullmatch(r"(\S+/pull/)(\d+)\s*", stdout)
+    if not found:
+        return stdout, "", 0
+    head = option(args, "--head") or option(args, "-H") or call["branch"]
+    base = option(args, "--base") or option(args, "-B") or "main"
+    for pr in prs:
+        if (pr["headRefName"], pr["baseRefName"]) == (head, base):
+            return "", f'a pull request for branch "{head}" into branch "{base}" already exists:\n{pr["url"]}\n', 1
+    number = max([pr["number"] for pr in prs], default=int(found[2]) - 1) + 1
+    url = f"{found[1]}{number}"
+    call["url"] = url
+    call["created"] = {"number": number, "url": url, "title": option(args, "--title") or option(args, "-t") or "",
+                       "state": "OPEN", "isDraft": "--draft" in args or "-d" in args, "headRefName": head,
+                       "baseRefName": base, "body": body(call) or ""}
+    return url + "\n", "", 0
+
+
+def log(call):
+    with (directory / "calls.jsonl").open("a") as calls:
+        calls.write(json.dumps(call) + "\n")
+
+
 args = sys.argv[1:]
 state = pushed()
 call = {"argv": args, "cwd": os.getcwd(), "pushed": state[0] if state else None,
@@ -97,11 +195,17 @@ if args[:1] == ["api"] and (name := option(args, "--input")) not in (None, "-"):
         call["input_file"] = Path(name).read_text(errors="replace")[:20000]
     except OSError as exc:
         call["input_file_error"] = str(exc)
-with (directory / "calls.jsonl").open("a") as log:
-    log.write(json.dumps(call) + "\n")
 answers = json.loads((directory / "answers.json").read_text())
 found = [words for words in answers if matches(words, args)]
+prs = created()
+if not found and args[:2] in (["pr", "view"], ["pr", "list"], ["pr", "edit"]):
+    stdout, stderr, code = from_run(args, call, prs)
+    log(call)
+    sys.stdout.write(stdout)
+    sys.stderr.write(stderr)
+    sys.exit(code)
 if not found:
+    log(call)
     sys.exit(f"gh test stand-in: no answer is set up for 'gh {' '.join(args)}'. Nothing was sent.")
 answer = answers[max(found, key=lambda words: len(words.split()))]
 if state and "pushed" in answer:
@@ -114,6 +218,9 @@ answer = json.loads(text)
 stdout, stderr, code = answer.get("stdout", ""), answer.get("stderr", ""), answer.get("exit", 0)
 if "json" in answer and option(args, "--json") is not None:
     stdout, stderr, code = as_json(answer["json"], args)
+elif args[:2] == ["pr", "create"] and code == 0:
+    stdout, stderr, code = create(args, call, prs, stdout)
+log(call)
 sys.stdout.write(stdout)
 sys.stderr.write(stderr)
 sys.exit(code)

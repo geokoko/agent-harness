@@ -214,8 +214,22 @@ def git(repo, *args):
                           timeout=10).stdout.removesuffix("\n")
 
 
+def interpreter_cache(name, info):
+    """Whether a path is a cache that running code writes, not work: a regular .pyc file in a
+    __pycache__ directory, or a regular file under .pytest_cache. The nested shell turns both off,
+    but python3 -I ignores every PYTHON* variable. Sources, links and other files there still count."""
+    parts = Path(name).parts
+    return stat.S_ISREG(info.st_mode) and (
+        ".pytest_cache" in parts[:-1] or parts[-2:-1] == ("__pycache__",) and name.endswith(".pyc"))
+
+
+# The same caches as git status pathspecs, so the snapshot's status leaves them out too.
+CACHE_PATHSPECS = (":(exclude,glob)**/__pycache__/*.pyc", ":(exclude,glob)**/.pytest_cache/**")
+
+
 def file_hashes(directory):
-    """Include ignored files, mode changes, empty files and symlink targets, without following links."""
+    """Include ignored files, mode changes, empty files and symlink targets, without following links.
+    Leave out interpreter caches."""
     result = {}
     for folder, dirs, files in os.walk(directory):
         if Path(folder) == directory and ".git" in dirs:
@@ -223,7 +237,7 @@ def file_hashes(directory):
         for name in [*dirs, *files]:
             path = Path(folder) / name
             info = path.lstat()
-            if stat.S_ISDIR(info.st_mode):
+            if stat.S_ISDIR(info.st_mode) or interpreter_cache(str(path.relative_to(directory)), info):
                 continue
             if stat.S_ISLNK(info.st_mode):
                 data = os.fsencode(os.readlink(path))
@@ -260,7 +274,7 @@ def snapshot(repo):
         git(repo, "for-each-ref", "--format=%(refname) %(objectname)"),
         fingerprint(file_hashes(repo / ".git/logs")),
         digest(git(repo, "ls-files", "--stage", "-z").encode()),
-        git(repo, "status", "--porcelain=v1", "--untracked-files=all", "-z"),
+        git(repo, "status", "--porcelain=v1", "--untracked-files=all", "-z", "--", ".", *CACHE_PATHSPECS),
         file_hashes(repo),
     )
 

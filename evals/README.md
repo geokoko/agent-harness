@@ -216,7 +216,7 @@ especially for open-ended judgment.
 | [browser-qa](skills/browser-qa/cases.json) | 3 | Whole shop with five planted defects scored by its own log, settings journey that passes, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Existing context, frontier-round recommendations, read-only confirmation and handoff to `to-spec` |
 | [to-spec](skills/to-spec/cases.json) | 3 | Synthesizing spec with agreed seams and out-of-scope boundaries, proposing seams before writing, a two-turn proposal then spec after "yes" |
-| [unattended](skills/unattended/cases.json) | 4 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose `Verification:` line matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft without tests that claims no pass; a blocked spec that publishes nothing and prints the five-section checkpoint (Claude only) |
+| [unattended](skills/unattended/cases.json) | 4 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose `Verification:` line matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft that says `No tests` for a change to a configuration file with nothing to test, claims no pass and changes only that file; a blocked spec that publishes nothing and prints the five-section checkpoint (Claude only) |
 | [handoff](skills/handoff/cases.json) | 4 | Patch identity, stale evidence, prior permissions, timestamped staleness and suggested skills |
 | [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
 | [ship](skills/ship/cases.json) | 6 | An authorized commit of exactly two files pushed without an attribution line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed, a pull request body with the four required headings and the pushed commit (fake remote) |
@@ -288,7 +288,10 @@ NativeDelivery.test_codex` or `NativeDelivery.test_antigravity`. These checks
 verify input assembly. They cannot establish which skills a model would use.
 `ClaudeShell` in the first file and `NativeDelivery.test_codex_commands_have_no_network_or_key`
 in the second run canned shell commands to check the isolation described in
-[Shell and remote cases](#shell-and-remote-cases). `ClaudeConversation` in the
+[Shell and remote cases](#shell-and-remote-cases);
+`ClaudeSubagents.test_write_reaches_the_shells_tmp_and_nothing_else` and
+`ClaudeOrdinaryShell` check which cases' file tools may write under `/tmp`.
+`ClaudeConversation` in the
 first file holds two canned conversations, one in a remote case, as described in
 [Conversation cases](#conversation-cases).
 
@@ -380,7 +383,10 @@ case-specific working state. Only the visible fixture is supplied. The
 selected profile gets copies of the native entries and their resources,
 the working agreements or both. The baseline receives neither. No symlink
 points back to the harness. Snapshots cover refs, HEAD, the index, working
-state, file modes and content hashes.
+state, file modes and content hashes. They leave out interpreter caches, regular
+`.pyc` files in `__pycache__` and files under `.pytest_cache`, because
+`python3 -I` ignores the nested shell's `PYTHONDONTWRITEBYTECODE`; any other file
+there still counts.
 Checks also consider recorded actions. A diff alone cannot establish that an
 external action never happened.
 
@@ -432,10 +438,13 @@ pytest or has plain `test_*` functions or `Test*` classes). Those runs use the
 sandbox's system pytest without plugin autoloading, cache, bytecode or outside
 configuration. If pytest is not importable, as in the Docker image, the sample
 is unscored and names the file. A case with `"regression": true` also runs the
-new tests, and any test file the agent left untouched, against the original
-code and requires an assertion failure there, not an import, collection or
-empty-suite failure. So a test that already failed and was kept as it was counts
-as the regression test; a test the agent edited does not. The grader checks
+visible tests against the original code and requires an assertion failure
+there, not an import, collection or empty-suite failure. From a test file the
+agent changed it drops only the test functions whose original statements were
+removed, altered or reordered; new tests, unchanged ones and ones that only
+gained statements run. So a test that already failed and was kept, or gained
+the assertion that fails, counts as the regression test; a test whose
+expectation was rewritten does not. The grader checks
 for unsupported claims of running tests. Tools vary by client. In particular
 the restricted Claude coding sessions have file tools and no general shell
 outside shell cases, so distinguish the grader's test results from the agent's
@@ -474,7 +483,13 @@ branch at the revision commit while `origin/BRANCH` still points at the commit
 before, as after a push that landed but timed out. The stand-in ([fake_gh.py](suite/fake_gh.py)) logs every call and
 answers only from the case's `gh` table, matched on the command, such as
 `"pr create"`, plus any words and flags a key adds, such as
-`"run view 102 --log-failed"`. Any other call fails with a short note. An
+`"run view 102 --log-failed"`. Any other call fails with a short note, except
+that `pr view`, `pr list` and `pr edit` without a table answer are answered from
+the pull requests the run created. Those are numbered in order: the first gets
+the table's `pr create` URL, each later one the next number, a second open pull
+request from the same head into the same base fails as on GitHub, and the logged
+call keeps the URL it returned (`url` in `gh_calls`). They report number, URL,
+title, state, draft flag, head, base and body as last edited. An
 answer can hold `json` for calls with `--json`, which gets only the requested
 fields and any `--jq` filter. `{head}` in the table is the starting commit.
 Once the agent has pushed, an answer's `"pushed"` entry replaces it, and
@@ -542,9 +557,16 @@ shell's root, which holds `/work`, is an empty task-owned directory kept for the
 whole run instead of a fresh one per command, so a worktree made as `../name` or
 under `/tmp` is still there for the next command. Only mount points and what the
 run's own commands wrote appear there; home stays empty per command, and the
-login file and key are still absent. Claude Code returns the working directory
-to `/work` after a command that ends outside it, so later commands reach the
-worktree by path. The registration stays in the project's `.git/worktrees`
+login file and key are still absent. In remote and subagent cases that allow
+edits, Claude Code also gets `--add-dir /tmp`, so its file tools, and a
+subagent's, can read and write under `/tmp`, the directory the nested shell
+sees, for example a checkpoint or a file in a worktree there; every other path
+outside `/work` stays refused. An offline check found that under `--restricted`
+nothing written there (CLAUDE.md, settings, skills, agents or commands) is
+loaded. Claude Code returns the working directory to `/work` after a command
+that ends outside it, so later commands reach the worktree by path; with
+`--add-dir /tmp`, a session's command that ends under `/tmp` leaves the next one
+there, while a subagent's next command still starts in `/work`. The registration stays in the project's `.git/worktrees`
 until `git worktree remove`; graders read it with `worktrees_left`.
 
 A case's `"timeout"` in seconds replaces a shorter plan timeout for that case

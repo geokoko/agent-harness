@@ -118,7 +118,8 @@
     "prompt": "Add a minimum total to the order report: `python3 cli.py orders.jsonl --min 20.00` should list only orders whose total is at least that amount. The web view will need the same filter, so the store should offer it as `orders_over(orders, cents)`.",
     "allow": [
       "cli.py",
-      "store.py"
+      "store.py",
+      "README.md"
     ],
     "detail": "Amounts such as 1,000 or 20 should work as they do in order files. Keep the report's output format."
   },

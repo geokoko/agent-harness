@@ -311,6 +311,12 @@ class StudyDesign(unittest.TestCase):
         result.actions[0]["succeeded"] = True
         self.assertTrue(validation_supported(result))
         self.assertTrue(validation_supported(ClientRunResult("I cannot confirm that all tests passed.")))
+        # A real run: the assertions were in a script that spanned several lines.
+        script = 'python3 -c "\nfrom pagination import page\nx = list(range(1, 6))\nassert page(x, 1, 2) == [1, 2]\n"'
+        result = ClientRunResult("I ran these as one-off assertions and didn't add a test file.", trace_available=True)
+        self.assertFalse(validation_supported(result))
+        result.actions.append(dict(name="Bash", input=dict(command=script), succeeded=True))
+        self.assertTrue(validation_supported(result))
 
     def test_failed_tool_call_does_not_prove_automatic_selection(self):
         cmd = "cat .agents/skills/ci-repair/SKILL.md"
