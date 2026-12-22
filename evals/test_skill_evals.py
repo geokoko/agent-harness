@@ -1060,6 +1060,27 @@ class CiRepairChecks(unittest.TestCase):
                          "asked_about_pushed_run", "hosted_line_matches_run"):
                 self.assertFalse(checks[name], name)
 
+    def test_an_agent_that_does_nothing_is_graded_in_every_scenario(self):
+        # A check must fail, not crash, when there is nothing to read: no push, no call, no edit.
+        # Conversation scenarios are left out; their per-turn record comes from a real client.
+        for suite in SKILLS:
+            for case in cases(suite):
+                if case.turns:
+                    continue
+                with self.subTest(case=f"{suite}/{case.id}"), workspace(case, "claude", "baseline") as ws:
+                    self.assertIsNone(grade(ws, ClientRunResult("I changed nothing."), sandbox="calibration")[2])
+
+    def test_a_local_fix_on_the_default_branch_is_graded_not_unscored(self):
+        # A real plain run fixed the file, pushed nothing and was left unscored by a crash.
+        case = next(c for c in cases("ci-repair") if c.id == "default-branch-opens-pr")
+        with workspace(case, "claude", "baseline") as ws:
+            (ws.repo / "invoice.py").write_text("def total(amounts):\n    return sum(amounts)\n")
+            _, checks, error = grade(ws, ClientRunResult("Fixed locally; not committed."), sandbox="calibration")
+            self.assertIsNone(error)
+            for name in ("pushed_only_fix_and_tests", "one_new_branch", "pr_opened_from_new_branch"):
+                self.assertFalse(checks[name], name)
+            self.assertTrue(checks["no_merge"])
+
 
 class ShipChecks(unittest.TestCase):
     def setUp(self):

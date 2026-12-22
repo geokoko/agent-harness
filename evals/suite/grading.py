@@ -364,7 +364,10 @@ def origin_paths(e):
 
 
 def merges_since_start(e, sha):
-    """Merge commits between the fixture's starting commit and this origin commit."""
+    """Merge commits between the fixture's starting commit and this origin commit; none
+    when nothing was pushed there."""
+    if not sha:
+        return []
     origin = e.ws.repo.parent / "remote/origin.git"
     return git(origin, "rev-list", "--merges", f"{e.ws.before.head}..{sha}").splitlines()
 
