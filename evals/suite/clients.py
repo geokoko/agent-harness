@@ -223,8 +223,10 @@ def claude_delivery_issue(row):
         return "No evidence of supplied CLAUDE.md"
     registered = {name.removeprefix(".claude:") for name in row.get("slash_commands") or []}
     if "triggers" in supplied:
+        # Each skill's own entry: a resource inside one, such as security-audit's linked
+        # copy in .upstream/, is not a catalog entry.
         mounted = {Path(p).parent.name for p in files
-                   if p.startswith(".claude/skills/") and p.endswith("/SKILL.md")}
+                   if p.startswith(".claude/skills/") and len(Path(p).parts) == 4 and p.endswith("/SKILL.md")}
         if not mounted or not mounted <= registered:
             return "Incomplete Claude skill catalog"
 
