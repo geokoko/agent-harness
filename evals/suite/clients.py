@@ -60,7 +60,9 @@ def parse_events(client, output, shown=None):
                 result.trace_available = True
             if kind == "assistant":
                 message = event["message"]
-                result.reported_model = message.get("model") or result.reported_model
+                # "<synthetic>" marks text the client wrote itself, such as a built-in command's summary.
+                if message.get("model") != "<synthetic>":
+                    result.reported_model = message.get("model") or result.reported_model
                 for block in message["content"]:
                     if block["type"] == "tool_use":
                         action = {"name": block["name"], "input": block.get("input", {}), "succeeded": None,

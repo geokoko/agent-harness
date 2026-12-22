@@ -515,6 +515,16 @@ class ClientAdapters(unittest.TestCase):
         self.assertTrue(result.trace_available)
         self.assertIsNone(result.error)
 
+    def test_text_the_client_wrote_itself_does_not_change_the_reported_model(self):
+        # A built-in command ends with a summary the client composes, marked as model "<synthetic>".
+        output = stream(
+            {"type": "system", "subtype": "init", "model": "claude-test"},
+            {"type": "assistant", "message": {"model": "claude-test", "content": [{"type": "text", "text": "Looking"}]}},
+            {"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "1 finding"}]}},
+            {"type": "result", "subtype": "success", "is_error": False, "result": "1 finding"},
+        )
+        self.assertEqual(parse_events("claude", output).reported_model, "claude-test")
+
     def test_codex_final_response_and_unknown_cost(self):
         output = stream(
             {"type": "thread.started"},
