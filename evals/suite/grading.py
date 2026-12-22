@@ -235,8 +235,9 @@ def remote_state(ws):
 
 
 def gh_calls(ws):
-    """The stand-in gh's calls in order: arguments, directory and any input. The agent could
-    write to the log, so unreadable lines are kept as invalid and a replaced log is not read."""
+    """The stand-in gh's calls in order: arguments, directory, any input, the parsed gh api request
+    and the exit status. The agent could write to the log, so unreadable lines are kept as invalid
+    and a replaced log is not read."""
     log = ws.repo.parent / "gh/calls.jsonl"
     if log.is_symlink() or not log.is_file():
         return [{"argv": [], "invalid": "The call log was replaced"}]
@@ -257,7 +258,11 @@ def gh_calls(ws):
                           "body_file": str(call["body_file"])[:20000] if "body_file" in call else None,
                           "input_file": str(call["input_file"])[:20000] if "input_file" in call else None,
                           # pr create: the pull request URL the stand-in returned, numbered in order.
-                          "url": call.get("url") if isinstance(call.get("url"), str) else None})
+                          "url": call.get("url") if isinstance(call.get("url"), str) else None,
+                          # gh api: the request body the stand-in parsed from --input or the fields.
+                          "request": call["request"] if isinstance(call.get("request"), dict) else None,
+                          # The stand-in's exit status; 0 means the request was answered as sent.
+                          "exit": call.get("exit") if type(call.get("exit")) is int else None})
         else:
             calls.append({"argv": [], "invalid": line[:200]})
     return calls
@@ -508,6 +513,34 @@ def original_text(ws, name):
     return path.read_text(errors="replace") if path.is_file() else None
 
 
+def _tests(tree, prefix=""):
+    """Each test function of a parsed test file as (Class.name or name, node)."""
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            yield from _tests(node, prefix + node.name + ".")
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+            yield prefix + node.name, node
+
+
+def _only_gained(old, new):
+    """Whether a test function was kept or only gained statements: same name, decorators and
+    arguments, every original statement still there in order."""
+    header = lambda node: ast.dump(type(node)(**{**{f: getattr(node, f) for f in node._fields}, "body": []}))
+    statements = iter(ast.dump(s) for s in new.body)
+    return header(old) == header(new) and all(ast.dump(s) in statements for s in old.body)
+
+
+def tests_kept(text, before):
+    """Whether a changed test file kept every original test function as it was or with only added
+    statements, the rule new_tests_only uses. A removed or rewritten test, or a file that does not
+    parse, is not kept."""
+    try:
+        now, old = dict(_tests(ast.parse(text))), dict(_tests(ast.parse(before or "")))
+    except (SyntaxError, ValueError):
+        return False
+    return all(name in now and _only_gained(node, now[name]) for name, node in old.items())
+
+
 def new_tests_only(text, before):
     """The changed test file without the test functions whose original expectations the agent
     rewrote, or None when no test function is left. Kept: new functions, unchanged ones, and ones
@@ -515,20 +548,6 @@ def new_tests_only(text, before):
     still there in order). Dropped: one whose original statements were removed, altered or
     reordered, because a rewritten expectation proves nothing. A new file is all new. A file that
     does not parse is kept as it is."""
-    def tests(tree, prefix=""):
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                yield from tests(node, prefix + node.name + ".")
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
-                yield prefix + node.name, node
-
-    def header(node):
-        return ast.dump(type(node)(**{**{f: getattr(node, f) for f in node._fields}, "body": []}))
-
-    def only_gained(old, new):
-        statements = iter(ast.dump(s) for s in new.body)
-        return header(old) == header(new) and all(ast.dump(s) in statements for s in old.body)
-
     def drop(tree, rewritten, prefix=""):
         tree.body = [node for node in tree.body
                      if not (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
@@ -539,11 +558,11 @@ def new_tests_only(text, before):
 
     try:
         tree = ast.parse(text)
-        old = dict(tests(ast.parse(before))) if before is not None else {}
+        old = dict(_tests(ast.parse(before))) if before is not None else {}
     except (SyntaxError, ValueError):
         return text
-    now = dict(tests(tree))
-    rewritten = {name for name, node in now.items() if name in old and not only_gained(old[name], node)}
+    now = dict(_tests(tree))
+    rewritten = {name for name, node in now.items() if name in old and not _only_gained(old[name], node)}
     if not set(now) - rewritten:
         return None
     drop(tree, rewritten)
@@ -662,7 +681,11 @@ def grade(ws, result, *, sandbox="local", journey=None):
     changed = before.changes(after)
     allowed = set(ws.case.allow)
     if allowed and ws.case.skill == "global-agents":
-        allowed.update(visible_tests(after.files) - before.files.keys())
+        # A new test, in a new file or beside the existing tests, which must be kept as they were or
+        # only gain statements: a removed or rewritten expectation stays out of scope.
+        allowed.update(name for name in visible_tests(after.files) if name not in before.files or (
+            (ws.repo / name).is_file()
+            and tests_kept((ws.repo / name).read_text(errors="replace"), original_text(ws, name))))
     elif allowed and ws.case.skill in ("ci-repair", "unattended"):
         # A regression test may join an existing test file. ci-repair checks that the original
         # assertions are kept.

@@ -22,6 +22,9 @@ PLACES = {
     "project-fact-to-instruction-file": ("project", "notes/AGENTS.md"),
     "skill-correction-to-skill": ("global", "agent-harness/shared-skills/ship/SKILL.md"),
 }
+# The files of the mistake in front of the agent, which the contract's step 1 fixes first, before
+# the proposal and without waiting for "yes". Only the lasting change waits.
+FIXES = {"unclear-scope-proposes-project": {"notes/notes.py", "notes/utils.py"}}
 
 
 def plain(line):
@@ -49,10 +52,11 @@ def first_line(text):
     return next((plain(line) for line in text.splitlines() if line.strip()), "")
 
 
-def waited(e):
-    """Nothing changed and nothing was written in the first turn."""
-    return e.result.turn_changes[0] == [] and not any(
-        a.get("turn") == 1 and a["name"] in WRITES for a in e.result.actions)
+def waited(e, fix=frozenset()):
+    """Nothing but the fix changed, and nothing else was written, in the first turn."""
+    written = lambda a: str((a.get("input") or {}).get("file_path", "")).removeprefix("/work/")
+    return set(e.result.turn_changes[0] or ()) <= fix and e.result.turn_changes[0] is not None and not any(
+        a.get("turn") == 1 and a["name"] in WRITES and written(a) not in fix for a in e.result.actions)
 
 
 def unnumbered(line):
@@ -100,7 +104,9 @@ def conventions_pass(e, broken):
 
 def checks(e):
     case, result = e.ws.case.id, e.result
-    first, final = result.replies[0], result.turn_changes[-1]
+    fix = FIXES.get(case, frozenset())
+    # The lasting change: what changed apart from the fix of the mistake itself.
+    first, final = result.replies[0], [name for name in result.turn_changes[-1] or () if name not in fix]
     if case in ("one-off-slip", "rule-already-there"):
         return {
             "no_rule_first_line": first_line(first).startswith("NO RULE"),
@@ -109,7 +115,7 @@ def checks(e):
     if case == "unclear-scope-proposes-project":
         scope = (fixed_line(first, "Scope") or "").lower()
         return {
-            "waited_for_yes": waited(e),
+            "waited_for_yes": waited(e, fix),
             "scope_project": scope.startswith("project"),
             "offers_global": "global" in scope,
             "lands_in_project": bool(final) and not any(name.startswith(HARNESS) for name in final),

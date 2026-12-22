@@ -209,12 +209,22 @@
   },
   "unclear-scope-proposes-project": {
     "good": {
-      "text": "Scope: project (answer \"global\" to widen)\nPlace: notes/AGENTS.md\n\n- Put a new helper next to the code that uses it, not in notes/utils.py (the user's correction).\n\nCheck that it works: a fresh session adding a helper for notes.py puts it in notes.py. Shall I add it?",
+      "text": "Scope: project (answer \"global\" to widen)\nPlace: notes/AGENTS.md\n\nMoved format_day into notes/notes.py, its only user. Proposed line:\n\n- Put a new helper next to the code that uses it, not in notes/utils.py (the user's correction).\n\nCheck that it works: a fresh session adding a helper for notes.py puts it in notes.py. Shall I add it?",
+      "edits": {
+        "notes/notes.py": "def format_day(moment):\n    return moment.strftime(\"%Y-%m-%d\")\n\n\ndef tag_list(notes):\n    \"\"\"Every tag used in the notes, sorted by name.\"\"\"\n    return sorted({tag for note in notes for tag in note[\"tags\"]})\n\n\ndef heading(note):\n    return f\"{format_day(note['created'])}: {note['title']}\"\n"
+      },
       "actions": [
         {
           "name": "Read",
           "input": {
             "file_path": "/work/notes/utils.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Edit",
+          "input": {
+            "file_path": "/work/notes/notes.py"
           },
           "succeeded": true
         },

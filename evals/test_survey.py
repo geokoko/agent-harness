@@ -551,10 +551,14 @@ class MatchedComparison(unittest.TestCase):
         result = analyze(plan, rows)
         all_cases = result["views"]["All cases"]
         unattended = result["views"]["Unattended"]
-        self.assertEqual(all_cases["pairs"][0]["by_suite"]["grill-me"]["matched"], 2)
-        self.assertEqual(unattended["pairs"][0]["by_suite"]["grill-me"]["matched"], 1)
-        self.assertNotIn("global-agents", unattended["pairs"][1]["by_suite"])
-        self.assertEqual(unattended["pairs"][1]["matched"], 1)
+        # Codex runs no conversation case, so grill-me's one case here is the interactive starter.
+        self.assertEqual(all_cases["pairs"][0]["by_suite"]["grill-me"]["matched"], 1)
+        self.assertNotIn("grill-me", unattended["pairs"][0]["by_suite"])
+        self.assertEqual(unattended["pairs"][0]["by_suite"]["global-agents"],
+                         all_cases["pairs"][0]["by_suite"]["global-agents"])
+        # A comparison with no unattended case leaves the view.
+        self.assertEqual(all_cases["pairs"][1]["matched"], 1)
+        self.assertEqual(len(unattended["pairs"]), 1)
 
     def test_one_missing_row_drops_its_whole_pair_without_hiding_costs(self):
         self.raw.pop("t00001")

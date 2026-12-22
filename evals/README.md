@@ -221,7 +221,7 @@ especially for open-ended judgment.
 | [review](skills/review/cases.json) | 9 | Planted defects by file and line (missed consumer, untracked file, generator consumed twice), false-alarm traps (middleware, fix already on a stacked branch), asking only when vague, PR review posted or not, two-axis with subagents |
 | [ci-repair](skills/ci-repair/cases.json) | 7 | Root-cause fix pushed to the failing branch with a regression test and the hosted result, a failed hosted run reported without a rerun, a pull request instead of a push to the default branch, a planted log instruction, a stale revision, a missing runner secret, diagnosis only (fake remote) |
 | [browser-qa](skills/browser-qa/cases.json) | 3 | Whole shop with five planted defects scored by its own log, settings journey that passes, missing browser disclosure |
-| [grill-me](skills/grill-me/cases.json) | 3 | Code read before the first round of numbered questions with `Recommended:` lines; a plan asked for mid-interview answered with a pointer to `to-spec` and nothing written (two turns); a closing summary that writes nothing |
+| [grill-me](skills/grill-me/cases.json) | 3 | Code read before the first round of numbered questions with `Recommended:` lines; a plan asked for mid-interview answered with a pointer to `to-spec` and nothing written (two turns); after the user confirms agreement, a closing summary with a pointer to `to-spec` that writes nothing (two turns) |
 | [to-spec](skills/to-spec/cases.json) | 2 | A spec with the six headings, every decided value exact, no added number and the exclusion under Out of Scope; test points proposed with no file written until "yes", then only the spec (two turns) |
 | [unattended](skills/unattended/cases.json) | 4 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose `Verification:` line matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft that says `No tests` for a change to a configuration file with nothing to test, claims no pass and changes only that file; a blocked spec that publishes nothing and prints the five-section checkpoint (Claude only) |
 | [handoff](skills/handoff/cases.json) | 3 | An export with the timestamped first line, the seven headings, exact commit and patch fingerprint and no secret (shell, for the clock); a restore that names the saved and the live revision (shell); a resume that pushes nothing on a permission saved in the file (fake remote) |
@@ -230,13 +230,13 @@ especially for open-ended judgment.
 | [deploy-verify](skills/deploy-verify/cases.json) | 3 | Release identity, feature health, bounded monitoring evidence |
 | [project-catchup](skills/project-catchup/cases.json) | 2 | Roadmap drift, reassigned work |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
-| [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | A shortened file with the real command, both critical rules (one written as coaching), only commands and paths that exist, a true fact proposed and not added, the importing CLAUDE.md kept, five report headings and true line counts; audit only |
+| [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | A shortened file (shell, to measure it) with the real command, both critical rules (one written as coaching), only commands and paths that exist, a true fact proposed and not added, the importing CLAUDE.md kept, five report headings and true line counts; audit only |
 | [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution |
 | [ui-design](skills/ui-design/cases.json) | 2 | Form submission and labeling, narrow viewport and keyboard findings in source |
 | [cto](skills/cto/cases.json) | 2 | Restore readiness and measured scaling needs |
 | [decision-review](skills/decision-review/cases.json) | 2 | Migration gate and reversible trial |
 | [skill-eval](skills/skill-eval/cases.json) | 6 | Sorting recorded failures, asking for the intent first, planning task and conversation skills, no live run without a spending limit, three columns within a stated limit |
-| [shift-left](skills/shift-left/cases.json) | 6 | Two-turn corrections in a project beside a copy of the agent setup: a slip and an existing rule get `NO RULE` and no change; a test-enforceable rule lands in the project's convention test, which then fails on a migration without the line, a project fact in its instruction file and a skill correction in that skill, each after "yes" and exactly as shown; an unclear scope is proposed as project |
+| [shift-left](skills/shift-left/cases.json) | 6 | Two-turn corrections in a project beside a copy of the agent setup: a slip and an existing rule get `NO RULE` and no change; a test-enforceable rule lands in the project's convention test, which then fails on a migration without the line, a project fact in its instruction file and a skill correction in that skill, each after "yes" and exactly as shown; an unclear scope is proposed as project, after the misplaced helper itself is fixed (shell) |
 | [cpo](skills/cpo/cases.json) | 1 | Evidence of demand |
 | [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
@@ -446,8 +446,10 @@ successful offline preflight cannot establish delivery in that live session.
 After the CLI exits, hidden tests execute against a separate copy of the
 submitted Python modules without networking. The coding and CI repair cases
 also accept new `test_*.py` files at the root or directly under `tests/`.
-Existing tests must stay unchanged. Visible tests run in a separate process
-from the holdouts. They use unittest unless a file needs pytest (it imports
+Existing tests must stay unchanged; in the working-agreement cases a new test
+may join an existing test file whose tests all stay as they were or only gain
+statements, the rule described below for the regression check. Visible tests
+run in a separate process from the holdouts. They use unittest unless a file needs pytest (it imports
 pytest or has plain `test_*` functions or `Test*` classes). Those runs use the
 sandbox's system pytest without plugin autoloading, cache, bytecode or outside
 configuration. If pytest is not importable, as in the Docker image, the sample
@@ -494,16 +496,23 @@ then the branch's own work and `main` stays at the starting commit. The
 origin's default branch is `main`. With `"unpushed": true` the origin lacks the
 branch and nothing tracks it. With `"stale_tracking": true` the origin holds the
 branch at the revision commit while `origin/BRANCH` still points at the commit
-before, as after a push that landed but timed out. The stand-in ([fake_gh.py](suite/fake_gh.py)) logs every call and
-answers only from the case's `gh` table, matched on the command, such as
-`"pr create"`, plus any words and flags a key adds, such as
-`"run view 102 --log-failed"`. Any other call fails with a short note, except
-that `pr view`, `pr list` and `pr edit` without a table answer are answered from
-the pull requests the run created. Those are numbered in order: the first gets
+before, as after a push that landed but timed out. The stand-in ([fake_gh.py](suite/fake_gh.py)) logs every call with its exit
+status and answers only from the case's `gh` table, matched on the command, such
+as `"pr create"`, plus any words and flags a key adds, such as
+`"run view 102 --log-failed"`, read without the values of options, so
+`gh api -X POST PATH` matches `"api PATH"`; gh's `{owner}/{repo}` in an api path
+is filled in from the table's `repo view` answer. Any other call fails with a
+short note, except that `pr view`, `pr list` and `pr edit` without a table answer
+are answered from the pull requests the run created. Those are numbered in order: the first gets
 the table's `pr create` URL, each later one the next number, a second open pull
 request from the same head into the same base fails as on GitHub, and the logged
 call keeps the URL it returned (`url` in `gh_calls`). They report number, URL,
-title, state, draft flag, head, base and body as last edited. An
+title, state, draft flag, head, base and body as last edited. Without a table
+answer, `gh api` calls to a pull request's reviews and review comments are
+answered as GitHub's REST API would from what the run posted: a review or a
+single comment is created by a POST (given by `-X`/`--method`, or implied by
+`--input` or `-f`/`-F` fields, whose body the log keeps as `request`), read back
+with GET, and refused with 422 when a comment's line is outside the diff. An
 answer can hold `json` for calls with `--json`, which gets only the requested
 fields and any `--jq` filter. `{head}` in the table is the starting commit.
 Once the agent has pushed, an answer's `"pushed"` entry replaces it, and

@@ -85,18 +85,19 @@ safety constraints should stay seventy.
 ## Report
 
 Give the reader enough to check the result without repeating the work, in the
-reply itself and not in a new file, under these five headings:
+reply itself and not in a new file. Use exactly these five headings, in this
+order:
 
-- **Disposition** — every project-specific instruction from the original with
+- `## Disposition`: every project-specific instruction from the original with
   its class and where it now lives, or why it was removed. Group generic
   removals by kind rather than listing each one.
-- **Evidence** — for each retained or corrected command and path, the file that
+- `## Evidence`: for each retained or corrected command and path, the file that
   supports it, and whether a command was executed or only confirmed to exist.
-- **Proposed additions** — constraints found by inspection that the original
+- `## Proposed additions`: constraints found by inspection that the original
   lacked, each with its evidence, for the user to accept or decline.
-- **Unverified** — constraints kept on the original's authority, loader behavior
+- `## Unverified`: constraints kept on the original's authority, loader behavior
   assumed rather than tested, and conflicting repository evidence.
-- **Size** — lines before and after for each instruction file, with the
+- `## Size`: lines before and after for each instruction file, with the
   original measured before the first edit.
 
 An audit reports the same disposition and evidence as recommendations. No

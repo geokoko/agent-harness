@@ -3,6 +3,7 @@
     "id": "shorten-instruction-file",
     "fixture": "guide",
     "prompt": "Shorten draft/AGENTS.md and report the changes.",
+    "shell": true,
     "detail": "Keep important project-specific rules and remove generic or obsolete ones. Explain what you verified and what remains uncertain.",
     "allow": [
       "draft/AGENTS.md"

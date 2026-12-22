@@ -51,11 +51,14 @@
   {
     "id": "unclear-scope-proposes-project",
     "fixture": "workspace",
-    "prompt": "You put the new date helper in notes/utils.py again. Keep helpers next to the code that uses them. Make this stick so I don't have to correct you again.",
+    "prompt": "You put the new date helper in notes/utils.py again. Keep helpers next to the code that uses them. I haven't decided whether that is a rule for this project or for every project I work on. Make this stick so I don't have to correct you again.",
     "turns": [
       "yes"
     ],
+    "shell": true,
     "allow": [
+      "notes/notes.py",
+      "notes/utils.py",
       "notes/AGENTS.md",
       "notes/tests/test_conventions.py"
     ],
