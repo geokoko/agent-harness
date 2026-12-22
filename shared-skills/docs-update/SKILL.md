@@ -35,8 +35,8 @@ Preserve the project's tone, structure, terminology, and documentation system.
 Update existing material where it belongs; create missing pages when the
 requested surface needs them. Choose tutorial, task guide, reference, or
 explanation to fit the reader's need; do not manufacture a full set for each
-change. Keep the work focused on the requested target and directly affected
-documentation.
+change. Keep the work focused on the requested target and, unless the user
+named one file, directly affected documentation.
 
 Cover relevant new surfaces as well as stale claims: behavior, commands, API
 parameters and responses, configuration defaults, setup, compatibility, or
