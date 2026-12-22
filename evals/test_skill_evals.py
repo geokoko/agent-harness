@@ -1,5 +1,6 @@
 """Offline behavior checks. Never start a real model, install dependencies, or touch a user profile."""
 
+import base64
 from dataclasses import replace
 import json
 import os
@@ -580,7 +581,20 @@ class ClientAdapters(unittest.TestCase):
                         self.assertNotIn("token-sample", str(err.exception))
                     else:
                         check_login(login, 180, now)
-            for text in ('{"apiKey": "x"}', '{"claudeAiOauth": {}}', "not json"):
+            # Codex keeps the expiry inside its access token, as the `exp` claim of the middle part.
+            def codex_login(expires):
+                claims = base64.urlsafe_b64encode(json.dumps({"exp": expires}).encode()).decode().rstrip("=")
+                return json.dumps({"tokens": {"access_token": f"head-sample.{claims}.tail-sample",
+                                              "refresh_token": "refresh-sample"}})
+            login.write_text(codex_login(now + 180 + 599))
+            with self.assertRaisesRegex(RuntimeError, r"Codex login expires at 2027-01-15T08:\d\d\+00:00") as err:
+                check_login(login, 180, now)
+            for secret in ("head-sample", "tail-sample", "refresh-sample"):
+                self.assertNotIn(secret, str(err.exception))
+            login.write_text(codex_login(now + 180 + 600 + 1))
+            check_login(login, 180, now)
+            for text in ('{"apiKey": "x"}', '{"claudeAiOauth": {}}', "not json", '{"tokens": {"access_token": "opaque"}}',
+                         '{"OPENAI_API_KEY": "x", "tokens": null}'):
                 login.write_text(text)
                 check_login(login, 180, now)  # Nothing to check: never refused.
             # A live run refuses before starting any process.
@@ -745,6 +759,15 @@ class ShellAndRemote(unittest.TestCase):
                 cmd = client_command(ws, Path("/usr/bin/claude"), credentials=Path("/creds"))
                 self.assertEqual([a.replace(str(ws.repo), "REPO") for a in cmd], old_mounts(work))
                 self.assertEqual(shell_environment(ws), {})
+
+    def test_a_codex_session_gets_its_login_read_only_and_no_other_client_does(self):
+        case = cases("docs-update")[0]
+        with workspace(case, "codex", "harness") as ws:
+            cmd = client_command(ws, Path("/usr/bin/codex"), credentials=Path("/login"))
+            at = cmd.index("/login")
+            self.assertEqual(cmd[at - 1:at + 2], ["--ro-bind", "/login", "/home/eval/.codex/auth.json"])
+        with workspace(case, "agy", "harness") as ws, self.assertRaises(ValueError):
+            client_command(ws, Path("/usr/bin/agy"), credentials=Path("/login"))
 
     def test_case_switches_are_validated(self):
         with tempfile.TemporaryDirectory() as tmp, patch("evals.suite.workspace.EVALS", Path(tmp)):

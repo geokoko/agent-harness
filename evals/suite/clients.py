@@ -1,5 +1,6 @@
 """One bounded CLI call per sample. No client is launched during stub calibration."""
 
+import base64
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -339,6 +340,10 @@ def isolated_environment():
             "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
 
 
+# The login file each client keeps under the home directory, mounted read-only when no key is set.
+LOGINS = {"claude": ".claude/.credentials.json", "codex": ".codex/auth.json"}
+
+
 def environment(client):
     env = isolated_environment()
     # Only the selected provider's explicit variable is passed, never the entire host environment.
@@ -346,28 +351,41 @@ def environment(client):
     if os.environ.get(key):
         env[key] = os.environ[key]
         return env, None
-    if client == "claude":
-        login = Path.home() / ".claude/.credentials.json"
-        if login.is_file():
-            return env, login
+    login = Path.home() / LOGINS.get(client, "")
+    if client in LOGINS and login.is_file():
+        return env, login
     raise RuntimeError(f"No isolated {client} authentication available ({key})")
 
 
-def check_login(credentials, seconds, now=None):
-    """Refuse a session whose Claude login token expires before the run could end, with a ten-minute
-    margin: the sandbox mounts the login read-only, so a refreshed token cannot be saved and a second
-    refresh with the old one may revoke the login. Reads only claudeAiOauth.expiresAt (milliseconds),
-    never a token value. A login without that field, or an API key, is not checked."""
+def login_expiry(credentials):
+    """When a login file's access token expires, in seconds since the epoch, with the client's name;
+    None when the file does not say. Reads only Claude's claudeAiOauth.expiresAt (milliseconds) or
+    the `exp` claim inside Codex's tokens.access_token, never a token value."""
     try:
-        expires = json.loads(Path(credentials).read_text())["claudeAiOauth"]["expiresAt"]
-    except (TypeError, OSError, ValueError, KeyError):
-        return
-    if type(expires) not in (int, float):
-        return
-    if expires / 1000 < (time.time() if now is None else now) + seconds + 600:
-        at = datetime.fromtimestamp(expires / 1000, timezone.utc).isoformat(timespec="minutes")
-        raise RuntimeError(f"The Claude login expires at {at}, before this run of up to {seconds} s and a "
-                           "ten-minute margin could end. Log in to Claude Code again and rerun the study.")
+        data = json.loads(Path(credentials).read_text())
+        if "claudeAiOauth" in data:
+            name, expires = "Claude", data["claudeAiOauth"]["expiresAt"]
+            expires = expires / 1000 if type(expires) in (int, float) else None
+        else:
+            claims = data["tokens"]["access_token"].split(".")[1]
+            name, expires = "Codex", json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))["exp"]
+    except (TypeError, OSError, ValueError, KeyError, IndexError, AttributeError):
+        return None
+    return (name, expires) if type(expires) in (int, float) else None
+
+
+def check_login(credentials, seconds, now=None):
+    """Refuse a session whose login token expires before the run could end, with a ten-minute
+    margin: the sandbox mounts the login read-only, so a refreshed token cannot be saved and a second
+    refresh with the old one may revoke the login. A login whose expiry cannot be read, or an API
+    key, is not checked. A client may also refresh on a schedule of its own, which this cannot see:
+    the cost is logging in again."""
+    found = login_expiry(credentials)
+    if found and found[1] < (time.time() if now is None else now) + seconds + 600:
+        at = datetime.fromtimestamp(found[1], timezone.utc).isoformat(timespec="minutes")
+        product = {"Claude": "Claude Code"}.get(found[0], found[0])
+        raise RuntimeError(f"The {found[0]} login expires at {at}, before this run of up to {seconds} s and a "
+                           f"ten-minute margin could end. Log in to {product} again and rerun the study.")
 
 
 def shell_environment(ws):

@@ -417,14 +417,17 @@ environment of its own.
 | Client | Authentication and controls |
 |---|---|
 | `claude` | `ANTHROPIC_API_KEY` or a read-only mount of the normal Claude login file when present. Restricted tools, no session persistence, no personal skill registry. |
-| `codex` | `CODEX_API_KEY` for [noninteractive execution](https://developers.openai.com/codex/noninteractive). Ephemeral, user config and command rules disabled, native read-only or workspace-write sandbox. |
+| `codex` | `CODEX_API_KEY` for [noninteractive execution](https://developers.openai.com/codex/noninteractive), or a read-only mount of the normal Codex login file when present. Ephemeral, user config and command rules disabled, native read-only or workspace-write sandbox. |
 | `agy` | `GEMINI_API_KEY` with the [Gemini provider](https://antigravity.google/docs/cli/install/). Session-only permissions and an isolated skills directory. |
 
-The sandbox mounts the Claude login file read-only, so a session cannot save a refreshed token, and
-refreshing again with the old one may revoke the login. A live Claude run therefore reads only
-`claudeAiOauth.expiresAt` from that file and refuses to start when the token expires before the
+The sandbox mounts the Claude or Codex login file read-only, so a session cannot save a refreshed
+token, and refreshing again with the old one may revoke the login. A live run therefore reads only
+the token's expiry from that file (`claudeAiOauth.expiresAt`, or the `exp` claim of Codex's access
+token) and refuses to start when the token expires before the
 case's timeout plus ten minutes, naming the expiry time; log in again and rerun, since the study halts
-on that failure.
+on that failure. Commands a Codex session runs can read its login file, unlike Claude's: they have
+no network, so a token could only reach a transcript saved on this machine. Use a key or a login
+made for testing where that matters.
 
 A browser-qa case whose request names `{url}` requires an explicitly approved,
 isolated Claude browser MCP server supplied as `--browser-mcp http://127.0.0.1:PORT/mcp`
