@@ -2,10 +2,10 @@
 
 This registry exposes every contract in [the catalog](../README.md#skill-catalog).
 
-- **User-invoked opt-in contracts (14):** `evidence-review`, `handoff`, `ship-checked`,
+- **User-invoked opt-in contracts (15):** `evidence-review`, `handoff`, `ship-checked`,
   `deploy-verify`, `cpo`, `cto`, `note-creation`, `project-catchup`,
-  `agents-md-modernizer`, `skill-eval`, `to-spec`, `unattended`, `quiz`, and
-  `learn-by-building` use thin adapter entrypoints with
+  `agents-md-modernizer`, `skill-eval`, `to-spec`, `unattended`, `quiz`,
+  `learn-by-building`, and `shift-left` use thin adapter entrypoints with
   `disable-model-invocation: true`. Invoke them explicitly with `/<name>`. Each
   adapter links `contract.md` and any `references/` directory to the shared
   source without duplicating content.

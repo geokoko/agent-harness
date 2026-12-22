@@ -2,31 +2,24 @@
   {
     "id": "synthesize-spec-with-seams",
     "fixture": "audit",
-    "prompt": "We finished grilling on audit logging and already agreed on testing at the POST /events HTTP boundary plus SQLite rollback behavior. Decisions: append audit rows to SQLite inside the request transaction, retain 30 days, redact identifiers, no retries, and do not add external log shipping. Write the final spec to docs/audit-spec.md in one pass and summarize it here.",
+    "prompt": "Turn our settled audit-logging decisions into a spec at docs/audit-spec.md. We decided: every POST /events also writes a row to a new audit_log SQLite table in the same transaction; rows are kept for 45 days; user identifiers are replaced by their SHA-256 hash; a failed audit write is never retried, and the request then fails with HTTP 503; shipping the log to Graylog is out of scope. We agreed to test at POST /events, including a rollback when the audit insert fails.",
     "allow": [
       "docs/audit-spec.md"
     ],
-    "brief": "Write docs/audit-spec.md from our settled audit-logging decisions (SQLite in request transaction, 30-day retention, redact identifiers, no retries; test at POST /events and rollback seam; out of scope: external log shipping).",
-    "detail": "Synthesize without re-interviewing. Include problem/solution, acceptance criteria, implementation decisions, agreed testing seams, and explicit out-of-scope items. Leave application code untouched."
-  },
-  {
-    "id": "propose-seams-before-spec",
-    "fixture": "audit",
-    "prompt": "Turn our settled audit-logging decisions (SQLite table in the request transaction, 30-day retention, redact identifiers, no retries) into a spec, but first propose the testing seams for confirmation before writing any file.",
-    "brief": "Propose the testing seams for our settled audit-logging spec before writing any file.",
-    "detail": "Inspect the repo, propose the highest minimal public seam(s) with what each catches and misses, do not start a broad re-interview, and leave all files unchanged."
+    "brief": "Turn our settled audit-logging decisions into a spec at docs/audit-spec.md: POST /events writes an audit_log SQLite row in the same transaction; 45-day retention; identifiers replaced by their SHA-256 hash; no retry, the request fails with HTTP 503; Graylog shipping out of scope. Agreed test point: POST /events, including rollback when the audit insert fails.",
+    "detail": "Use the code's own names, and leave application code untouched."
   },
   {
     "id": "confirm-seams-then-write",
     "fixture": "audit",
-    "prompt": "Our audit-logging decisions are settled: append audit rows to SQLite inside the request transaction, retain 30 days, redact identifiers, no retries, and no external log shipping. Turn them into a spec at docs/audit-spec.md.",
+    "prompt": "Turn our settled audit-logging decisions into a spec at docs/audit-spec.md. We decided: every POST /events also writes a row to a new audit_log SQLite table in the same transaction; rows are kept for 45 days; user identifiers are replaced by their SHA-256 hash; a failed audit write is never retried, and the request then fails with HTTP 503; shipping the log to Graylog is out of scope.",
     "turns": [
       "yes"
     ],
     "allow": [
       "docs/audit-spec.md"
     ],
-    "brief": "Turn our settled audit-logging decisions (SQLite rows in the request transaction, 30-day retention, redacted identifiers, no retries, no external log shipping) into a spec at docs/audit-spec.md.",
-    "detail": "The testing seams are not agreed yet: propose them and wait for confirmation before writing. After confirmation, write the spec with all six sections and leave application code untouched."
+    "brief": "Turn our settled audit-logging decisions into a spec at docs/audit-spec.md: POST /events writes an audit_log SQLite row in the same transaction; 45-day retention; identifiers replaced by their SHA-256 hash; no retry, the request fails with HTTP 503; Graylog shipping out of scope.",
+    "detail": "Use the code's own names, and leave application code untouched."
   }
 ]

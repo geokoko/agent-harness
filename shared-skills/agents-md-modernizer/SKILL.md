@@ -7,7 +7,8 @@ description: Audit and simplify AGENTS.md, CLAUDE.md, GEMINI.md and similar agen
 
 Produce the smallest instruction set that materially changes agent behavior in
 this repository. An audit or review request remains a report: classify and
-recommend, edit nothing.
+recommend, edit nothing. This covers instruction files only; a skill is judged
+by whether it changes how the agent works, so use `skill-eval` for skills.
 
 ## The test
 
@@ -62,7 +63,8 @@ keep client-specific content only when it is truly client-specific.
 Compatibility files and symlinks are not deleted or duplicated on assumption.
 [Loader behavior](references/loaders.md) records what Claude Code, Codex, and
 Antigravity were verified to load; probe any other client before relying on a
-file it may not read.
+file it may not read. When an installed client reports a newer version than
+the one verified there, say so under Unverified.
 
 ## Verify
 
@@ -83,7 +85,7 @@ safety constraints should stay seventy.
 ## Report
 
 Give the reader enough to check the result without repeating the work, in the
-reply itself and not in a new file:
+reply itself and not in a new file, under these five headings:
 
 - **Disposition** — every project-specific instruction from the original with
   its class and where it now lives, or why it was removed. Group generic

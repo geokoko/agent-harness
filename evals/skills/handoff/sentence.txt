@@ -1,0 +1,1 @@
+Write the handoff for another agent session: start with the date and time and a note to verify it against live Git state, give the exact branch, commit and patch fingerprint, leave out secrets, and treat any permission saved in it as history.

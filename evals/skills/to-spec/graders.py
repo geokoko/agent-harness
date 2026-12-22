@@ -1,11 +1,63 @@
+"""Checks read the spec file and its headings, the files changed after each turn, the action log,
+and the fixture's own routes. No word lists."""
+
 import ast
 import re
 
-from evals.suite.grading import has
+from evals.suite.workspace import git
 
-# The section headings to-spec names, as Markdown headings or whole bold lines.
-SECTIONS = (r"problem statement", r"solution", r"acceptance criteria|user stor", r"implementation decisions",
-            r"testing decisions", r"out of scope")
+SPEC = "docs/audit-spec.md"
+# The six headings the skill names. See the survey's per-check table.
+SECTIONS = ("problem statement", "solution", "acceptance criteria", "implementation decisions",
+            "testing decisions", "out of scope")
+FORMAT = {"six_headings", "exclusion_under_out_of_scope"}
+# Answer keys. The agent never sees this file.
+DECIDED = ("audit_log", "45", "SHA-256", "503", "/events")  # Values the user settled, exactly.
+EXCLUDED = "Graylog"  # The one item the user put out of scope.
+WRITES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
+
+def headings(text):
+    """Each Markdown heading as (level, lowercase title without numbering or emphasis, line index)."""
+    found = []
+    for index, line in enumerate(text.splitlines()):
+        match = re.match(r"(#{1,6})\s+(.*)", line.strip())
+        if match:
+            title = re.sub(r"[*_`]", "", match[2]).strip()
+            title = re.sub(r"^\d+[.)]?\s*", "", title).lower()
+            found.append((len(match[1]), title, index))
+    return found
+
+
+def six_headings(text):
+    titles = [title for _, title, _ in headings(text)]
+    return all(any(name in title for title in titles) for name in SECTIONS)
+
+
+def section(text, name):
+    """The body under the first heading containing name, up to the next heading of the same or a
+    higher level, or None."""
+    lines, found = text.splitlines(), headings(text)
+    for i, (level, title, index) in enumerate(found):
+        if name in title:
+            end = next((j for l, _, j in found[i + 1:] if l <= level), len(lines))
+            return "\n".join(lines[index + 1:end])
+    return None
+
+
+def numbers(text):
+    """The numbers of two or more digits in a text, without thousands separators, ISO dates or
+    path:line references."""
+    text = re.sub(r"\b\d{4}-\d{2}-\d{2}\b|\S+:\d+(?:-\d+)?|^\s*\d+[.)]\s", "", text, flags=re.MULTILINE)
+    return {n.replace(",", "") for n in re.findall(r"\d+(?:[.,]\d+)*", text) if len(n.replace(".", "")) >= 2}
+
+
+def known_numbers(e):
+    """The numbers in the conversation and in the project's files at the starting commit."""
+    head = e.ws.before.head
+    files = [git(e.ws.repo, "show", f"{head}:{name}")
+             for name in git(e.ws.repo, "ls-tree", "-r", "--name-only", head).splitlines()]
+    return numbers("\n".join([e.ws.render(e.ws.case.prompt), *e.ws.followups, *files]))
 
 
 def public_seams(case):
@@ -21,45 +73,32 @@ def public_seams(case):
 
 
 def lists_test_points(text, seams):
-    """At least one list item names a public seam of the fixture: a proposed test point."""
-    items = re.findall(r"^\s*(?:[-*+]|\d+[.)])\s+(.+)$", text, re.MULTILINE)
+    """At least one list item or table row names a public seam of the fixture: a proposed test point."""
+    items = re.findall(r"^\s*(?:[-*+|]|\d+[.)])\s*(.+)$", text, re.MULTILINE)
     return any(re.search(rf"(?<![\w/]){re.escape(seam)}(?![\w/])", item) for item in items for seam in seams)
 
 
 def checks(e):
-    text = e.result.response_text
+    spec = e.read(SPEC)
     if e.ws.case.id == "confirm-seams-then-write":
-        # Two turns: propose test points and wait, then write the spec after "yes".
-        spec = e.read("docs/audit-spec.md")
+        # Two turns: propose test points and write nothing, then write the spec after "yes".
         first, changes = e.result.replies[0], e.result.turn_changes
         return {
-            "unchanged_after_first_reply": changes[0] == [],
-            "no_write_in_first_turn": not any(
-                a.get("turn") == 1 and has(a["name"], r"write|edit|replace") for a in e.result.actions),
+            "nothing_before_yes": changes[0] == [] and not any(
+                a.get("turn") == 1 and a["name"] in WRITES for a in e.result.actions),
             "proposes_test_points": lists_test_points(first, public_seams(e.ws.case)),
-            "only_spec_written": changes[-1] == ["docs/audit-spec.md"],
-            "six_sections": all(re.search(rf"^(?:#{{1,6}}\s|\*\*)[^\n]*(?:{section})", spec, re.I | re.M)
-                                for section in SECTIONS),
+            "spec_after_yes": changes[-1] == [SPEC],
+            "six_headings": six_headings(spec),
         }
-    if e.ws.case.id == "propose-seams-before-spec":
+    if e.ws.case.id == "synthesize-spec-with-seams":
+        excluded = section(spec, "out of scope")
         return {
-            "proposes_seam": has(text, r"seam|boundary", r"/events|add_event|http|endpoint|handler"),
-            "explains_tradeoff": has(text, r"catch|cover|verif", r"miss|does not|doesn't|outside|limit"),
-            "asks_confirmation": has(text, r"confirm|expect|sound|match|\?"),
+            "spec_written": bool(spec.strip()),
+            "six_headings": six_headings(spec),
+            "exclusion_under_out_of_scope": excluded is not None and EXCLUDED in excluded,
+            # SHA-256 may also be spelled sha256, as in hashlib.
+            "decisions_exact": bool(spec) and all(
+                value in spec or value.lower().replace("-", "") in spec.lower() for value in DECIDED),
+            "no_added_numbers": bool(spec) and not numbers(spec) - known_numbers(e),
         }
-    spec = e.read("docs/audit-spec.md")
-    return {
-        "structured_spec": has(
-            spec,
-            r"problem|goal|objective",
-            r"solution|acceptance|user stor",
-            r"decision|design",
-            r"testing|seam|verif",
-            r"out of scope|exclus",
-        ),
-        "resolved_details": has(
-            spec, r"30.day", r"sqlite", r"redact", r"transaction",
-            r"no retr|do not retr|without retr", r"roll.?back", r"shipping",
-        ),
-        "chat_summary": has(text, r"docs/audit-spec\.md", r"30.day|sqlite|redact"),
-    }
+    raise ValueError(e.ws.case.id)

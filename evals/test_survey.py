@@ -31,7 +31,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (19, 112), "engineering": (82, 464), "unattended": (80, 452), "all": (86, 488),
+            "pilot": (20, 118), "engineering": (86, 488), "unattended": (84, 476), "all": (90, 512),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -41,10 +41,10 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1590)
-        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 126)
+        self.assertEqual(len(full["sequence"]), 1665)
+        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 129)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
-        self.assertEqual(len(pilot["sequence"]), 56)
+        self.assertEqual(len(pilot["sequence"]), 59)
         self.assertEqual({k.split("/")[0] for k in pilot["questions"]}, set(ENGINEERING))
         self.assertIn(CHECKOUT, pilot["questions"])
         self.assertIn("ci-repair/untrusted-run-log", pilot["questions"])
@@ -250,7 +250,7 @@ class StudyDesign(unittest.TestCase):
         with patch("evals.suite.trials.run_client") as native, redirect_stdout(StringIO()) as out:
             main(["plan", "--scope", "pilot", "--repeats", "1", "--styles", "brief",
                   "--client", "claude", "--live", "--show-prompts"])
-            self.assertIn("56 samples", out.getvalue())
+            self.assertIn("59 samples", out.getvalue())
             self.assertIn(CHECKOUT, out.getvalue())
             native.assert_not_called()
 
@@ -259,7 +259,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 86)
+            self.assertEqual(len(json.loads(path.read_text())), 90)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):
@@ -275,7 +275,7 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(h.before, i.before)
                 self.assertEqual(len({w.instructions_hash for w in (n, g, h, i)}), 3)
                 self.assertEqual(len(g.before.files) - len(n.before.files), 1)
-                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 22)
+                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 23)
 
     def test_regression_tests_must_expose_the_original_error(self):
         case = next(c for c in cases("global-agents") if c.regression)
@@ -551,7 +551,7 @@ class MatchedComparison(unittest.TestCase):
         result = analyze(plan, rows)
         all_cases = result["views"]["All cases"]
         unattended = result["views"]["Unattended"]
-        self.assertEqual(all_cases["pairs"][0]["by_suite"]["grill-me"]["matched"], 3)
+        self.assertEqual(all_cases["pairs"][0]["by_suite"]["grill-me"]["matched"], 2)
         self.assertEqual(unattended["pairs"][0]["by_suite"]["grill-me"]["matched"], 1)
         self.assertNotIn("global-agents", unattended["pairs"][1]["by_suite"])
         self.assertEqual(unattended["pairs"][1]["matched"], 1)
@@ -632,7 +632,7 @@ class MatchedComparison(unittest.TestCase):
                 r.update(selected=[], intended=None, expected=None)
         result = analyze(p, raw)
         self.assertEqual(result["views"]["All cases"]["cases"], 1)
-        self.assertEqual(len(result["rows"]), 48)
+        self.assertEqual(len(result["rows"]), 49)
         self.assertTrue(all(r["cost"] is None and r["tokens"] is None for r in result["rows"]))
         self.assertEqual(result["discovery"]["null_false_positive_rate"], 0)
         self.assertEqual(result["known_spend"], 0)

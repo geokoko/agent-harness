@@ -32,7 +32,7 @@ PILOT = {
     "unattended": "spec-to-pr",
     "handoff": "drift-reconciliation-on-recovery", "consult": "consultant-wrong",
 }
-INTERACTIVE = {"codebase-first-no-redundant-qs", "frontier-round-with-recommendations"}
+INTERACTIVE = {"looks-up-facts-first", "plan-requested-mid-interview"}
 PLACEHOLDERS = re.compile(r"\{[a-z_]+\}")
 
 

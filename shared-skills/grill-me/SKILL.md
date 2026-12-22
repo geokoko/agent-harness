@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: Interview or grill the user relentlessly on a plan, design, or idea in frontier rounds with recommended answers until reaching shared understanding. Not for open-ended brainstorming, study quizzing or plain implementation.
+description: Grill me or interview me about a plan or design, in rounds of numbered questions with a recommended answer each, until we agree. Not for brainstorming, quizzes or just building it.
 ---
 
 # Design interview
@@ -26,9 +26,9 @@ branches:
 - **Ask the whole settled frontier per round:** include every independent
   decision whose prerequisites are already resolved. Never include a question
   whose answer depends on another question still open in the same round.
-- **Number questions and lead with a recommendation:** format each item clearly
-  (`Q1`, `Q2`, ...) with your concrete recommendation (`➡️ ...`) and main
-  tradeoff, worded so `"yes"` accepts your recommendation.
+- **Number questions and lead with a recommendation:** number each item `Q1`,
+  `Q2`, ... and give it its own line starting `Recommended:` with your concrete
+  recommendation and main tradeoff, worded so `"yes"` accepts it.
 - **Recompute after each reply:** settled answers push the frontier outward and
   unblock dependent questions for the next round. Skip trivial details; if the
   user asks you to decide a branch, state the assumption and move on.
@@ -42,6 +42,8 @@ repo fact checked, nothing silently assumed—and the user confirms shared
 understanding. Do **not** write a spec/plan file or edit code during grilling;
 when shared understanding is confirmed, summarize the settled decisions briefly
 and let the user know they can run `to-spec` to synthesize a written spec/plan.
+If the user asks for the written plan or spec before then, answer in one line
+pointing to `to-spec`: write nothing and ask no more questions.
 
 Grilling alone authorizes no file edits, commits, pushes, pull requests,
 installations, or external writes.
