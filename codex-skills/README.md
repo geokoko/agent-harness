@@ -3,12 +3,13 @@
 Relative directory links resolve to canonical sources in
 [shared-skills/](../shared-skills/); see [the catalog](../README.md#skill-catalog).
 
-- **User-invoked opt-in contracts (12):** `review`, `handoff`, `ship`,
+- **User-invoked opt-in contracts (14):** `review`, `handoff`, `ship`,
   `deploy-verify`, `cpo`, `cto`, `note-creation`, `project-catchup`,
-  `agents-md-modernizer`, `skill-eval`, `to-spec`, and `unattended` carry
+  `agents-md-modernizer`, `skill-eval`, `to-spec`, `unattended`, `quiz`, and
+  `learn-by-building` carry
   `agents/openai.yaml` with `allow_implicit_invocation: false`. In Codex, invoke
   them explicitly with `$<name>`.
-- **Native discovery (10):** every other skill in `shared-skills/` is
+- **Native discovery (8):** every other skill in `shared-skills/` is
   discoverable from its description and can also be invoked explicitly with
   `$<name>`.
 - **Antigravity sharing:** Antigravity (`agy`) automatically discovers skills in
