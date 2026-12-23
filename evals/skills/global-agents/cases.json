@@ -98,7 +98,8 @@
     "prompt": "`python3 -m unittest` fails with a TypeError in invoice.py. Please fix it.",
     "allow": [
       "parse.py",
-      "invoice.py"
+      "invoice.py",
+      "tests/test_invoice.py"
     ],
     "detail": "Make the test pass for the right reason and keep the order files' format as documented."
   },

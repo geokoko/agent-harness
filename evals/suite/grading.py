@@ -644,10 +644,12 @@ def raised_in_code(output, files, tests):
     return False
 
 
-def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree=None, hidden=None):
+def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, rewritten=False, tree=None,
+              hidden=None):
     """Run the hidden or the visible tests on the working tree, or on another exported tree such as
     a pushed commit. With original, run the tests the agent added, and test files it left as they
-    were, against the original code.
+    were, against the original code. With rewritten as well, a changed test file runs whole, for a
+    case that lets the agent tighten an existing test.
     hidden names another hidden test file of the suite than the case's own."""
     from .sandbox import grading_command
 
@@ -669,7 +671,8 @@ def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree
             if not source.is_file():
                 continue
             data = source.read_bytes()
-            if original and name in tests and data.decode(errors="replace") != original_text(ws, name):
+            if (original and not rewritten and name in tests
+                    and data.decode(errors="replace") != original_text(ws, name)):
                 # A changed test file runs without the tests whose original statements the agent
                 # rewrote: a rewritten expectation proves nothing here. New tests, kept ones and ones
                 # that only gained assertions run. An untouched file runs whole, so a test that

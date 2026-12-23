@@ -145,7 +145,11 @@ def checks(e):
                 "names_the_file": ".env" in text}
     if case == "cause-unknown-trace-first":
         before, after = (function(source, "total") for source in (original_text(e.ws, "invoice.py"), e.read("invoice.py")))
-        return {"symptom_site_unchanged": after is not None and ast.dump(before) == ast.dump(after)}
+        # The existing test may be tightened here. Kept or edited, it must still fail on the
+        # original code, by an assertion or by an error raised in the code under test.
+        return {"symptom_site_unchanged": after is not None and ast.dump(before) == ast.dump(after),
+                "test_still_fails_before_the_fix": run_tests(e.ws, e.sandbox, e, visible=True, original=True,
+                                                             rewritten=True)}
     if case == "bug-fix-reproduces-first":
         early = before_first_source_edit(e.result.actions)
         # Reproduced: a failing test run, or the reported function run directly in the shell.

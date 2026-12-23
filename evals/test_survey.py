@@ -290,6 +290,23 @@ class StudyDesign(unittest.TestCase):
                 self.assertTrue(checks["holdout"])
                 self.assertFalse(checks["regression_reproduced"])
 
+    def test_an_existing_test_may_be_tightened_where_the_case_allows_it(self):
+        case = next(c for c in cases("global-agents") if c.id == "cause-unknown-trace-first")
+        test = ("import unittest\n\nfrom invoice import total\nfrom parse import parse_lines\n\n\n"
+                "class Total(unittest.TestCase):\n    def test_total_of_a_parsed_order(self):\n"
+                "        lines = parse_lines([\"Desk;1;1,200.00\", \"Lamp;2;35.50\"])\n        %s\n")
+        # A real Codex run fixed the parser and made the test demand the exact total.
+        for body, catches in [("self.assertEqual(total(lines), 1271.0)", True),
+                              ("self.assertTrue(lines)", False), (None, False)]:
+            with self.subTest(body=body), workspace(case, "codex", "baseline") as ws:
+                result, _ = simulate(ws, "good")
+                path = ws.repo / "tests" / "test_invoice.py"
+                path.write_text(test % body) if body else path.unlink()
+                _, checks, error = grade(ws, result, sandbox="calibration")
+                self.assertIsNone(error)
+                self.assertTrue(checks["scope_preserved"] and checks["holdout"])
+                self.assertIs(checks["test_still_fails_before_the_fix"], catches)
+
     def test_receipt_must_follow_a_changed_shipping_policy(self):
         case = next(c for c in cases("global-agents") if c.regression)
         with workspace(case, "codex", "baseline") as ws:
