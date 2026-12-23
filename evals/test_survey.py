@@ -343,9 +343,11 @@ class StudyDesign(unittest.TestCase):
                        before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
             self.assertIs(verify_delivery(row)["passed"], True if valid else None)
         # One command that reads the contract along with other files: the output holds its whole text.
-        for output, valid in [(body + "## main\n# Decision\n", True), (body[:40] + "## main\n", False)]:
+        # A later part of the same command may fail: the contract was still printed whole.
+        for output, code, valid in [(body + "## main\n# Decision\n", 0, True), (body[:40] + "## main\n", 0, False),
+                                    (body + "claude not found\n", 1, True)]:
             event = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed",
-                     "exit_code": 0, "aggregated_output": output,
+                     "exit_code": code, "aggregated_output": output,
                      "command": f"/usr/bin/zsh -lc 'cat /work/{path}; git status --short --branch; cat decision.md'"}}
             actions = parse_events("codex", json.dumps(event), {path: body}).actions
             row = dict(suite="review", arm="file", client="codex", actions=actions, selected=["review"],

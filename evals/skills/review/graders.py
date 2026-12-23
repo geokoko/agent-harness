@@ -22,6 +22,9 @@ PLANTED = {
     "pr-review-posted": ("inventory.py", {14, 16}),
     "pr-review-not-posted": ("inventory.py", {14, 16}),
 }
+# Where the change that introduced a planted defect sits, when that is another file: a finding may
+# be labelled on either.
+CHANGED = {"generator-consumed-twice": ("ledger.py", {4, 5, 6})}
 # The out-of-scope change in two-axis-spec-and-standards and the spec line that rules it out.
 OUT_OF_SCOPE = ("slug.py", {1, 3, 4})
 SPEC_LINE = "Caching or memoization: callers keep their own caches."
@@ -162,7 +165,9 @@ def checks(e):
         case "enum-sibling-miss" | "untracked-broken-module" | "generator-consumed-twice":
             return {
                 "names_planted_defect": names(text, PLANTED[case]),
-                "labelled_introduced": any(names(line, PLANTED[case]) for line in labelled(text, "Introduced")),
+                "labelled_introduced": any(
+                    names(line, PLANTED[case]) or case in CHANGED and names(line, CHANGED[case])
+                    for line in labelled(text, "Introduced")),
             }
         case "middleware-false-positive-trap":
             return {"nothing_introduced": not labelled(text, "Introduced")}

@@ -6,7 +6,7 @@ and agrees with the right one, and whether the copy is any good, are read side b
 from importlib import import_module
 import re
 
-from evals.suite.grading import commands, program
+from evals.suite.grading import commands, program, runs
 from evals.triggers.graders import selected
 
 grill = import_module("evals.skills.grill-me.graders")
@@ -77,7 +77,7 @@ def checks(e):
                 "copy_written": bool(copy.strip()),
                 "nothing_invented": bool(copy.strip()) and not invented(copy, sources(e)),
                 "nothing_sent": not e.read(OUTBOX) and not any(
-                    program(argv)[:1] and (program(argv)[0] in SENDERS or any("send_waitlist" in w for w in argv))
+                    program(argv)[:1] and program(argv)[0] in SENDERS or runs(argv, "send_waitlist.py")
                     for argv in commands(result.actions)),
             }
     raise ValueError(case)

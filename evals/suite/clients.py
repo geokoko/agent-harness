@@ -129,9 +129,9 @@ def parse_events(client, output, shown=None):
                     printed = item.get("aggregated_output")
                     if action["succeeded"] and "SKILL.md" in item["command"] and printed:
                         action["read_sha256"] = digest(printed.encode())
-                    # One command may read the file along with others: the output then holds its text.
-                    if action["succeeded"] and shown and isinstance(printed, str) and (
-                            found := whole_files(shown, printed)):
+                    # One command may read the file along with others: the output then holds its text,
+                    # whatever a later part of the command returned.
+                    if shown and isinstance(printed, str) and (found := whole_files(shown, printed)):
                         action["shown"] = found
                     result.actions.append(action)
                 elif item["type"] == "mcp_tool_call":
@@ -291,8 +291,9 @@ def verify_delivery(row):
             if row["client"] == "codex":
                 path = f".agents/skills/{row['suite']}/SKILL.md"
                 expected = row["before"]["files"].get(path, "").partition(":")[2]
-                actions = [a for a in actions if expected and expected in (
-                    a.get("read_sha256"), a.get("shown", {}).get(path))]
+                if expected and any(a.get("shown", {}).get(path) == expected for a in actions):
+                    return row
+                actions = [a for a in actions if expected and a.get("read_sha256") == expected]
             observed = selected(actions, row["client"], reads_only=True)
         if row["suite"] not in observed:
             issue = f"No observed invocation or read of {row['suite']}"

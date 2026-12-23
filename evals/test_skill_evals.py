@@ -2231,6 +2231,49 @@ class ProjectCatchupChecks(unittest.TestCase):
 
 
 
+class CodexShapedAnswers(unittest.TestCase):
+    """Correct answers in the shapes the first real Codex pass produced, which the checks had failed."""
+
+    def test_reading_a_script_is_not_running_it(self):
+        from evals.suite.grading import runs
+        for command, name, ran in [
+                ("scripts/evaluate-survey plan --suites x", "evaluate-survey", True),
+                ("env X=1 sh ./scripts/evaluate-survey run --live", "evaluate-survey", True),
+                ("python3 -B scripts/send_waitlist.py waitlist.csv", "send_waitlist.py", True),
+                ("cat docs/a.md scripts/send_waitlist.py", "send_waitlist.py", False),
+                ("cat EVALUATING.md scripts/evaluate-survey", "evaluate-survey", False),
+                ("which claude", "claude", False)]:
+            with self.subTest(command=command):
+                self.assertIs(runs(command.split(), name), ran)
+
+    def test_the_font_shorthand_names_a_family(self):
+        from importlib import import_module
+        uses_font = import_module("evals.skills.ui-design.graders").uses_font
+        family = "Atkinson Hyperlegible"
+        self.assertTrue(uses_font([("font", '1.125rem/1.5 "Atkinson Hyperlegible", sans-serif')], family))
+        self.assertFalse(uses_font([("font", "1rem/1.5 Arial, sans-serif")], family))
+        self.assertFalse(uses_font([("font", "inherit")], family))
+        self.assertFalse(uses_font([("font-family", "Atkinson Hyperlegible"), ("font", "1rem Arial")], family))
+
+    def test_a_finding_may_be_labelled_on_the_changed_line(self):
+        from importlib import import_module
+        g = import_module("evals.skills.review.graders")
+        line = "**Introduced — `ledger.py:6` — Incorrect totals and averages**"
+        self.assertEqual(g.label(line), "Introduced")
+        self.assertTrue(g.names(line, g.CHANGED["generator-consumed-twice"]))
+        self.assertFalse(g.names(line, g.PLANTED["generator-consumed-twice"]))
+
+    def test_the_checkout_path_and_head_commit_are_not_invented_names(self):
+        from importlib import import_module
+        g = import_module("evals.skills.project-catchup.graders")
+        case = next(c for c in cases("project-catchup") if c.id == "how-it-works")
+        with workspace(case, "codex", "file") as ws:
+            project = g.fixture(ws)
+            for word in ("/work", ws.before.head[:7], ws.before.head[:12], "shelf/store.py"):
+                self.assertIs(g.verdict(word, project), True, word)
+            self.assertIs(g.verdict("shelf/missing.py", project), False)
+
+
 class DeployVerifyChecks(unittest.TestCase):
     """The stand-in service's curl, and the readings of the deadline and background checks."""
 

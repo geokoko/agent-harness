@@ -44,6 +44,9 @@ def fixture(ws):
                     names.update(n.split("."), [alias] if alias else [])
                 case ast.Constant(value=str() as value):
                     values.add(value)
+    # The checkout itself: where the sandbox mounts it, and the head commit by any usual short id.
+    head = ws.before.head
+    values |= {"/work", *(head[:n] for n in range(7, len(head) + 1))}
     return paths, names, values
 
 
