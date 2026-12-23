@@ -31,7 +31,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (20, 118), "engineering": (86, 488), "unattended": (84, 476), "all": (90, 512),
+            "pilot": (20, 118), "engineering": (88, 500), "unattended": (86, 488), "all": (92, 524),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -41,7 +41,7 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1665)
+        self.assertEqual(len(full["sequence"]), 1701)
         self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 129)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 59)
@@ -124,7 +124,7 @@ class StudyDesign(unittest.TestCase):
         skipped = {client: design(client=client, live=True, suites=["ci-repair"],
                                   profiles=["native", "sentence", "invoked"])["skipped"]
                    for client in ("claude", "codex", "agy")}
-        self.assertEqual(len(remote), 6)
+        self.assertEqual(len(remote), 8)
         self.assertEqual(skipped["claude"], {})
         # Only the stale-revision question needs no shell. The rest need the fake remote.
         for client in ("codex", "agy"):
@@ -259,7 +259,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 90)
+            self.assertEqual(len(json.loads(path.read_text())), 92)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):

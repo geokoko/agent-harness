@@ -125,6 +125,21 @@ def program(argv):
     return [PurePosixPath(argv[0]).name, *argv[1:]] if argv else []
 
 
+INTERPRETERS = {"python", "python3", "sh", "bash", "zsh", "env"}
+
+
+def runs(argv, name):
+    """Whether a command runs the program or script called name, directly or through an
+    interpreter. Reading the file, as cat does, is not running it."""
+    words = program(argv)
+    while words and words[0] in INTERPRETERS:
+        rest = words[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1:]
+        words = program(rest)
+    return bool(words) and words[0] == name
+
+
 def git_subcommand(argv):
     """For a git command, its subcommand (with remote's own subcommand) and arguments, else None."""
     argv = program(argv)

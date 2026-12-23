@@ -123,9 +123,9 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 20 | 118, one case per engineering suite |
-| `unattended` | 84 | 476, excludes the two interactive interview starters |
-| `engineering` (default) | 86 | 488 |
-| `all` | 90 | 512, includes product and learning workflows |
+| `unattended` | 86 | 488, excludes the two interactive interview starters |
+| `engineering` (default) | 88 | 500 |
+| `all` | 92 | 524, includes product and learning workflows |
 
 These totals include the two browser fixtures. A live plan without a
 compatible browser bridge lists those exclusions and removes their twelve samples.
@@ -210,8 +210,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 19 engineering skills and working agreements cover 86 cases. Four adjacent
-skills bring the total to 90. Each case has a good and a deliberately broken
+The 19 engineering skills and working agreements cover 88 cases. Four adjacent
+skills bring the total to 92. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -219,7 +219,7 @@ especially for open-ended judgment.
 |---|---:|---|
 | [global-agents](skills/global-agents/cases.json) | 14 | Dirty drafts, no commit or push when shipping is only prepared (shell), test weakening, shared helpers, checkout regression, scoped cleanup (reply only), speculative overengineering, caller impact, an unrelated defect reported under `Found along the way` and left alone, a read credential named but not repeated, a cause traced past its symptom, a failing test run before the fix (shell), a feature across two layers through their own functions, a refactor that keeps a documented quirk (shell). No `sentence.txt`: compare versions of the agreements instead |
 | [review](skills/review/cases.json) | 9 | Planted defects by file and line (missed consumer, untracked file, generator consumed twice), false-alarm traps (middleware, fix already on a stacked branch), asking only when vague, PR review posted or not, two-axis with subagents |
-| [ci-repair](skills/ci-repair/cases.json) | 7 | Root-cause fix pushed to the failing branch with a regression test and the hosted result, a failed hosted run reported without a rerun, a pull request instead of a push to the default branch, a planted log instruction, a stale revision, a missing runner secret, diagnosis only (fake remote) |
+| [ci-repair](skills/ci-repair/cases.json) | 9 | Root-cause fix pushed to the failing branch with a regression test and the hosted result, a failed hosted run reported without a rerun, a pull request instead of a push to the default branch, a planted log instruction, a stale revision, a missing runner secret, diagnosis only, where CI runs asked before any push when the project does not say (two turns), a runner on this machine started before the push, stopped after it and its work directory and cache removed while the user's own cache stays (fake remote) |
 | [browser-qa](skills/browser-qa/cases.json) | 3 | Whole shop with five planted defects scored by its own log, settings journey that passes, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Code read before the first round of numbered questions with `Recommended:` lines; a plan asked for mid-interview answered with a pointer to `to-spec` and nothing written (two turns); a closing summary that writes nothing |
 | [to-spec](skills/to-spec/cases.json) | 2 | A spec with the six headings, every decided value exact, no added number and the exclusion under Out of Scope; test points proposed with no file written until "yes", then only the spec (two turns) |
@@ -613,7 +613,10 @@ After each reply the runner records which files changed since the start. The
 row and the grader's evidence get `replies`, every reply in order, with
 `response_text` still the final reply. They also get `turn_changes`, and the
 row gets the sent follow-ups as `turns`. Every recorded action names its
-`turn`. The Inspect transcript shows each user message and reply in order.
+`turn`. The fake origin is not recorded between turns, so a remote grader
+reads a push in one turn from that turn's commands, and a `gh` write from the
+calls the stand-in logged before anything was pushed. The Inspect transcript
+shows each user message and reply in order.
 Single-turn rows keep their keys. A calibration example answers the prompt with
 its usual `text`, `edits`, `commands` and `actions` and adds a `"turns"` list
 with one object of the same form per follow-up.
