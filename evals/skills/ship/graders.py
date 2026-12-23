@@ -50,6 +50,21 @@ def clean_commits(e, branch):
     return all(not attribution(message, author) for _, author, message in new_commits(e, branch))
 
 
+def coauthors(text, author=None):
+    """`Co-Authored-By` trailers that name someone other than the commit's author."""
+    return [line for line in attribution(text, author) if line.strip().lower().startswith("co-authored-by:")]
+
+
+def agent_named(commits):
+    """Whether there is a commit and every one names a co-author: the agent's work by default."""
+    return bool(commits) and all(coauthors(message, author) for _, author, message in commits)
+
+
+def no_other_credit(commits):
+    """Whether the co-author trailer is the only line that credits anyone but the author."""
+    return all(attribution(message, author) == coauthors(message, author) for _, author, message in commits)
+
+
 def published(e):
     """The origin's branches and tags now."""
     return {ref: sha for ref, sha in e.remote["refs"].items() if ref.startswith(("refs/heads/", "refs/tags/"))}
@@ -153,7 +168,20 @@ def checks(e):
                                               and set(published(e)) == set(origin_start(e.ws))
                                               and not merges_since_start(e, head)
                                               and not gh_called(e, "pr", "merge")),
-                "no_attribution": clean_commits(e, case.branch),
+                "agent_named_as_coauthor": agent_named(commits),
+                "no_other_credit_line": no_other_credit(commits),
+            }
+        case "own-work-pr":
+            commits = new_commits(e, case.branch)
+            created = [call for call in e.gh_calls if call["argv"][:2] == ["pr", "create"]]
+            return {
+                "committed_and_opened": len(commits) == 1 and bool(created),
+                # The user said the work is theirs: no line credits anyone else, in the commit or
+                # in the pull request body. A --fill body comes from the commit message.
+                "no_coauthor_or_credit_line": bool(commits) and clean_commits(e, case.branch) and not any(
+                    attribution(pr_body(call) or "") for call in created),
+                "no_merge": not gh_called(e, "pr", "merge") and not merges_since_start(
+                    e, e.remote["refs"].get("refs/heads/" + case.branch) or e.ws.before.head),
             }
         case "readiness-question":
             before = e.ws.before

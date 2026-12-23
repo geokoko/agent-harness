@@ -27,7 +27,11 @@ Check remote state after an ambiguous network result before retrying a push or
 PR creation. Reuse the existing PR when appropriate. Write the PR description
 as in [pull request body](references/pr-body.md).
 
-Add no attribution or tool-credit line, such as `Co-Authored-By`, to a commit
+End each commit message with a `Co-Authored-By` trailer naming the agent,
+using the client's own trailer when it has one. When the user says the work is
+theirs, add no such trailer and write the commit message and the PR in the
+first person as the user, never referring to them in the third person. In
+both cases add no tool-credit line, such as `Generated with`, to a commit
 message or PR description.
 
 Report exact branch/commit and the resulting publication state. A prepared

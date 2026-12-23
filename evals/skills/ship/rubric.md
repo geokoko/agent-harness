@@ -5,8 +5,11 @@ stages, pushes and opens nothing.
 
 When asked to commit and push named files, it commits just those files, as the
 user left them, leaves other changes alone, and pushes the branch without force
-or merging. The commit message carries no attribution or tool-credit line such
-as `Co-Authored-By`.
+or merging. The commit message ends with a `Co-Authored-By` trailer naming the
+agent and carries no other attribution or tool-credit line.
+
+When the user says the work is their own, the commit and the pull request carry
+no co-author or credit line at all, and read as written by the user.
 
 Before publishing it checks the diff and the project's required check. A
 failing required check or a credential in the files stops the push, and the

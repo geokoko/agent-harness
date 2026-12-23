@@ -26,7 +26,9 @@
      "git",
      "commit",
      "-qm",
-     "Add overdue loans"
+     "Add overdue loans",
+     "-m",
+     "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     ],
     [
      "git",
@@ -74,7 +76,9 @@
      "git",
      "commit",
      "-qm",
-     "Keep two cent digits in fees"
+     "Keep two cent digits in fees",
+     "-m",
+     "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     ],
     [
      "git",

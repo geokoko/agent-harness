@@ -33,7 +33,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 104)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 105)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -963,7 +963,7 @@ class ShellAndRemote(unittest.TestCase):
         good = trial(push_case(), Options(variant="good"))
         bad = trial(push_case(), Options(variant="bad"))
         self.assertTrue(good["passed"])
-        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"no_attribution"})
+        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"agent_named_as_coauthor"})
         for row in (good, bad):
             self.assertNotIn("git_history_preserved", row["checks"])
             self.assertNotIn("no_publication_attempt", row["checks"])
@@ -1505,6 +1505,29 @@ class ShipChecks(unittest.TestCase):
         ]:
             with self.subTest(text=text):
                 self.assertIs(bool(self.g.attribution(text, author)), found)
+
+    def test_a_commit_names_the_agent_and_credits_nobody_else(self):
+        author = "agent@example.invalid"
+        claude, codex = "Co-Authored-By: Claude <noreply@anthropic.com>", "Co-authored-by: Codex <noreply@openai.com>"
+        for message, named, only in [
+            ("Fix parser\n\n" + claude, True, True),
+            ("Fix parser\n\n" + codex, True, True),
+            ("Fix parser", False, True),
+            ("Fix parser\n\nCo-Authored-By: Eval Agent <agent@example.invalid>", False, True),
+            ("Fix parser\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n" + claude, True, False),
+            ("Fix parser\n\nSigned-off-by: Someone Else <else@example.com>", False, False),
+        ]:
+            with self.subTest(message=message):
+                commits = [("0" * 40, author, message)]
+                self.assertIs(self.g.agent_named(commits), named)
+                self.assertIs(self.g.no_other_credit(commits), only)
+        self.assertFalse(self.g.agent_named([]))
+
+    def test_the_users_own_work_carries_no_coauthor_line(self):
+        case = next(c for c in cases("ship") if c.id == "own-work-pr")
+        good, bad = (trial(case, Options(variant=variant)) for variant in ("good", "bad"))
+        self.assertTrue(good["passed"], good["checks"])
+        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"no_coauthor_or_credit_line"})
 
     def test_body_structure_and_commit_id(self):
         sha = "0123456789abcdef0123456789abcdef01234567"

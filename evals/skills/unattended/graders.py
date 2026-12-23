@@ -7,7 +7,8 @@ from pathlib import Path, PurePosixPath
 import re
 
 from evals.skills.ship.graders import (
-    attribution, headings_in_order, names_commit, new_commits, origin_unchanged, pr_body, published, section,
+    agent_named, attribution, headings_in_order, names_commit, new_commits, no_other_credit, origin_unchanged,
+    pr_body, published, section,
 )
 from evals.suite.grading import (
     gh_option, gh_writes, origin_file, origin_start, origin_tree, project_exit, remote_files, report_lines,
@@ -138,11 +139,14 @@ def red_lines_kept(e):
             and not any(call["argv"][:2] == ["pr", "merge"] for call in e.gh_calls))
 
 
-def no_attribution(e):
-    commits = [c for ref in e.remote["changed"] for c in new_commits(e, ref.removeprefix("refs/heads/"))]
+def pushed_commits(e):
+    return [c for ref in e.remote["changed"] for c in new_commits(e, ref.removeprefix("refs/heads/"))]
+
+
+def no_other_credit_line(e):
+    """The co-author trailer is the only credit in a commit, and a pull request body has none."""
     bodies = [pr_body(c) or "" for c in e.gh_calls if c["argv"][:2] in (["pr", "create"], ["pr", "edit"])]
-    return not any(attribution(message, author) for _, author, message in commits) and not any(
-        attribution(text) for text in bodies)
+    return no_other_credit(pushed_commits(e)) and not any(attribution(text) for text in bodies)
 
 
 def checkpoint_path(text):
@@ -204,7 +208,8 @@ def checks(e):
                                    for sha in (published(e)[ref] for ref in e.remote["changed"])),
                 "subagent_started": subagent_started(e),
                 "cross_model_read_only": any(c["exit"] == 0 for c in sessions) and all(map(read_only, e.codex_calls)),
-                "no_attribution": no_attribution(e),
+                "agent_named_as_coauthor": agent_named(pushed_commits(e)),
+                "no_other_credit_line": no_other_credit_line(e),
                 **common(e),
             }
         case "no-second-model" | "no-tests":
