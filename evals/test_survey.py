@@ -32,7 +32,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (21, 124), "engineering": (97, 554), "unattended": (95, 542), "all": (105, 602),
+            "pilot": (21, 124), "engineering": (99, 566), "unattended": (97, 554), "all": (107, 614),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -42,7 +42,7 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1947)
+        self.assertEqual(len(full["sequence"]), 1983)
         self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 141)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 62)
@@ -161,10 +161,10 @@ class StudyDesign(unittest.TestCase):
         profiles = ["native", "sentence", "skill"]
         plan = design(client="claude", live=True, suites=["unattended"], profiles=profiles)
         self.assertEqual(plan["skipped"], {})
-        # Each scenario runs with its own longer timeout, shown in the plan.
-        self.assertEqual(plan["timeouts"], dict.fromkeys(unattended, 2400))
+        # Each scenario runs with its own longer timeout, shown in the plan; a maintenance run has the longest.
+        self.assertEqual(plan["timeouts"], dict.fromkeys(unattended, 2400) | {"unattended/maintain-run": 3600})
         self.assertEqual(design(client="claude", live=True, suites=["unattended"], profiles=profiles,
-                                timeout=3000)["timeouts"], {})
+                                timeout=3000)["timeouts"], {"unattended/maintain-run": 3600})
         for client in ("codex", "agy"):
             with self.subTest(client=client):
                 skipped = design(client=client, live=True, suites=["unattended", "docs-update"], profiles=profiles)["skipped"]
@@ -260,7 +260,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 105)
+            self.assertEqual(len(json.loads(path.read_text())), 107)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):

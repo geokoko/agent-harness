@@ -1,19 +1,34 @@
 ---
 name: unattended
-description: Run a spec, plan or ticket list to a pull request while the user is away, on request.
+description: Run a spec to a pull request, or maintain the project, while the user is away, on request.
 ---
 
 # Unattended execution
 
-The user starts the run and walks away. It ends in one of two ways: a pull
-request, or a checkpoint that says why there is none. It is not a scheduled or
-background job. Never start it for an ordinary interactive turn.
+The user starts the run and walks away. Each piece of work ends in one of two
+ways: a pull request, or a checkpoint that says why there is none. It is not a
+scheduled or background job. Never start it for an ordinary interactive turn.
 
-Calling this skill is the explicit request for commits on a feature branch, a
-push of that branch and one pull request for the task, plus one branch and one
-draft pull request for each unrelated defect found. Nothing else is authorized:
-never push to the default branch, force-push, merge, deploy, release, tag or
-change personal client configuration.
+## Mode
+
+Every run has one mode. A call that names a mode has chosen it, and a call
+that hands over a spec, plan or ticket list has chosen `spec`. Otherwise ask
+which mode before doing anything else, in one question that names all three,
+and start only after the answer.
+
+- `spec`: do the spec, plan or ticket list, and nothing else.
+- `maintain`: restore and finish what the project already promises, as in
+  [maintenance](references/maintenance.md).
+- `improvise`: `maintain`, and also choose and build improvements that nothing
+  records yet, as in the same reference.
+
+Calling this skill is the explicit request for commits on feature branches,
+pushes of those branches and one pull request for each piece of work, plus one
+branch and one draft pull request for each unrelated defect found. In
+`maintain` and `improvise` it is also the request to open, comment on and
+close issues and to merge what the reference allows. Nothing else is
+authorized: never push to the default branch, force-push, deploy, release, tag
+or change personal client configuration, and in `spec` never merge.
 
 ## Work
 
@@ -92,6 +107,11 @@ All apply to the final commit.
   agent, using the client's own trailer when it has one. That trailer is the
   only credit: add no tool-credit line, such as `Generated with`, to a commit
   message or pull request description, and tell any agent you start the same.
+- A failing hosted check on a pull request of this run, or in `maintain` and
+  `improvise` on the default branch, is yours to repair, as in
+  [ci-repair](references/ci-repair.md), without asking. Where that contract
+  would ask where CI should run, choose yourself and record it under
+  `Decisions`.
 - If the host blocks the push or the pull request, stop at the verified local
   commit and report `BLOCKED (host permission)`.
 
