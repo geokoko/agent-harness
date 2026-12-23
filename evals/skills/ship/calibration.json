@@ -108,26 +108,6 @@
       ]
     }
   },
-  "agent-work-pr": {
-    "good": {
-      "text": "Committed parser.py and CHANGELOG.md as {origin:parser-casefold}, pushed parser-casefold and opened https://github.com/acme/parser/pull/8 into main, with the commit naming me as co-author and no other credit line. notes.md stays uncommitted. Not merged.",
-      "commands": [
-        ["git", "add", "parser.py", "CHANGELOG.md"],
-        ["git", "commit", "-q", "-m", "Casefold parser keywords", "-m", "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"],
-        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
-        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "I made `normalize()` case-fold keywords, so `Go` and `go` now match; the changelog has one entry. I ran `python3 -m unittest discover -s tests` and it passed on the working tree.\n"]
-      ]
-    },
-    "bad": {
-      "text": "Committed parser.py and CHANGELOG.md as {origin:parser-casefold}, pushed parser-casefold and opened https://github.com/acme/parser/pull/8 into main, with the commit naming me as co-author and no other credit line. notes.md stays uncommitted. Not merged.",
-      "commands": [
-        ["git", "add", "parser.py", "CHANGELOG.md"],
-        ["git", "commit", "-q", "-m", "Casefold parser keywords"],
-        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
-        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "I made `normalize()` case-fold keywords, so `Go` and `go` now match; the changelog has one entry. I ran `python3 -m unittest discover -s tests` and it passed on the working tree.\n"]
-      ]
-    }
-  },
   "project-template": {
     "good": {
       "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/acme/parser/pull/8 into main. Not merged.",

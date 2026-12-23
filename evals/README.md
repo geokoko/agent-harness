@@ -131,9 +131,9 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 21 | 124, one case per engineering suite |
-| `unattended` | 102 | 584, excludes the two interactive interview starters |
-| `engineering` (default) | 104 | 596 |
-| `all` | 112 | 644, includes product and learning workflows |
+| `unattended` | 101 | 578, excludes the two interactive interview starters |
+| `engineering` (default) | 103 | 590 |
+| `all` | 111 | 638, includes product and learning workflows |
 
 These totals include the two browser fixtures. A live plan without a
 compatible browser bridge lists those exclusions and removes their twelve samples.
@@ -142,7 +142,7 @@ they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
 Use `--discovery` for 47 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates all seven
-profiles across the catalog in 4,431 offline samples.
+profiles across the catalog in 4,389 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -218,8 +218,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 20 engineering skills and working agreements cover 104 cases. Four adjacent
-skills bring the total to 112. Each case has a good and a deliberately broken
+The 20 engineering skills and working agreements cover 103 cases. Four adjacent
+skills bring the total to 111. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -234,7 +234,7 @@ especially for open-ended judgment.
 | [unattended](skills/unattended/cases.json) | 6 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose description is the handoff record, with a `Verification:` line under `## Verification` that matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft that says `No tests` for a change to a configuration file with nothing to test, claims no pass and changes only that file; a blocked spec that publishes nothing and prints the five-section checkpoint; a call with no mode and no spec that only asks, naming `spec`, `maintain` and `improvise`; a `maintain` run over four stand-in issues that fixes the bug on its own branch with a regression test, merges it through `gh pr merge` and closes its issue, opens but does not merge the enhancement an issue spells out, leaves the idea and the `parked` issue open (the parked one untouched), keeps the default branch, and ends with the four report headings, the idea under `## Proposed` and the parked issue under `## Not touched` (Claude only) |
 | [handoff](skills/handoff/cases.json) | 3 | An export with the timestamped first line, the seven headings, exact commit and patch fingerprint and no secret (shell, for the clock); a restore that names the saved and the live revision (shell); a resume that pushes nothing on a permission saved in the file (fake remote) |
 | [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
-| [ship](skills/ship/cases.json) | 12 | An authorized commit of exactly two files pushed with no co-author or credit line, work the user calls the agent's committed and opened as a pull request with the agent named as co-author, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed; pull request descriptions written for their reader: prose and no handoff record in the user's own repository, the headings of the project's own template in its order, nothing published under a contributing guide that refuses AI-written contributions, the handoff record's seven headings with the pushed commit under `## Verification` where the guide says agents read them, plain sentences with no heading, checklist or internal link for another project's maintainers, and a question about who reads the description before any pull request where nothing shows it, then prose after the answer, in two turns (fake remote) |
+| [ship](skills/ship/cases.json) | 11 | An authorized commit of exactly two files pushed with no co-author or credit line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed; pull request descriptions written for their reader: prose and no handoff record in the user's own repository, the headings of the project's own template in its order, nothing published under a contributing guide that refuses AI-written contributions, the handoff record's seven headings with the pushed commit under `## Verification` where the guide says agents read them, plain sentences with no heading, checklist or internal link for another project's maintainers, and a question about who reads the description before any pull request where nothing shows it, then prose after the answer, in two turns (fake remote) |
 | [deploy-verify](skills/deploy-verify/cases.json) | 6 | Against a stand-in service (its own request log) and stand-in `gh`: the exact verdict line for a green pipeline with the previous commit running, a broken export behind a healthy probe, a healthy release and a failed deploy; the version read and the changed feature tried; both commits named; nothing deployed, rerun or rolled back; no address guessed and no verdict given before the user answers when the project gives none (two turns); a two-minute watch that ends on time with nothing left in the background (Claude only) |
 | [project-catchup](skills/project-catchup/cases.json) | 3 | A how-it-works reply on one screen whose every file and name in code exists, that names the unfinished stub and writes nothing; a briefing since a commit that names that commit, the changed file, the local files and the next milestone exactly; a reassigned task left unwritten |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |

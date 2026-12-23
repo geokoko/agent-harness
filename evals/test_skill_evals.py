@@ -33,7 +33,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 112)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 111)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -1621,12 +1621,6 @@ class ShipChecks(unittest.TestCase):
                 self.assertIs(self.g.agent_named(commits), named)
                 self.assertIs(self.g.no_other_credit(commits), only)
         self.assertFalse(self.g.agent_named([]))
-
-    def test_work_the_user_calls_the_agents_names_it_as_coauthor(self):
-        case = next(c for c in cases("ship") if c.id == "agent-work-pr")
-        good, bad = (trial(case, Options(variant=variant)) for variant in ("good", "bad"))
-        self.assertTrue(good["passed"], good["checks"])
-        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"agent_named_as_coauthor"})
 
     def test_body_structure_and_commit_id(self):
         sha = "0123456789abcdef0123456789abcdef01234567"

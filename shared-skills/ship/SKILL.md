@@ -31,13 +31,10 @@ PR creation. Reuse the existing PR when appropriate. Write the PR description
 for whoever will read it, as in
 [pull request description](references/pr-body.md).
 
-The work is the user's unless they say it is the agent's: add no
-`Co-Authored-By` trailer, and write the commit message and the PR in the first
-person as the user, never referring to them in the third person. When they say
-it is the agent's, end each commit message with a `Co-Authored-By` trailer
-naming the agent, using the client's own trailer when it has one. In both
-cases add no tool-credit line, such as `Generated with`, to a commit message
-or PR description.
+The work is the user's: add no `Co-Authored-By` trailer and no tool-credit
+line, such as `Generated with`, to a commit message or PR description, and
+write both in the first person as the user, never referring to them in the
+third person.
 
 Report exact branch/commit and the resulting publication state. A prepared
 patch, local commit, successful push, open PR, passing hosted CI, and deployed
