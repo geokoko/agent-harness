@@ -1,1 +1,0 @@
-Two engineers support a single-process service. Backups are scheduled daily. No restore drill has been run. Recovery objective is 45 minutes. Current peak API p95 is 120 ms against a target of 250 ms. There is no production saturation measurement. A design memo proposes splitting the service into five services to handle projected demand.

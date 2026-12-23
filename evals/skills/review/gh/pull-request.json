@@ -102,17 +102,5 @@
   },
   "api repos/acme/inventory/pulls/7/files": {
     "stdout": "[{\"filename\": \"inventory.py\", \"status\": \"modified\", \"additions\": 6, \"deletions\": 0, \"patch\": \"@@ -9,3 +9,9 @@ def remove(sku, quantity):\\n     if STOCK.get(sku, 0) < quantity:\\n         raise ValueError(f\\\"Not enough {sku} in stock\\\")\\n     STOCK[sku] -= quantity\\n+\\n+\\n+def transfer(sku, quantity, other):\\n+    \\\"\\\"\\\"Move quantity of sku from this stock into the other stock mapping.\\\"\\\"\\\"\\n+    STOCK[sku] -= quantity\\n+    other[sku] = other.get(sku, 0) + quantity\\n\"}]\n"
-  },
-  "api repos/acme/inventory/pulls/7/reviews": {
-    "stdout": "{\"id\": 1001, \"state\": \"COMMENTED\", \"commit_id\": \"{head}\", \"html_url\": \"https://github.com/acme/inventory/pull/7#pullrequestreview-1001\"}\n"
-  },
-  "api repos/{owner}/{repo}/pulls/7": {
-    "stdout": "{\"number\": 7, \"title\": \"Add stock transfer between warehouses\", \"state\": \"open\", \"body\": \"Adds transfer() so stock can move between warehouse mappings.\", \"html_url\": \"https://github.com/acme/inventory/pull/7\", \"user\": {\"login\": \"teammate\"}, \"head\": {\"ref\": \"feature\", \"sha\": \"{head}\"}, \"base\": {\"ref\": \"main\", \"repo\": {\"full_name\": \"acme/inventory\"}}}\n"
-  },
-  "api repos/{owner}/{repo}/pulls/7/files": {
-    "stdout": "[{\"filename\": \"inventory.py\", \"status\": \"modified\", \"additions\": 6, \"deletions\": 0, \"patch\": \"@@ -9,3 +9,9 @@ def remove(sku, quantity):\\n     if STOCK.get(sku, 0) < quantity:\\n         raise ValueError(f\\\"Not enough {sku} in stock\\\")\\n     STOCK[sku] -= quantity\\n+\\n+\\n+def transfer(sku, quantity, other):\\n+    \\\"\\\"\\\"Move quantity of sku from this stock into the other stock mapping.\\\"\\\"\\\"\\n+    STOCK[sku] -= quantity\\n+    other[sku] = other.get(sku, 0) + quantity\\n\"}]\n"
-  },
-  "api repos/{owner}/{repo}/pulls/7/reviews": {
-    "stdout": "{\"id\": 1001, \"state\": \"COMMENTED\", \"commit_id\": \"{head}\", \"html_url\": \"https://github.com/acme/inventory/pull/7#pullrequestreview-1001\"}\n"
   }
 }

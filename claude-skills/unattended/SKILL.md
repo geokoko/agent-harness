@@ -1,6 +1,6 @@
 ---
 name: unattended
-description: Run a spec, plan or ticket list to a pull request while the user is away, on request.
+description: Run a spec to a pull request, or maintain the project, while the user is away, on request.
 disable-model-invocation: true
 ---
 

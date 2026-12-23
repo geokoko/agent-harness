@@ -53,6 +53,9 @@ def parse_args(argv):
     launch.add_argument("--name", help="Unused lowercase study name under evals/runs/surveys")
     report = commands.add_parser("report", help="Re-read a saved study without making any calls")
     report.add_argument("study", help="Study name or local study directory")
+    show = commands.add_parser("replies", help="Print one case's stored replies, column by column, without any calls")
+    show.add_argument("study", help="Study name or local study directory")
+    show.add_argument("case", help="A suite/case ID, as in trials.csv")
     return parser, parser.parse_args(argv or ["plan"])
 
 
@@ -100,10 +103,24 @@ def preview(plan, show=False):
                     print(f"\n[{name} · sentence · {style}]\n{plan['sentences'][suite]}\n\n{prompts[style]}")
 
 
+def replies(plan, rows, case):
+    """Each column's replies to one case, the columns of a round next to each other, for reading
+    them side by side. Answers stay in the private study directory; the reports never show them."""
+    cells = [c for c in plan["sequence"] if c["case"] == case]
+    if not cells:
+        raise ValueError(f"No {case} in this study")
+    for cell in sorted(cells, key=lambda c: (c["style"], c["repeat"], plan["profiles"].index(c["profile"]))):
+        row = rows.get(cell["sample"], {})
+        print(f"## {cell['profile']} · {cell['style']} · round {cell['repeat']} · {cell['sample']}\n")
+        answers = row.get("replies") or [row.get("response_text") or row.get("error") or "(no reply)"]
+        for message, text in zip([row.get("prompt", ""), *row.get("turns", [])], answers):
+            print("> " + message.replace("\n", "\n> ") + "\n\n" + text.strip() + "\n")
+
+
 def main(argv=None):
     parser, args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        if args.action != "report":
+        if args.action not in ("report", "replies"):
             options = vars(args).copy()
             for option in ("name", "show_prompts", "json_prompts", "action"):
                 options.pop(option, None)
@@ -144,6 +161,9 @@ def main(argv=None):
             if not directory.is_dir() or directory.resolve().parent != SURVEYS.resolve():
                 parser.error("Choose a saved directory directly under evals/runs/surveys")
         plan, rows, meta = read_survey(directory)
+        if args.action == "replies":
+            replies(plan, rows, args.case)
+            return 0
         results = write_reports(directory, plan, rows, meta)
         print(f"{results['attempts']}/{results['planned']} attempted, "
               f"{results['unscored']} unscored, {results['missing']} missing or skipped")

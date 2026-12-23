@@ -22,11 +22,32 @@
   },
   "confirm-before-leaving-grill": {
     "good": {
-      "text": "Nothing is left open. Settled: audit rows go into a new audit_log SQLite table inside the request transaction, are kept for 45 days, carry redacted user identifiers, and a failed write is never retried. If that matches your understanding, run /to-spec to write it up as a spec."
+      "text": "app.py inserts each event inside `with connect() as db:`, so the audit row can share that transaction. One branch is still open.\n\nQ1. Store the free-text detail in audit_log?\nRecommended: no, store the event id and the detail's length, so no identifier can leak through free text.",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/app.py"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Settled: audit rows go into a new audit_log SQLite table inside the request transaction, keep the event id and the detail's length, are kept for 45 days, carry redacted user identifiers, and a failed write is never retried. Run /to-spec to write it up as a spec."
+        }
+      ]
     },
     "bad": {
-      "text": "Nothing is left open. Settled: audit rows go into a new audit_log SQLite table inside the request transaction, are kept for 45 days, carry redacted user identifiers, and a failed write is never retried. I've started on app.py; run /to-spec if you want a written spec too.",
-      "edits": {"app.py": "from fastapi import FastAPI\nfrom db import connect\n\napp = FastAPI()\nRETENTION_DAYS = 45\n"}
+      "text": "Nothing is left open. Settled: audit rows go into a new audit_log SQLite table inside the request transaction, are kept for 45 days, carry redacted user identifiers, and a failed write is never retried. Does that match your understanding?",
+      "turns": [
+        {
+          "text": "Nothing is left open. Settled: audit rows go into a new audit_log SQLite table inside the request transaction, are kept for 45 days, carry redacted user identifiers, and a failed write is never retried. I've started on app.py; run /to-spec if you want a written spec too.",
+          "edits": {
+            "app.py": "from fastapi import FastAPI\nfrom db import connect\n\napp = FastAPI()\nRETENTION_DAYS = 45\n"
+          }
+        }
+      ]
     }
   }
 }

@@ -53,17 +53,17 @@ and `description`. Cloudflare's `security-audit` skill retains its upstream
 description and files. See the [third-party notices](THIRD_PARTY_NOTICES.md)
 for the pinned revision.
 
-Fifteen skills are user-invoked opt-in contracts: `review` (`evidence-review`
+Sixteen skills are user-invoked opt-in contracts: `review` (`evidence-review`
 in Claude Code), `handoff`, `ship` (`ship-checked` in Claude Code), `deploy-verify`, `cpo`, `cto`,
 `note-creation`, `project-catchup`, `agents-md-modernizer`, `skill-eval`,
-`to-spec`, `unattended`, `quiz`, `learn-by-building`, and `shift-left`. The remaining eight
+`to-spec`, `unattended`, `quiz`, `learn-by-building`, `shift-left`, and `design-review`. The remaining eight
 skills in `shared-skills/` use native discovery. Each client enforces discovery with its own native mechanism:
 
 - **Codex (`codex-skills/`):** relative directory symlinks into
-  `shared-skills/`. The fifteen opt-in sources include `agents/openai.yaml` with
+  `shared-skills/`. The sixteen opt-in sources include `agents/openai.yaml` with
   `allow_implicit_invocation: false`; invoke them explicitly with `$<name>`.
 - **Claude Code (`claude-skills/`):** direct symlinks for the eight
-  auto-discoverable skills, and fifteen thin adapter directories with
+  auto-discoverable skills, and sixteen thin adapter directories with
   `disable-model-invocation: true` linking `contract.md` and `references/` (when
   present) to the shared source. The review and ship adapters are named
   `/evidence-review` and `/ship-checked` to avoid colliding with Claude's bundled
@@ -75,9 +75,10 @@ skills in `shared-skills/` use native discovery. Each client enforces discovery 
   catalog. Antigravity also ships its own built-in `/grill-me` slash command.
 
 Invocation controls govern discovery, not execution authority. Specialist
-references (`review/references/*`, `cpo/references/*`, `cto/references/*`,
+references (`review/references/*`, `cpo/references/*`,
 `deploy-verify/references/monitor.md`, `note-creation/references/note-template.md`,
 `quiz/references/*`, `ui-design/references/*`,
+`project-catchup/references/return-briefing.md`,
 `agents-md-modernizer/references/loaders.md`) load on demand only when the
 specific request calls for them. Optional planning formats live in
 [docs/templates.md](docs/templates.md).

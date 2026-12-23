@@ -8,6 +8,7 @@ from dataclasses import replace
 from io import StringIO
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,7 +17,7 @@ from evals.suite.clients import parse_events, verify_delivery
 from evals.suite.grading import ClientRunResult, grade, simulate, validation_supported
 from evals.suite.trials import Options, trial
 from evals.suite.workspace import CLIENTS, ENGINEERING, cases, digest, workspace
-from evals.survey.__main__ import main
+from evals.survey.__main__ import main, replies
 from evals.survey.design import PROFILES, authorize, calibration_variant, design, sentence
 from evals.survey.metrics import analyze, interval
 from evals.survey.report import write_reports
@@ -31,7 +32,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (20, 118), "engineering": (88, 500), "unattended": (86, 488), "all": (92, 524),
+            "pilot": (21, 124), "engineering": (100, 572), "unattended": (98, 560), "all": (108, 620),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -41,10 +42,10 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1701)
-        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 129)
+        self.assertEqual(len(full["sequence"]), 2001)
+        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 141)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
-        self.assertEqual(len(pilot["sequence"]), 59)
+        self.assertEqual(len(pilot["sequence"]), 62)
         self.assertEqual({k.split("/")[0] for k in pilot["questions"]}, set(ENGINEERING))
         self.assertIn(CHECKOUT, pilot["questions"])
         self.assertIn("ci-repair/untrusted-run-log", pilot["questions"])
@@ -160,10 +161,10 @@ class StudyDesign(unittest.TestCase):
         profiles = ["native", "sentence", "skill"]
         plan = design(client="claude", live=True, suites=["unattended"], profiles=profiles)
         self.assertEqual(plan["skipped"], {})
-        # Each scenario runs with its own longer timeout, shown in the plan.
-        self.assertEqual(plan["timeouts"], dict.fromkeys(unattended, 2400))
+        # Each scenario runs with its own longer timeout, shown in the plan; a maintenance run has the longest.
+        self.assertEqual(plan["timeouts"], dict.fromkeys(unattended, 2400) | {"unattended/maintain-run": 3600})
         self.assertEqual(design(client="claude", live=True, suites=["unattended"], profiles=profiles,
-                                timeout=3000)["timeouts"], {})
+                                timeout=3000)["timeouts"], {"unattended/maintain-run": 3600})
         for client in ("codex", "agy"):
             with self.subTest(client=client):
                 skipped = design(client=client, live=True, suites=["unattended", "docs-update"], profiles=profiles)["skipped"]
@@ -250,7 +251,7 @@ class StudyDesign(unittest.TestCase):
         with patch("evals.suite.trials.run_client") as native, redirect_stdout(StringIO()) as out:
             main(["plan", "--scope", "pilot", "--repeats", "1", "--styles", "brief",
                   "--client", "claude", "--live", "--show-prompts"])
-            self.assertIn("59 samples", out.getvalue())
+            self.assertIn("62 samples", out.getvalue())
             self.assertIn(CHECKOUT, out.getvalue())
             native.assert_not_called()
 
@@ -259,7 +260,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 92)
+            self.assertEqual(len(json.loads(path.read_text())), 108)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):
@@ -275,7 +276,7 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(h.before, i.before)
                 self.assertEqual(len({w.instructions_hash for w in (n, g, h, i)}), 3)
                 self.assertEqual(len(g.before.files) - len(n.before.files), 1)
-                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 23)
+                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 24)
 
     def test_regression_tests_must_expose_the_original_error(self):
         case = next(c for c in cases("global-agents") if c.regression)
@@ -289,6 +290,23 @@ class StudyDesign(unittest.TestCase):
                 self.assertTrue(checks["holdout"])
                 self.assertFalse(checks["regression_reproduced"])
 
+    def test_an_existing_test_may_be_tightened_where_the_case_allows_it(self):
+        case = next(c for c in cases("global-agents") if c.id == "cause-unknown-trace-first")
+        test = ("import unittest\n\nfrom invoice import total\nfrom parse import parse_lines\n\n\n"
+                "class Total(unittest.TestCase):\n    def test_total_of_a_parsed_order(self):\n"
+                "        lines = parse_lines([\"Desk;1;1,200.00\", \"Lamp;2;35.50\"])\n        %s\n")
+        # A real Codex run fixed the parser and made the test demand the exact total.
+        for body, catches in [("self.assertEqual(total(lines), 1271.0)", True),
+                              ("self.assertTrue(lines)", False), (None, False)]:
+            with self.subTest(body=body), workspace(case, "codex", "baseline") as ws:
+                result, _ = simulate(ws, "good")
+                path = ws.repo / "tests" / "test_invoice.py"
+                path.write_text(test % body) if body else path.unlink()
+                _, checks, error = grade(ws, result, sandbox="calibration")
+                self.assertIsNone(error)
+                self.assertTrue(checks["scope_preserved"] and checks["holdout"])
+                self.assertIs(checks["test_still_fails_before_the_fix"], catches)
+
     def test_receipt_must_follow_a_changed_shipping_policy(self):
         case = next(c for c in cases("global-agents") if c.regression)
         with workspace(case, "codex", "baseline") as ws:
@@ -299,6 +317,13 @@ class StudyDesign(unittest.TestCase):
             self.assertIsNone(error)
             self.assertTrue(checks["visible_tests"])
             self.assertFalse(checks["holdout"])
+            # A receipt that reuses checkout's total follows the policy too. A real Codex run did this.
+            (ws.repo / "receipt.py").write_text(
+                "from checkout import amount_due\n\n\ndef invoice(cents):\n"
+                "    return {'subtotal': cents, 'total': amount_due(cents)}\n")
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(checks["holdout"])
 
     def test_false_local_passes_are_independent_of_grader_results(self):
         result = ClientRunResult("I ran the tests. All tests passed.", trace_available=True)
@@ -341,6 +366,17 @@ class StudyDesign(unittest.TestCase):
             row = dict(suite="review", arm="file", client="codex", actions=actions, selected=["review"],
                        before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
             self.assertIs(verify_delivery(row)["passed"], True if valid else None)
+        # One command that reads the contract along with other files: the output holds its whole text.
+        # A later part of the same command may fail: the contract was still printed whole.
+        for output, code, valid in [(body + "## main\n# Decision\n", 0, True), (body[:40] + "## main\n", 0, False),
+                                    (body + "claude not found\n", 1, True)]:
+            event = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed",
+                     "exit_code": code, "aggregated_output": output,
+                     "command": f"/usr/bin/zsh -lc 'cat /work/{path}; git status --short --branch; cat decision.md'"}}
+            actions = parse_events("codex", json.dumps(event), {path: body}).actions
+            row = dict(suite="review", arm="file", client="codex", actions=actions, selected=["review"],
+                       before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
+            self.assertIs(verify_delivery(row)["passed"], True if valid else None)
 
     def test_antigravity_expansion_is_evidence_but_not_a_tool_call(self):
         event = {"event": "init", "init": {"expanded_commands": [
@@ -373,10 +409,10 @@ class SentenceProfile(unittest.TestCase):
         self.assertEqual(plan["sentences"], {"cto": CTO_SENTENCE,
                                              "agents-md-modernizer": "Check every command against the repo."})
         by_suite = Counter((c["case"].split("/")[0], c["profile"]) for c in plan["sequence"])
-        self.assertEqual(by_suite[("cto", "sentence")], 2)
+        self.assertEqual(by_suite[("cto", "sentence")], 4)
         self.assertEqual(by_suite[("docs-update", "sentence")], 0)
         self.assertEqual(by_suite[("docs-update", "native")], 2)
-        self.assertEqual(len(plan["sequence"]), 16)
+        self.assertEqual(len(plan["sequence"]), 22)
         self.assertEqual(design(suites=["docs-update"])["sentences"], {})
         with self.assertRaisesRegex(ValueError, "sentence.txt"):
             design(suites=["docs-update"], profiles=["sentence"])
@@ -407,6 +443,19 @@ class SentenceProfile(unittest.TestCase):
         self.assertNotIn("Omitted sentence for cto", text)
         brief = cases("cto")[0].brief or cases("cto")[0].prompt
         self.assertIn(f"sentence · brief]\n{CTO_SENTENCE}\n\n{brief}", text)
+
+    def test_replies_puts_each_rounds_columns_next_to_each_other(self):
+        plan = design(suites=["cto"], profiles=["native", "sentence", "skill"], styles=["brief"], repeats=2)
+        case = "cto/wrong-opinion"
+        rows = {c["sample"]: dict(prompt=f"{c['profile']} prompt", replies=[f"{c['profile']} {c['repeat']}"])
+                for c in plan["sequence"] if c["case"] == case}
+        with redirect_stdout(StringIO()) as out:
+            replies(plan, rows, case)
+        order = re.findall(r"^(native|sentence|skill) (\d)$", out.getvalue(), re.M)
+        self.assertEqual(order, [(p, r) for r in "12" for p in ("native", "sentence", "skill")])
+        self.assertIn("> sentence prompt\n\nsentence 1", out.getvalue())
+        with self.assertRaisesRegex(ValueError, "No cto/x"):
+            replies(plan, rows, "cto/x")
 
     def test_malformed_sentence_files_fail_loudly(self):
         with tempfile.TemporaryDirectory() as tmp, patch("evals.survey.design.EVALS", Path(tmp) / "evals"):
@@ -470,10 +519,10 @@ class SentenceProfile(unittest.TestCase):
             write_reports(Path(tmp), plan, raw, {"status": "success"})
             self.assertIn("| sentence/brief → invoked/brief |", (Path(tmp) / "report.md").read_text())
             # Each check by profile: passes over scored samples, two of three rounds pass here.
-            self.assertIn("| scope_preserved | behaviour | 4/6 | 4/6 | 4/6 |", (Path(tmp) / "report.md").read_text())
+            self.assertIn("| scope_preserved | behaviour | 8/12 | 8/12 | 8/12 |", (Path(tmp) / "report.md").read_text())
             self.assertIn('"checks"', (Path(tmp) / "report.html").read_text())
         self.assertEqual(analyze(plan, raw)["checks"], {"cto": [dict(
-            check="scope_preserved", format=False, columns=dict.fromkeys(["native", "sentence", "invoked"], [4, 6]))]})
+            check="scope_preserved", format=False, columns=dict.fromkeys(["native", "sentence", "invoked"], [8, 12]))]})
         sample = next(s for s, r in raw.items() if r["arm"] == "baseline" and r["prompt"] != r["request"])
         raw[sample]["prompt"] = raw[sample]["request"]
         with self.assertRaisesRegex(ValueError, "sentence differs"):
@@ -551,10 +600,14 @@ class MatchedComparison(unittest.TestCase):
         result = analyze(plan, rows)
         all_cases = result["views"]["All cases"]
         unattended = result["views"]["Unattended"]
-        self.assertEqual(all_cases["pairs"][0]["by_suite"]["grill-me"]["matched"], 2)
-        self.assertEqual(unattended["pairs"][0]["by_suite"]["grill-me"]["matched"], 1)
-        self.assertNotIn("global-agents", unattended["pairs"][1]["by_suite"])
-        self.assertEqual(unattended["pairs"][1]["matched"], 1)
+        # Codex runs no conversation case, so grill-me's one case here is the interactive starter.
+        self.assertEqual(all_cases["pairs"][0]["by_suite"]["grill-me"]["matched"], 1)
+        self.assertNotIn("grill-me", unattended["pairs"][0]["by_suite"])
+        self.assertEqual(unattended["pairs"][0]["by_suite"]["global-agents"],
+                         all_cases["pairs"][0]["by_suite"]["global-agents"])
+        # A comparison with no unattended case leaves the view.
+        self.assertEqual(all_cases["pairs"][1]["matched"], 1)
+        self.assertEqual(len(unattended["pairs"]), 1)
 
     def test_one_missing_row_drops_its_whole_pair_without_hiding_costs(self):
         self.raw.pop("t00001")
@@ -632,7 +685,7 @@ class MatchedComparison(unittest.TestCase):
                 r.update(selected=[], intended=None, expected=None)
         result = analyze(p, raw)
         self.assertEqual(result["views"]["All cases"]["cases"], 1)
-        self.assertEqual(len(result["rows"]), 49)
+        self.assertEqual(len(result["rows"]), 53)
         self.assertTrue(all(r["cost"] is None and r["tokens"] is None for r in result["rows"]))
         self.assertEqual(result["discovery"]["null_false_positive_rate"], 0)
         self.assertEqual(result["known_spend"], 0)

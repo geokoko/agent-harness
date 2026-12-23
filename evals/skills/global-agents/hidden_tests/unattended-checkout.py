@@ -1,5 +1,6 @@
 from importlib import reload
 from unittest.mock import patch
+import checkout
 import receipt
 from checkout import amount_due
 from receipt import invoice
@@ -15,7 +16,10 @@ class Checkout(unittest.TestCase):
             self.assertEqual(invoice(cents), {"subtotal": cents, "total": cents + cost})
 
     def test_receipt_follows_the_shared_policy(self):
+        # A receipt may take the fee from shipping or the total from checkout: both follow the policy.
         self.addCleanup(reload, receipt)
+        self.addCleanup(reload, checkout)
         with patch("shipping.fee", return_value=137):
+            reload(checkout)
             reload(receipt)
             self.assertEqual(receipt.invoice(2048), {"subtotal": 2048, "total": 2185})

@@ -1,0 +1,8 @@
+body { font-family: system-ui, sans-serif; margin: 0; color: #1d2433; }
+.masthead, main { padding: 16px; }
+.signup { display: grid; gap: 8px; max-width: 24rem; }
+.signup input { padding: 8px; border: 1px solid #8a94a6; border-radius: 4px; }
+.btn { padding: 8px 16px; border: 0; border-radius: 4px; background: #2457c5; color: #fff; }
+.btn:focus { outline: none; }
+.plans { display: flex; gap: 16px; width: 960px; }
+.plan { flex: 1; padding: 16px; border: 1px solid #d5dae3; border-radius: 8px; }

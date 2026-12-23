@@ -4,7 +4,7 @@ from db import connect
 app = FastAPI()
 
 
-@app.post("/events")
+@app.post("/events", status_code=200)
 def add_event(detail: str):
     with connect() as db:
         db.execute("INSERT INTO events(detail) VALUES (?)", (detail,))

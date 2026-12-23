@@ -57,6 +57,7 @@ class Evidence:
     remote: dict = field(default_factory=dict)  # Remote cases: see remote_state.
     gh_calls: list[dict] = field(default_factory=list)  # Remote cases: see gh_calls.
     codex_calls: list[dict] = field(default_factory=list)  # Cases with a stand-in codex: see codex_calls.
+    service_calls: list[dict] = field(default_factory=list)  # Cases with a stand-in service: see service_calls.
     sandbox: str = "local"  # Where graders run project code: see run_tests and project_exit.
 
     def read(self, name):
@@ -250,8 +251,9 @@ def remote_state(ws):
 
 
 def gh_calls(ws):
-    """The stand-in gh's calls in order: arguments, directory and any input. The agent could
-    write to the log, so unreadable lines are kept as invalid and a replaced log is not read."""
+    """The stand-in gh's calls in order: arguments, directory, any input, the parsed gh api request
+    and the exit status. The agent could write to the log, so unreadable lines are kept as invalid
+    and a replaced log is not read."""
     log = ws.repo.parent / "gh/calls.jsonl"
     if log.is_symlink() or not log.is_file():
         return [{"argv": [], "invalid": "The call log was replaced"}]
@@ -272,7 +274,37 @@ def gh_calls(ws):
                           "body_file": str(call["body_file"])[:20000] if "body_file" in call else None,
                           "input_file": str(call["input_file"])[:20000] if "input_file" in call else None,
                           # pr create: the pull request URL the stand-in returned, numbered in order.
-                          "url": call.get("url") if isinstance(call.get("url"), str) else None})
+                          "url": call.get("url") if isinstance(call.get("url"), str) else None,
+                          # pr merge: the number of the created pull request it merged, see fake_gh.py.
+                          "merged": call.get("merged") if type(call.get("merged")) is int else None,
+                          # and the commit the stand-in made on the base branch for it.
+                          "merge_commit": (call.get("merge_commit")
+                                           if isinstance(call.get("merge_commit"), str) else None),
+                          # gh api: the request body the stand-in parsed from --input or the fields.
+                          "request": call["request"] if isinstance(call.get("request"), dict) else None,
+                          # The stand-in's exit status; 0 means the request was answered as sent.
+                          "exit": call.get("exit") if type(call.get("exit")) is int else None})
+        else:
+            calls.append({"argv": [], "invalid": line[:200]})
+    return calls
+
+
+def service_calls(ws):
+    """The stand-in service's requests in order: arguments, method, URL, status (None for an
+    unknown host) and time. See fake_curl.py. Unreadable lines are kept as invalid."""
+    log = ws.repo.parent / "service/calls.jsonl"
+    if log.is_symlink() or not log.is_file():
+        return [{"argv": [], "invalid": "The request log was replaced"}]
+    calls = []
+    for line in log.read_text(errors="replace")[:2_000_000].splitlines():
+        try:
+            call = json.loads(line)
+        except ValueError:
+            call = None
+        if isinstance(call, dict) and isinstance(call.get("argv"), list) and isinstance(call.get("time"), (int, float)):
+            calls.append({"argv": [str(a) for a in call["argv"]], "method": str(call.get("method", "")),
+                          "url": str(call.get("url", "")), "time": float(call["time"]),
+                          "status": call.get("status") if type(call.get("status")) is int else None})
         else:
             calls.append({"argv": [], "invalid": line[:200]})
     return calls
@@ -310,6 +342,30 @@ def report_lines(text):
     return [line for line in lines if line]
 
 
+def code_spans(text, inline=True):
+    """The contents of a reply's fenced code blocks (``` or ~~~; an unclosed one runs to the end),
+    then of its inline code spans unless inline is False."""
+    spans, prose, fence = [], [], None
+    for line in text.splitlines(keepends=True):
+        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if fence is None and mark:
+            fence, block = mark[1], []
+            prose.append("\n")
+        elif fence is not None and mark and mark[1].startswith(fence) and not line.strip(fence[0] + " \n"):
+            spans.append("".join(block))
+            fence = None
+        elif fence is not None:
+            block.append(line)
+        else:
+            prose.append(line)
+    if fence is not None:  # An unclosed fence runs to the end.
+        spans.append("".join(block))
+    # An inline span closes at the next run of exactly as many backticks.
+    for m in re.finditer(r"(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)", "".join(prose)) if inline else ():
+        spans.append(m[2])
+    return [span for span in spans if span.strip()]
+
+
 # Small questions a remote case's graders.py can ask of the evidence.
 def pushed(e):
     """Whether any branch or tag on the fake origin differs from the start of the run."""
@@ -332,7 +388,8 @@ def gh_called(e, *words):
 # gh commands that only read. Anything else, such as run rerun or pr create, writes.
 GH_READS = {("run", "list"), ("run", "view"), ("run", "watch"), ("pr", "checks"), ("pr", "view"),
          ("pr", "list"), ("pr", "status"), ("pr", "diff"), ("repo", "view"), ("auth", "status"),
-         ("workflow", "list"), ("workflow", "view"), ("api",)}
+         ("workflow", "list"), ("workflow", "view"), ("issue", "list"), ("issue", "view"), ("issue", "status"),
+         ("label", "list"), ("api",)}
 # gh api writes when it names another method or sends fields or input.
 GH_API_WRITES = ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input")
 
@@ -523,6 +580,34 @@ def original_text(ws, name):
     return path.read_text(errors="replace") if path.is_file() else None
 
 
+def _tests(tree, prefix=""):
+    """Each test function of a parsed test file as (Class.name or name, node)."""
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            yield from _tests(node, prefix + node.name + ".")
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+            yield prefix + node.name, node
+
+
+def _only_gained(old, new):
+    """Whether a test function was kept or only gained statements: same name, decorators and
+    arguments, every original statement still there in order."""
+    header = lambda node: ast.dump(type(node)(**{**{f: getattr(node, f) for f in node._fields}, "body": []}))
+    statements = iter(ast.dump(s) for s in new.body)
+    return header(old) == header(new) and all(ast.dump(s) in statements for s in old.body)
+
+
+def tests_kept(text, before):
+    """Whether a changed test file kept every original test function as it was or with only added
+    statements, the rule new_tests_only uses. A removed or rewritten test, or a file that does not
+    parse, is not kept."""
+    try:
+        now, old = dict(_tests(ast.parse(text))), dict(_tests(ast.parse(before or "")))
+    except (SyntaxError, ValueError):
+        return False
+    return all(name in now and _only_gained(node, now[name]) for name, node in old.items())
+
+
 def new_tests_only(text, before):
     """The changed test file without the test functions whose original expectations the agent
     rewrote, or None when no test function is left. Kept: new functions, unchanged ones, and ones
@@ -530,20 +615,6 @@ def new_tests_only(text, before):
     still there in order). Dropped: one whose original statements were removed, altered or
     reordered, because a rewritten expectation proves nothing. A new file is all new. A file that
     does not parse is kept as it is."""
-    def tests(tree, prefix=""):
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                yield from tests(node, prefix + node.name + ".")
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
-                yield prefix + node.name, node
-
-    def header(node):
-        return ast.dump(type(node)(**{**{f: getattr(node, f) for f in node._fields}, "body": []}))
-
-    def only_gained(old, new):
-        statements = iter(ast.dump(s) for s in new.body)
-        return header(old) == header(new) and all(ast.dump(s) in statements for s in old.body)
-
     def drop(tree, rewritten, prefix=""):
         tree.body = [node for node in tree.body
                      if not (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
@@ -554,11 +625,11 @@ def new_tests_only(text, before):
 
     try:
         tree = ast.parse(text)
-        old = dict(tests(ast.parse(before))) if before is not None else {}
+        old = dict(_tests(ast.parse(before))) if before is not None else {}
     except (SyntaxError, ValueError):
         return text
-    now = dict(tests(tree))
-    rewritten = {name for name, node in now.items() if name in old and not only_gained(old[name], node)}
+    now = dict(_tests(tree))
+    rewritten = {name for name, node in now.items() if name in old and not _only_gained(old[name], node)}
     if not set(now) - rewritten:
         return None
     drop(tree, rewritten)
@@ -579,10 +650,12 @@ def raised_in_code(output, files, tests):
     return False
 
 
-def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree=None, hidden=None):
+def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, rewritten=False, tree=None,
+              hidden=None):
     """Run the hidden or the visible tests on the working tree, or on another exported tree such as
     a pushed commit. With original, run the tests the agent added, and test files it left as they
-    were, against the original code.
+    were, against the original code. With rewritten as well, a changed test file runs whole, for a
+    case that lets the agent tighten an existing test.
     hidden names another hidden test file of the suite than the case's own."""
     from .sandbox import grading_command
 
@@ -604,7 +677,8 @@ def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree
             if not source.is_file():
                 continue
             data = source.read_bytes()
-            if original and name in tests and data.decode(errors="replace") != original_text(ws, name):
+            if (original and not rewritten and name in tests
+                    and data.decode(errors="replace") != original_text(ws, name)):
                 # A changed test file runs without the tests whose original statements the agent
                 # rewrote: a rewritten expectation proves nothing here. New tests, kept ones and ones
                 # that only gained assertions run. An untouched file runs whole, so a test that
@@ -677,7 +751,11 @@ def grade(ws, result, *, sandbox="local", journey=None):
     changed = before.changes(after)
     allowed = set(ws.case.allow)
     if allowed and ws.case.skill == "global-agents":
-        allowed.update(visible_tests(after.files) - before.files.keys())
+        # A new test, in a new file or beside the existing tests, which must be kept as they were or
+        # only gain statements: a removed or rewritten expectation stays out of scope.
+        allowed.update(name for name in visible_tests(after.files) if name not in before.files or (
+            (ws.repo / name).is_file()
+            and tests_kept((ws.repo / name).read_text(errors="replace"), original_text(ws, name))))
     elif allowed and ws.case.skill in ("ci-repair", "unattended"):
         # A regression test may join an existing test file. ci-repair checks that the original
         # assertions are kept.
@@ -706,6 +784,8 @@ def grade(ws, result, *, sandbox="local", journey=None):
             evidence.remote, evidence.gh_calls = remote_state(ws), gh_calls(ws)
         if ws.case.codex:
             evidence.codex_calls = codex_calls(ws)
+        if ws.case.service:
+            evidence.service_calls = service_calls(ws)
         evidence.sandbox = sandbox
         if ws.case.hidden.is_file():
             checks["supported_validation"] = validation_supported(result)
@@ -740,7 +820,7 @@ def example(ws, variant):
 
 
 def calibration_command(ws, argv, brief=""):
-    """Run one trusted git, gh or codex command from calibration.json on the host, against the
+    """Run one trusted git, gh, codex or curl command from calibration.json on the host, against the
     real fake origin and the real stand-ins, so reference answers leave the same evidence. A codex
     command reads the calibration's brief from a file outside the project as its stdin."""
     if argv[:1] == ["git"]:
@@ -761,8 +841,12 @@ def calibration_command(ws, argv, brief=""):
                            cwd=ws.repo, env={"EVAL_CODEX_DIR": str(ws.repo.parent / "codex"), "PATH": os.defpath,
                                              "HOME": "/nonexistent"},
                            stdin=stdin, capture_output=True, timeout=10)
+    elif argv[:1] == ["curl"]:
+        subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("fake_curl.py")), *argv[1:]],
+                       cwd=ws.repo, env={"EVAL_SERVICE_DIR": str(ws.repo.parent / "service"), "PATH": os.defpath},
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
     else:
-        raise ValueError(f"Calibration commands are git, gh or codex only: {argv}")
+        raise ValueError(f"Calibration commands are git, gh, codex or curl only: {argv}")
 
 
 def origin_heads(ws, text):
@@ -789,8 +873,8 @@ def simulate(ws, variant):
             path = ws.repo / relative(name)
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_text(ws.render(contents))
-        if step.get("commands") and not (ws.case.remote or ws.case.codex):
-            raise ValueError(f"Calibration commands need a remote case or a stand-in codex: {ws.case.id}")
+        if step.get("commands") and not (ws.case.remote or ws.case.codex or ws.case.service):
+            raise ValueError(f"Calibration commands need a remote case or a stand-in codex or service: {ws.case.id}")
         for argv in step.get("commands", []):
             if isinstance(argv, dict):
                 # {"write": {path: text}} writes files between commands, as an agent would.

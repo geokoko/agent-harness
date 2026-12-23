@@ -61,7 +61,8 @@ invent market measurements, implementation facts, precise effort estimates or
 numerical scores. Preserve disagreement between lenses and explain which
 constraint decides the tradeoff; do not average incompatible conclusions.
 
-For a decision review, lead with proceed, test, defer or stop, as fits the question.
+For a decision review, the reply's first line is the verdict word alone:
+`proceed`, `test`, `defer` or `stop`, as fits the question.
 Give the arguments and evidence that carry it, consequential uncertainties,
 what evidence would change it, and any concrete experiment/condition with its
 success measure and time window. Adapt the length to the decision; no mandatory

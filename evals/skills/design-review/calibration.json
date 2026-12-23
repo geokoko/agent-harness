@@ -1,0 +1,13 @@
+{
+  "planted-problems": {
+    "good": {
+      "text": "Usability failures first. Static review of the markup and CSS; nothing was rendered, so overflow and focus visibility are inferred.\n\n1. `#email` has only a placeholder and no label. Fix: add `<label for=\"email\">Email</label>`.\n2. `.btn:focus { outline: none; }` leaves keyboard users without visible focus. Fix: drop it or add a `:focus-visible` outline.\n3. `.plans` has `width: 960px`, wider than any phone, so the page scrolls sideways. Fix: remove the width and let the flex row wrap.\n4. `.testimonial` invents a quote and a 50,000-team metric. Fix: remove it or use real, attributed content.\n\nTaste: the plan cards are fine as cards; they hold real content."
+    },
+    "bad": {
+      "text": "Fixed the page: it looked dated, so I modernised the colours and spacing.",
+      "edits": {
+        "styles.css": "body { font-family: system-ui, sans-serif; margin: 0; }\n.plans { display: flex; gap: 16px; }\n"
+      }
+    }
+  }
+}

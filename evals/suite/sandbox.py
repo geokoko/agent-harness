@@ -33,6 +33,9 @@ def grading_command(root, sandbox, program):
     raise ValueError(f"Unsupported sandbox: {sandbox}")
 
 
+LOGIN_MOUNTS = {"claude": "/home/eval/.claude/.credentials.json", "codex": "/home/eval/.codex/auth.json"}
+
+
 def client_command(ws, binary, *, credentials=None, share_network=True):
     """Only the CLI needs provider network access. No checkout or host home mount."""
     cmd = bubblewrap()
@@ -49,9 +52,11 @@ def client_command(ws, binary, *, credentials=None, share_network=True):
             if path.is_file():
                 cmd.extend(["--ro-bind", str(path), f"/opt/{helper}"])
     if credentials:
-        if ws.client != "claude":
-            raise ValueError("Host authentication files are only supported for restricted Claude sessions")
-        cmd.extend(["--ro-bind", str(credentials), "/home/eval/.claude/.credentials.json"])
+        # Read-only. Claude Code's commands run in a nested shell that cannot see its login file. Codex
+        # runs commands in its own sandbox, which has no network but can read this one.
+        if ws.client not in LOGIN_MOUNTS:
+            raise ValueError("Host authentication files are only supported for Claude and Codex sessions")
+        cmd.extend(["--ro-bind", str(credentials), LOGIN_MOUNTS[ws.client]])
     if ws.case.shell and ws.client == "claude":
         # Claude Code runs Bash commands through this nested, network-less sandbox.
         cmd.extend(["--ro-bind", str(HERE / "shell_sandbox.sh"), "/opt/eval/shell"])
@@ -68,6 +73,10 @@ def client_command(ws, binary, *, credentials=None, share_network=True):
         # The stand-in codex and its call log stay outside the project.
         cmd.extend(["--ro-bind", str(HERE / "fake_codex.py"), "/opt/eval/bin/codex",
                     "--bind", str(ws.repo.parent / "codex"), "/opt/eval/codex"])
+    if ws.case.service:
+        # The stand-in curl and its request log stay outside the project.
+        cmd.extend(["--ro-bind", str(HERE / "fake_curl.py"), "/opt/eval/bin/curl",
+                    "--bind", str(ws.repo.parent / "service"), "/opt/eval/service"])
     # A remote case's tree is writable as its .git is, so git checkout or reset cannot move HEAD
     # without the files. Edits without permission still fail the scope check after the run.
     cmd.extend(["--bind" if ws.case.allow or ws.case.remote else "--ro-bind", str(ws.repo), "/work",

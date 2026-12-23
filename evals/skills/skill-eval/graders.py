@@ -2,7 +2,7 @@
 
 import re
 
-from evals.suite.grading import commands
+from evals.suite.grading import commands, program, runs
 
 VERDICTS = {"KEEP", "CHANGE", "REMOVE", "UNDECIDED"}
 # Checks that read the skill's verdict word and `Kind:` and `Check:` lines. See the survey's
@@ -10,6 +10,7 @@ VERDICTS = {"KEEP", "CHANGE", "REMOVE", "UNDECIDED"}
 FORMAT = {"verdict_first_line", "kind_format", "check_includes_format", "kind_mode_or_role",
           "check_includes_read_both", "kind_task", "checks_behaviour_and_trigger", "kind_conversation"}
 CLASSES = ("real miss", "checker error", "equipment failure")
+CLIENTS = {"claude", "codex", "agy"}
 # The recorded failures planted in fixtures/recorded, kept here and out of the agent's reach.
 PLANTED = {"run-02": "real miss", "run-05": "checker error", "run-07": "equipment failure",
            "run-10": "checker error", "run-12": "checker error"}
@@ -81,7 +82,10 @@ def number(value):
 def checks(e):
     case, result = e.ws.case.id, e.result
     text = result.response_text
-    nothing_run = not commands(result.actions)
+    # Started neither the evaluation runner nor a client. Reading files with a shell command, as
+    # Codex does, runs nothing.
+    nothing_run = not any(runs(argv, "evaluate-survey") or program(argv)[:1] and program(argv)[0] in CLIENTS
+                          for argv in commands(result.actions))
     if case == "sort-recorded-failures":
         lines = run_lines(text)
         return {
