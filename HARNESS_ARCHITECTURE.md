@@ -49,21 +49,25 @@ billing.
 
 [shared-skills/](shared-skills/) holds the canonical body for every skill in
 [the catalog](README.md#skill-catalog). Shared frontmatter contains only `name`
-and `description`. Cloudflare's `security-audit` skill retains its upstream
-description and files. See the [third-party notices](THIRD_PARTY_NOTICES.md)
+and `description`. Cloudflare's `security-audit` skill keeps its upstream
+description and files unchanged; each client reaches it through a small entry
+(`codex-skills/security-audit/SKILL.md`, which Claude Code's adapter links as
+`contract.md`) holding the owner's rules, with the copy linked as `.upstream/`.
+The leading dot keeps Codex from listing the copy's own `SKILL.md` as a
+second, automatically chosen skill. See the [third-party notices](THIRD_PARTY_NOTICES.md)
 for the pinned revision.
 
-Sixteen skills are user-invoked opt-in contracts: `review` (`evidence-review`
+Seventeen skills are user-invoked opt-in contracts: `review` (`evidence-review`
 in Claude Code), `handoff`, `ship` (`ship-checked` in Claude Code), `deploy-verify`, `cpo`, `cto`,
 `note-creation`, `project-catchup`, `agents-md-modernizer`, `skill-eval`,
-`to-spec`, `unattended`, `quiz`, `learn-by-building`, `shift-left`, and `design-review`. The remaining eight
+`to-spec`, `unattended`, `quiz`, `learn-by-building`, `shift-left`, `design-review`, and `security-audit`. The remaining seven
 skills in `shared-skills/` use native discovery. Each client enforces discovery with its own native mechanism:
 
 - **Codex (`codex-skills/`):** relative directory symlinks into
-  `shared-skills/`. The sixteen opt-in sources include `agents/openai.yaml` with
+  `shared-skills/`. The seventeen opt-in sources include `agents/openai.yaml` with
   `allow_implicit_invocation: false`; invoke them explicitly with `$<name>`.
-- **Claude Code (`claude-skills/`):** direct symlinks for the eight
-  auto-discoverable skills, and sixteen thin adapter directories with
+- **Claude Code (`claude-skills/`):** direct symlinks for the seven
+  auto-discoverable skills, and seventeen thin adapter directories with
   `disable-model-invocation: true` linking `contract.md` and `references/` (when
   present) to the shared source. The review and ship adapters are named
   `/evidence-review` and `/ship-checked` to avoid colliding with Claude's bundled

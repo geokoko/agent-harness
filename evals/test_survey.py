@@ -276,7 +276,10 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(h.before, i.before)
                 self.assertEqual(len({w.instructions_hash for w in (n, g, h, i)}), 3)
                 self.assertEqual(len(g.before.files) - len(n.before.files), 1)
-                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 24)
+                # One entry per skill; security-audit's entry also carries the copy's SKILL.md.
+                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 25)
+                self.assertEqual(sum(len(Path(p).parts) == 4 and p.endswith("/SKILL.md")
+                                     for p in h.before.files), 24)
 
     def test_regression_tests_must_expose_the_original_error(self):
         case = next(c for c in cases("global-agents") if c.regression)

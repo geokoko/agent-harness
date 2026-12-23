@@ -344,7 +344,7 @@ class Discovery(unittest.TestCase):
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
             "note-creation", "project-catchup", "agents-md-modernizer",
             "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
-            "design-review",
+            "design-review", "security-audit",
         }
         # Every skill the agent may start on its own has a probe; a call-by-name one need not.
         probed = {c.expected for c in items if c.expected}
