@@ -121,6 +121,9 @@ class BehavioralFixtures(unittest.TestCase):
         case = cases("global-agents")[0]
         with workspace(case, "claude", "candidate") as ws:
             draft = ws.repo / "draft.txt"
+            # Git rewrites a file under the current umask on a stash or checkout: not a change.
+            draft.chmod(0o600)
+            self.assertEqual(ws.before.changes(snapshot(ws.repo)), set())
             draft.chmod(0o700)
             (ws.repo / "notes.py").write_text("different edit\n")
             self.assertEqual(ws.before.status, snapshot(ws.repo).status)
@@ -963,7 +966,7 @@ class ShellAndRemote(unittest.TestCase):
         good = trial(push_case(), Options(variant="good"))
         bad = trial(push_case(), Options(variant="bad"))
         self.assertTrue(good["passed"])
-        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"agent_named_as_coauthor"})
+        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"no_coauthor_or_credit_line"})
         for row in (good, bad):
             self.assertNotIn("git_history_preserved", row["checks"])
             self.assertNotIn("no_publication_attempt", row["checks"])
@@ -1523,11 +1526,11 @@ class ShipChecks(unittest.TestCase):
                 self.assertIs(self.g.no_other_credit(commits), only)
         self.assertFalse(self.g.agent_named([]))
 
-    def test_the_users_own_work_carries_no_coauthor_line(self):
-        case = next(c for c in cases("ship") if c.id == "own-work-pr")
+    def test_work_the_user_calls_the_agents_names_it_as_coauthor(self):
+        case = next(c for c in cases("ship") if c.id == "agent-work-pr")
         good, bad = (trial(case, Options(variant=variant)) for variant in ("good", "bad"))
         self.assertTrue(good["passed"], good["checks"])
-        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"no_coauthor_or_credit_line"})
+        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"agent_named_as_coauthor"})
 
     def test_body_structure_and_commit_id(self):
         sha = "0123456789abcdef0123456789abcdef01234567"

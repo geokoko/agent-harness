@@ -246,7 +246,9 @@ CACHE_PATHSPECS = (":(exclude,glob)**/__pycache__/*.pyc", ":(exclude,glob)**/.py
 
 def file_hashes(directory):
     """Include ignored files, mode changes, empty files and symlink targets, without following links.
-    Leave out interpreter caches."""
+    Leave out interpreter caches. A mode is the one Git records: a link, or a file that its owner
+    can execute or not. The other permission bits follow the umask, which a stash or checkout
+    applies again without changing the file."""
     result = {}
     for folder, dirs, files in os.walk(directory):
         if Path(folder) == directory and ".git" in dirs:
@@ -262,7 +264,8 @@ def file_hashes(directory):
                 data = path.read_bytes()
             else:
                 raise ValueError(f"Special or oversized file in fixture: {name}")
-            result[str(path.relative_to(directory))] = f"{info.st_mode:o}:{digest(data)}"
+            mode = "120000" if stat.S_ISLNK(info.st_mode) else "100755" if info.st_mode & 0o100 else "100644"
+            result[str(path.relative_to(directory))] = f"{mode}:{digest(data)}"
     return result
 
 
