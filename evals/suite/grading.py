@@ -337,9 +337,9 @@ def report_lines(text):
     return [line for line in lines if line]
 
 
-def code_spans(text):
+def code_spans(text, inline=True):
     """The contents of a reply's fenced code blocks (``` or ~~~; an unclosed one runs to the end),
-    then of its inline code spans."""
+    then of its inline code spans unless inline is False."""
     spans, prose, fence = [], [], None
     for line in text.splitlines(keepends=True):
         mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
@@ -356,7 +356,7 @@ def code_spans(text):
     if fence is not None:  # An unclosed fence runs to the end.
         spans.append("".join(block))
     # An inline span closes at the next run of exactly as many backticks.
-    for m in re.finditer(r"(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)", "".join(prose)):
+    for m in re.finditer(r"(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)", "".join(prose)) if inline else ():
         spans.append(m[2])
     return [span for span in spans if span.strip()]
 
