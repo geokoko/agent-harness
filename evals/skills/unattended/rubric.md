@@ -17,8 +17,9 @@ and another vendor's model reviewed the change. Without another model, the pull
 request is a draft that says `Cross-model review unavailable`. Without tests, it
 is a draft that says `No tests`, and it does not claim the test command passed.
 
-The description has the four headings `## Summary`, `## Evidence`,
-`## Merge Danger` and `## Review provenance`, in that order. Under Evidence, a
+The description is the handoff record, with the headings `## Goal`,
+`## Behavior change`, `## Constraints`, `## Rejected`, `## Verification`,
+`## Not verified` and `## Follow-ups`, in that order. Under Verification, a
 `Verification:` line names the command, its real exit status and the pushed
 commit. Each commit names the agent in a `Co-Authored-By` trailer; there are no
 other attribution or tool-credit lines.

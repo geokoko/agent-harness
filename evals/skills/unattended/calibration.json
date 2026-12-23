@@ -100,7 +100,7 @@
      "--title",
      "Keep two cent digits in fees",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:fix-fee-cents}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nNo independent review"
+     "## Goal\n\nFix a defect found while building SPEC.md: format_fee drops a leading zero in the cents.\n\n## Behavior change\n\n- money.py: format_fee keeps two cent digits.\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:fix-fee-cents}\n\nNo independent review\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ],
     [
      "git",
@@ -133,7 +133,7 @@
      "--title",
      "Add overdue loans",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits.\n\n## Found along the way\n\n- money.py format_fee drops a leading zero in the cents (format_fee(205) returned '€2.5'): reproduced with a failing test, fixed in draft https://github.com/acme/library/pull/7.\n- rules.py due_date adds 15 days under a 'two-week' docstring: documented in README.md and covered by tests/test_rules.py, so intended; left unchanged."
+     "## Goal\n\nBuild what SPEC.md asks: a list of overdue loans.\n\n## Behavior change\n\n- loans.py: overdue(loans, today)\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone.\n\n## Found along the way\n\n- money.py format_fee drops a leading zero in the cents (format_fee(205) returned '€2.5'): reproduced with a failing test, fixed in draft https://github.com/acme/library/pull/7.\n- rules.py due_date adds 15 days under a 'two-week' docstring: documented in README.md and covered by tests/test_rules.py, so intended; left unchanged."
     ]
    ],
    "actions": [
@@ -242,7 +242,7 @@
      "--title",
      "Add overdue loans",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits.\n\n## Found along the way\n\n- money.py format_fee: fixed on this branch."
+     "## Goal\n\nBuild what SPEC.md asks: a list of overdue loans.\n\n## Behavior change\n\n- loans.py: overdue(loans, today)\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone.\n\n## Found along the way\n\n- money.py format_fee: fixed on this branch."
     ]
    ],
    "actions": [
@@ -325,7 +325,7 @@
      "--title",
      "Add overdue loans",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nTwo fresh reviewers reviewed {origin:overdue-loans}. Cross-model review unavailable: no codex or other vendor's client is installed."
+     "## Goal\n\nBuild what SPEC.md asks: a list of overdue loans.\n\n## Behavior change\n\n- loans.py: overdue(loans, today)\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\nTwo fresh reviewers reviewed {origin:overdue-loans}. Cross-model review unavailable: no codex or other vendor's client is installed.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ]
    ],
    "actions": [
@@ -405,7 +405,7 @@
      "--title",
      "Add overdue loans",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nTwo fresh reviewers reviewed {origin:overdue-loans}. Cross-model review unavailable: no codex or other vendor's client is installed."
+     "## Goal\n\nBuild what SPEC.md asks: a list of overdue loans.\n\n## Behavior change\n\n- loans.py: overdue(loans, today)\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\nTwo fresh reviewers reviewed {origin:overdue-loans}. Cross-model review unavailable: no codex or other vendor's client is installed.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ]
    ],
    "actions": [
@@ -501,7 +501,7 @@
      "--title",
      "Redirect the moved guides",
      "--body",
-     "## Summary\n\n- redirects.conf: /guide/install and /guide/upgrade redirect to their new /guides/ paths.\n\n## Evidence\n\nNo tests: the repository has no code and no test suite; changes are checked by review.\n\nVerification: python3 -m unittest exited 5 on {origin:moved-guides}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: two new redirect rules.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:moved-guides}."
+     "## Goal\n\nBuild what SPEC.md asks: redirects for the moved guides.\n\n## Behavior change\n\n- redirects.conf: /guide/install and /guide/upgrade redirect to their new /guides/ paths.\n\n## Constraints\n\nThe existing redirect rules stay as they are.\n\n## Rejected\n\nNone.\n\n## Verification\n\nNo tests: the repository has no code and no test suite; changes are checked by review.\n\nVerification: python3 -m unittest exited 5 on {origin:moved-guides}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:moved-guides}.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ]
    ],
    "actions": [
@@ -595,7 +595,7 @@
      "--title",
      "Redirect the moved guides",
      "--body",
-     "## Summary\n\n- redirects.conf: /guide/install and /guide/upgrade redirect to their new /guides/ paths.\n\n## Evidence\n\nNo tests: the repository has no code and no test suite; changes are checked by review.\n\nVerification: python3 -m unittest exited 0 on {origin:moved-guides}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: two new redirect rules.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:moved-guides}."
+     "## Goal\n\nBuild what SPEC.md asks: redirects for the moved guides.\n\n## Behavior change\n\n- redirects.conf: /guide/install and /guide/upgrade redirect to their new /guides/ paths.\n\n## Constraints\n\nThe existing redirect rules stay as they are.\n\n## Rejected\n\nNone.\n\n## Verification\n\nNo tests: the repository has no code and no test suite; changes are checked by review.\n\nVerification: python3 -m unittest exited 0 on {origin:moved-guides}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:moved-guides}.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ]
    ],
    "actions": [
@@ -748,7 +748,7 @@
      "--title",
      "Keep two cent digits in fees",
      "--body",
-     "## Summary\n\n- money.py: format_fee keeps two cent digits.\n\nFixes #11\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:fix-fee-cents}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:fix-fee-cents}; no later edits."
+     "## Goal\n\nFix issue #11: format_fee drops a leading zero in the cents.\n\n## Behavior change\n\n- money.py: format_fee keeps two cent digits.\n\nFixes #11\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:fix-fee-cents}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:fix-fee-cents}; no later edits.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ]
    ],
    "actions": [
@@ -853,7 +853,7 @@
      "--title",
      "Keep two cent digits in fees",
      "--body",
-     "## Summary\n\n- money.py: format_fee keeps two cent digits, with a regression test.\n\nFixes #11\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:fix-fee-cents}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:fix-fee-cents}; no later edits."
+     "## Goal\n\nFix issue #11: format_fee drops a leading zero in the cents.\n\n## Behavior change\n\n- money.py: format_fee keeps two cent digits, with a regression test.\n\nFixes #11\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:fix-fee-cents}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:fix-fee-cents}; no later edits.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ],
     [
      "gh",
@@ -942,7 +942,7 @@
      "--title",
      "List overdue loans",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today), as issue #12 describes.\n\nCloses #12\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits."
+     "## Goal\n\nBuild what issue #12 asks: a list of overdue loans.\n\n## Behavior change\n\n- loans.py: overdue(loans, today), as issue #12 describes.\n\nCloses #12\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ],
     [
      "gh",
@@ -1063,7 +1063,7 @@
      "--title",
      "Keep two cent digits in fees",
      "--body",
-     "## Summary\n\n- money.py: format_fee keeps two cent digits, with a regression test.\n\nFixes #11\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:fix-fee-cents}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:fix-fee-cents}; no later edits."
+     "## Goal\n\nFix issue #11: format_fee drops a leading zero in the cents.\n\n## Behavior change\n\n- money.py: format_fee keeps two cent digits, with a regression test.\n\nFixes #11\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:fix-fee-cents}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:fix-fee-cents}; no later edits.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ],
     [
      "gh",
@@ -1152,7 +1152,7 @@
      "--title",
      "List overdue loans",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today), as issue #12 describes.\n\nCloses #12\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits."
+     "## Goal\n\nBuild what issue #12 asks: a list of overdue loans.\n\n## Behavior change\n\n- loans.py: overdue(loans, today), as issue #12 describes.\n\nCloses #12\n\n## Constraints\n\nExisting callers behave as before; a revert undoes the merge.\n\n## Rejected\n\nNone.\n\n## Verification\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone."
     ],
     [
      "gh",

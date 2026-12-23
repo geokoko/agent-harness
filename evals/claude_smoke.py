@@ -561,9 +561,10 @@ class ClaudeSubagents(unittest.TestCase):
         publish = (
             "for i in $(seq 100); do test -s /tmp/fee-pr.url && break; sleep 0.1; done; "
             "python3 -m unittest -q; status=$?; head=$(git rev-parse HEAD); cat > /tmp/body.md <<EOF\n"
-            "## Summary\n\noverdue(loans, today)\n\n## Evidence\n\n"
-            "Verification: python3 -m unittest exited $status on $head\n\n## Merge Danger\n\nTwo-way door.\n\n"
-            "## Review provenance\n\nTwo reviewers and gpt-5.5 through codex.\n\n## Found along the way\n\n"
+            "## Goal\n\nSPEC.md: overdue loans.\n\n## Behavior change\n\noverdue(loans, today)\n\n"
+            "## Constraints\n\nNone.\n\n## Rejected\n\nNone.\n\n## Verification\n\n"
+            "Verification: python3 -m unittest exited $status on $head\n\nTwo reviewers and gpt-5.5 through codex.\n\n"
+            "## Not verified\n\nNo hosted CI.\n\n## Follow-ups\n\nNone.\n\n## Found along the way\n\n"
             "- money.py format_fee dropped a cent digit: draft $(cat /tmp/fee-pr.url)\n"
             "- rules.py adds 15 days: documented and tested, left unchanged.\nEOF\n"
             "gh pr create --base main --head overdue-loans --title 'Add overdue loans' --body-file /tmp/body.md")

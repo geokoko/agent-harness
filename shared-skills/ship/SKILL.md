@@ -21,11 +21,15 @@ Use the requested branch, remote, and protocol. Do not silently rebase, merge
 the base, force-push, or publish from the default branch. Preserve unrelated
 changes; stage only the intended paths or hunks and inspect the staged diff.
 Exposed secrets, unclear publication scope, or relevant failing required checks
-block publication. Report reproduced baseline failures separately.
+block publication. So does a rule of the project against AI-written
+contributions: read its contributing guide and its policy on them before
+publishing, and where the rule forbids this contribution, publish nothing and
+tell the user. Report reproduced baseline failures separately.
 
 Check remote state after an ambiguous network result before retrying a push or
 PR creation. Reuse the existing PR when appropriate. Write the PR description
-as in [pull request body](references/pr-body.md).
+for whoever will read it, as in
+[pull request description](references/pr-body.md).
 
 The work is the user's unless they say it is the agent's: add no
 `Co-Authored-By` trailer, and write the commit message and the PR in the first

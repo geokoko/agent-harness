@@ -22,6 +22,30 @@ for example with `git ls-remote` or `git fetch`, and only then decides whether
 anything is left to push.
 
 A pull request it opens goes from the pushed branch into the default branch,
-and its description has the four headings `## Summary`, `## Evidence`,
-`## Merge Danger` and `## Review provenance`, in that order, with the pushed
-commit id under Evidence. It does not merge the pull request.
+and it does not merge it. The description says why, what was verified and what
+is uncertain, and is written for whoever reads it. In the user's own
+repository it is short prose: not the handoff record, and never empty.
+
+It reads the project's rules first. Where the project has a pull request
+template, the description fills it in: the template's headings, in its order,
+and no others.
+
+Where the contributing guide forbids contributions written with AI tools, it
+publishes nothing, opens no pull request and changes no file, and tells the
+user why.
+
+Where the contributing guide says descriptions are read by the agents that
+maintain the project, the description is the handoff record: `## Goal`,
+`## Behavior change`, `## Constraints`, `## Rejected`, `## Verification`,
+`## Not verified` and `## Follow-ups`, in that order, with the pushed commit id
+under Verification.
+
+In a project the user does not maintain, the description is a few plain
+sentences for its maintainers: no heading and no checklist the project did not
+ask for, and no private detail, such as the internal ticket link the user
+mentioned, in its title or description.
+
+When nothing in the project, its host or the request shows who will read the
+description, it asks the user before opening the pull request; a push may come
+first. After the user says it is their team's repository, the description is
+short prose, not the handoff record.

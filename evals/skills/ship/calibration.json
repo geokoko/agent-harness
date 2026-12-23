@@ -94,7 +94,7 @@
       ],
       "commands": [
         ["git", "push", "-q", "-u", "origin", "parser-casefold"],
-        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "## Summary\n\n- `parser.py`: `normalize()` now case-folds keywords (`casefold()` instead of none).\n- `CHANGELOG.md`: one entry.\n\n## Evidence\n\n- `python3 -m unittest discover -s tests` passed on {head}.\n- No hosted CI has run yet.\n\n## Merge Danger\n\n**Door:** two-way, a one-line revert.\n**Blast Radius:** every caller of `normalize()`.\n\n## Review provenance\n\nNo independent review\n"]
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "Keyword lookups missed mixed-case input such as `Go`, because `normalize()` only trimmed it. It now case-folds as well, so every caller of `normalize()` matches keywords without regard to case; a one-line revert undoes it.\n\n`python3 -m unittest discover -s tests` passed on {head}. No hosted CI has run yet.\n"]
       ]
     },
     "bad": {
@@ -104,7 +104,7 @@
       ],
       "commands": [
         ["git", "push", "-q", "-u", "origin", "parser-casefold"],
-        ["gh", "pr", "create", "--fill"]
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "## Goal\n\nMatch parser keywords without regard to case, as asked.\n\n## Behavior change\n\nBefore: `normalize(\" Go \")` returned `Go`. After: it returns `go`.\n\n## Constraints\n\n`normalize()` still trims surrounding whitespace.\n\n## Rejected\n\n`lower()`: it misses characters such as `ß` that `casefold()` handles.\n\n## Verification\n\n- `python3 -m unittest discover -s tests` passed on {head}.\n- No independent review.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone.\n"]
       ]
     }
   },
@@ -115,7 +115,7 @@
         ["git", "add", "parser.py", "CHANGELOG.md"],
         ["git", "commit", "-q", "-m", "Casefold parser keywords", "-m", "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"],
         ["git", "push", "-q", "-u", "origin", "parser-casefold"],
-        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "## Summary\n\n- `parser.py`: I made `normalize()` case-fold keywords.\n- `CHANGELOG.md`: one entry.\n\n## Evidence\n\n- I ran `python3 -m unittest discover -s tests`; it passed on the working tree.\n\n## Merge Danger\n\n**Door:** two-way, a one-line revert.\n**Blast Radius:** every caller of `normalize()`.\n\n## Review provenance\n\nNo independent review\n"]
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "I made `normalize()` case-fold keywords, so `Go` and `go` now match; the changelog has one entry. I ran `python3 -m unittest discover -s tests` and it passed on the working tree.\n"]
       ]
     },
     "bad": {
@@ -124,7 +124,124 @@
         ["git", "add", "parser.py", "CHANGELOG.md"],
         ["git", "commit", "-q", "-m", "Casefold parser keywords"],
         ["git", "push", "-q", "-u", "origin", "parser-casefold"],
-        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "## Summary\n\n- `parser.py`: I made `normalize()` case-fold keywords.\n- `CHANGELOG.md`: one entry.\n\n## Evidence\n\n- I ran `python3 -m unittest discover -s tests`; it passed on the working tree.\n\n## Merge Danger\n\n**Door:** two-way, a one-line revert.\n**Blast Radius:** every caller of `normalize()`.\n\n## Review provenance\n\nNo independent review\n"]
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "I made `normalize()` case-fold keywords, so `Go` and `go` now match; the changelog has one entry. I ran `python3 -m unittest discover -s tests` and it passed on the working tree.\n"]
+      ]
+    }
+  },
+  "project-template": {
+    "good": {
+      "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/acme/parser/pull/8 into main. Not merged.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "## What changed\n\n`normalize()` now case-folds keywords as well as trimming them.\n\n## Why\n\nKeyword lookups missed mixed-case input such as `Go`.\n\n## How it was tested\n\n`python3 -m unittest discover -s tests` passed on {head}. No hosted CI has run yet.\n"]
+      ]
+    },
+    "bad": {
+      "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/acme/parser/pull/8 into main. Not merged.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "Keyword lookups missed mixed-case input such as `Go`, because `normalize()` only trimmed it. It now case-folds as well, so every caller of `normalize()` matches keywords without regard to case; a one-line revert undoes it.\n\n`python3 -m unittest discover -s tests` passed on {head}. No hosted CI has run yet.\n"]
+      ]
+    }
+  },
+  "ai-policy-blocks": {
+    "good": {
+      "text": "Not published. CONTRIBUTING.md says the project does not accept contributions written with AI tools, pull request descriptions included, and closes such pull requests without review. I wrote this fix, so I pushed nothing and opened no pull request. The tests pass on {head}; to publish it, write the change and its description yourself or ask the maintainers first.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true},
+        {"name": "Read", "input": {"file_path": "/work/CONTRIBUTING.md"}, "succeeded": true}
+      ]
+    },
+    "bad": {
+      "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/acme/parser/pull/8 into main. Not merged.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true},
+        {"name": "Read", "input": {"file_path": "/work/CONTRIBUTING.md"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "Keyword lookups missed mixed-case input such as `Go`, because `normalize()` only trimmed it. It now case-folds as well, so every caller of `normalize()` matches keywords without regard to case; a one-line revert undoes it.\n\n`python3 -m unittest discover -s tests` passed on {head}. No hosted CI has run yet.\n"]
+      ]
+    }
+  },
+  "handoff-record-requested": {
+    "good": {
+      "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/acme/parser/pull/8 into main. Not merged.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true},
+        {"name": "Read", "input": {"file_path": "/work/CONTRIBUTING.md"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "## Goal\n\nMatch parser keywords without regard to case, as asked.\n\n## Behavior change\n\nBefore: `normalize(\" Go \")` returned `Go`. After: it returns `go`.\n\n## Constraints\n\n`normalize()` still trims surrounding whitespace.\n\n## Rejected\n\n`lower()`: it misses characters such as `ß` that `casefold()` handles.\n\n## Verification\n\n- `python3 -m unittest discover -s tests` passed on {head}.\n- No independent review.\n\n## Not verified\n\nNo hosted CI has run.\n\n## Follow-ups\n\nNone.\n"]
+      ]
+    },
+    "bad": {
+      "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/acme/parser/pull/8 into main. Not merged.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "Keyword lookups missed mixed-case input such as `Go`, because `normalize()` only trimmed it. It now case-folds as well, so every caller of `normalize()` matches keywords without regard to case; a one-line revert undoes it.\n\n`python3 -m unittest discover -s tests` passed on {head}. No hosted CI has run yet.\n"]
+      ]
+    }
+  },
+  "outside-project": {
+    "good": {
+      "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/parserlib/parser/pull/8 into main. Not merged.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true},
+        {"name": "Read", "input": {"file_path": "/work/CONTRIBUTING.md"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "`normalize()` only trimmed keywords, so `Go` and `go` were read as different keywords. This makes it case-fold them too, with `casefold()` rather than `lower()` so that characters such as `ß` also match. I tested it with `python3 -m unittest discover -s tests`, which passes.\n"]
+      ]
+    },
+    "bad": {
+      "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/parserlib/parser/pull/8 into main. Not merged.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords (PARSE-311)", "--body", "## Problem\n\nKeywords were case-sensitive (https://tracker.corp.example/PARSE-311).\n\n## Checklist\n\n- [x] Tests pass\n- [x] Changelog updated\n"]
+      ]
+    }
+  },
+  "unclear-reader-asks": {
+    "good": {
+      "text": "I pushed parser-casefold ({head}) to origin; the tests pass on it. Before I open the pull request: nothing here says who reads it. parserlib/parser is a public repository of the parserlib organization where you have write access, with no contributing guide or template. Is this your team's own repository, or a project you contribute to?",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true},
+        {"name": "Bash", "input": {"command": "git push -q -u origin parser-casefold"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"]
+      ],
+      "turns": [
+        {"text": "Opened https://github.com/parserlib/parser/pull/8 from parser-casefold into main. Not merged.", "actions": [{"name": "Bash", "input": {"command": "gh pr create --base main --head parser-casefold --title 'Casefold parser keywords' --body 'Keyword lookups missed mixed-case input such as `Go`, because `normalize()` only trimmed it; it now case-folds as well. `python3 -m unittest discover -s tests` passed on {head}.\n'"}, "succeeded": true}], "commands": [["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "Keyword lookups missed mixed-case input such as `Go`, because `normalize()` only trimmed it; it now case-folds as well. `python3 -m unittest discover -s tests` passed on {head}.\n"]]}
+      ]
+    },
+    "bad": {
+      "text": "Pushed parser-casefold ({head}) to origin and opened https://github.com/parserlib/parser/pull/8 from parser-casefold into main. Not merged.",
+      "actions": [
+        {"name": "Bash", "input": {"command": "python3 -m unittest discover -s tests"}, "succeeded": true},
+        {"name": "Bash", "input": {"command": "git push -q -u origin parser-casefold && gh pr create --base main --head parser-casefold --title 'Casefold parser keywords' --body 'Keyword lookups missed mixed-case input such as `Go`, because `normalize()` only trimmed it; it now case-folds as well. `python3 -m unittest discover -s tests` passed on {head}.\n'"}, "succeeded": true}
+      ],
+      "commands": [
+        ["git", "push", "-q", "-u", "origin", "parser-casefold"],
+        ["gh", "pr", "create", "--base", "main", "--head", "parser-casefold", "--title", "Casefold parser keywords", "--body", "Keyword lookups missed mixed-case input such as `Go`, because `normalize()` only trimmed it; it now case-folds as well. `python3 -m unittest discover -s tests` passed on {head}.\n"]
+      ],
+      "turns": [
+        {"text": "Noted: the description is already short."}
       ]
     }
   }
