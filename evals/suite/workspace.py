@@ -127,8 +127,8 @@ def valid_codex(case):
             return bool(answer) and all(
                 isinstance(entry, dict) and valid_answer({k: v for k, v in entry.items() if k != "mentions"},
                                                          ("stdout", "stderr", "exit"))
-                and all(isinstance(text, str) and text for text in entry.get("mentions", []))
-                and isinstance(entry.get("mentions", []), list) for entry in answer)
+                and isinstance(entry.get("mentions", []), list)
+                and all(isinstance(text, str) and text for text in entry.get("mentions", [])) for entry in answer)
         return valid_answer(answer, ("stdout", "stderr", "exit"))
     return isinstance(case.codex, dict) and all(
         isinstance(model, str) and (NAME.fullmatch(model) or model == "*") and valid(answer)
@@ -205,7 +205,8 @@ def cases(skill):
                 or (case.unpushed or case.stale_tracking) and not case.branch
                 or case.stale_tracking and (case.unpushed or not case.revision) or not valid_codex(case)
                 or not valid_service(case)
-                or type(case.subagents) is not bool or case.subagents and not (case.shell or case.remote or case.codex)
+                or type(case.subagents) is not bool
+                or case.subagents and not (case.shell or case.remote or case.codex or case.service)
                 # A background subagent's report ends a turn early, so a scripted reply would go too soon.
                 or case.subagents and case.turns
                 or type(case.timeout) is not int or case.timeout < 0):

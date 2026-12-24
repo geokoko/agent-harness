@@ -206,6 +206,15 @@ class HarnessContracts(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("no effect without --global-agents", result.stderr)
 
+    def test_validation_checks_every_shell_script_outside_fixtures(self):
+        listed = re.search(r"^scripts=\(([^)]*)\)", (ROOT / "scripts/test-helpers").read_text(), re.M)[1].split()
+        tracked = run(["git", "-C", str(ROOT), "ls-files", "-z"]).stdout.split("\0")
+        scripts = [name for name in tracked if name and "/fixtures/" not in name and (ROOT / name).is_file()
+                   and (name.endswith(".sh") or (ROOT / name).read_bytes()[:64].startswith(
+                       (b"#!/bin/bash", b"#!/usr/bin/env bash", b"#!/bin/sh")))]
+        self.assertIn("scripts/test-helpers", scripts)
+        self.assertEqual(sorted(listed), sorted(scripts))
+
     def test_discovery_and_installed_reference_paths(self):
         # No catalog parity requirement: validate what each client actually has.
         with tempfile.TemporaryDirectory() as directory:
