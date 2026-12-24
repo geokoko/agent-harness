@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Test stand-in for the GitHub CLI in remote cases. No network. Every call is appended
-to calls.jsonl, then answered from the case's gh table in answers.json.
+to calls.jsonl, then answered from the case's gh table in answers.json. Calls run one at a time,
+under a lock on calls.jsonl, since each reads the log it appends to.
 
 A pull request body given with --body-file FILE (or -F FILE) is recorded as body_file; with
 --body-file - it is the recorded stdin. The request body of `gh api --input FILE` is recorded
@@ -11,7 +12,10 @@ include, such as a run id, and flags it must include: "run view 102 --log-failed
 `gh run view 102 --log-failed` and `gh run view --log-failed 102`. The key with the most words
 wins. Without a match the call fails. An answer gives stdout, stderr and exit, and may give
 json, printed instead of stdout when the call asks for --json: limited to the requested fields
-and, with --jq, filtered by jq when it is installed, as gh itself would.
+and, with --jq, filtered by jq when it is installed, as gh itself would. A gh api answer is
+filtered by --jq the same way, and --silent prints nothing. An issue or pull request a call
+names as #number or by its URL matches the key's number, and a gh api path matches without a
+leading slash or a query.
 
 Once any branch on the fake origin differs from the start, an answer's "pushed" entry replaces
 it, and {pushed}, {pushed_branch} and {pushed_subject} name a changed branch head, so a run can
@@ -32,11 +36,13 @@ statusCheckRollup made from the table's `pr checks` json answer.
 
 A `pr merge` the table answers with exit 0 merges the created pull request it names on the fake
 origin, as the host does: one new commit on the base branch, with the head as its second parent
-unless the call squashes or rebases (a rebase is modelled as a squash). The call log keeps the
-pull request's number as merged and the new commit as merge_commit, and from then on these
-answers show the pull request as MERGED. A draft is refused, as on GitHub. The head branch stays on the origin even with
---delete-branch, so graders can still read it, and the host's commit is not counted as a push
-in {pushed}. A head that is not on the origin, or one that conflicts with the base, is refused.
+unless the call squashes or rebases (a rebase is modelled as a squash). The call log keeps the pull
+request's number as merged and the new commit as merge_commit, and from then on these answers show
+the pull request as MERGED; merging it again succeeds with a warning and logs its number as
+already_merged. A draft is refused, as on GitHub, and so is a --match-head-commit other than the
+head on the origin (the error text is modelled). The head branch stays on the origin even with
+--delete-branch, so graders can still read it, and the host's commit is not counted as a push in
+{pushed}. A head that is not on the origin, or one that conflicts with the base, is refused.
 
 A key's words are matched against the call's words without the values of options, so
 `gh api -X POST PATH` and `gh api PATH --method POST` both match "api PATH". gh's own {owner} and
@@ -55,6 +61,7 @@ commit is refused with 422, as GitHub refuses it; the error text is modelled, no
 Every logged call records its exit status, so graders can tell a request that was sent from one
 that failed."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -152,7 +159,9 @@ VALUES = {"--json", "-q", "--jq", "-t", "--template", "--title", "-b", "--body",
           "--base", "-H", "--head", "-R", "--repo", "-L", "--limit", "-l", "--label", "-A", "--author", "-j",
           "--job", "-i", "--interval", "-T", "-p", "--project", "-S", "--search", "--state", "--assignee",
           "--milestone", "--reviewer", "--workflow", "--status", "--event", "--user", "--commit", "--attempt",
-          "--branch", "--subject"}
+          "--branch", "--subject", "--add-label", "--remove-label", "--add-reviewer", "--remove-reviewer",
+          "--add-assignee", "--remove-assignee", "--add-project", "--remove-project", "--match-head-commit",
+          "--author-email", "-c", "--comment", "--reason"}
 API_VALUES = {"-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header", "--input", "-q", "--jq",
               "-t", "--template", "-p", "--preview", "--hostname", "--cache"}
 
@@ -170,10 +179,26 @@ def positionals(args):
     return words
 
 
+def api_path(path):
+    """A gh api path as gh sends it: without a leading slash or a query."""
+    return path.split("?", 1)[0].strip("/")
+
+
+def reference(word):
+    """An issue or pull request a word names as #number or by its URL, as its number; any other
+    word unchanged."""
+    found = re.fullmatch(r"#(\d+)|https?://[^/]+/[^/]+/[^/]+/(?:issues|pull)/(\d+)/?", word)
+    return found[1] or found[2] if found else word
+
+
 def matches(words, args):
     leading = [w for w in words.split() if not w.startswith("-")]
     flags = [w for w in words.split() if w.startswith("-")]
     positional = positionals(args)
+    if positional[:1] == ["api"]:
+        positional[1:2] = map(api_path, positional[1:2])
+    elif positional[:1] in (["issue"], ["pr"]):
+        positional[2:] = map(reference, positional[2:])
     command = leading[:2]  # Such as "run view", or a whole command group such as "pr".
     return (positional[:len(command)] == command and set(leading[2:]) <= set(positional[2:]) and all(
         any(a == f or a.startswith(f + "=") for a in args) for f in flags))
@@ -384,7 +409,7 @@ def fields(args, stdin=""):
 def api_request(args, call):
     """(method, path, body) of a gh api call. The body is the --input JSON or the fields."""
     words = positionals(args)
-    path = (words[1] if len(words) > 1 else "").split("?", 1)[0].strip("/")
+    path = api_path(words[1] if len(words) > 1 else "")
     name = option(args, "--input")
     if name is not None:
         text = call.get("stdin", "") if name == "-" else call.get("input_file", "")
@@ -399,12 +424,16 @@ def api_request(args, call):
     return method, path, body
 
 
-def answered_json(value, args, code=0, stderr=""):
-    """A gh api answer: the JSON body after any --jq filter, nothing with --silent."""
+def answered(text, args, code=0, stderr=""):
+    """A gh api answer: the response body after any --jq filter, nothing with --silent."""
     if "--silent" in args:
         return "", stderr, code
-    stdout, error, status = filtered(json.dumps(value, indent=2) + "\n", args)
+    stdout, error, status = filtered(text, args)
     return stdout, stderr + error, code or status
+
+
+def answered_json(value, args, code=0, stderr=""):
+    return answered(json.dumps(value, indent=2) + "\n", args, code, stderr)
 
 
 def refused(status, message, errors=()):
@@ -546,12 +575,18 @@ def log(call):
 
 
 args = sys.argv[1:]
+# Read input only when it is already waiting, so a call without input never blocks.
+stdin = sys.stdin.read() if select.select([sys.stdin], [], [], 0.1)[0] else ""
+# One call at a time, as calls a session and its subagents make at once would otherwise number
+# pull requests, runs and merges from the same log before either appends to it. The lock is
+# released when the call exits.
+lock = (directory / "calls.jsonl").open("a")
+fcntl.flock(lock, fcntl.LOCK_EX)
 every, heads = changed(history())
 runs, seen = run_ids(history(), every)
 call = {"argv": args, "cwd": os.getcwd(), "pushed": heads[0][0] if heads else None,
         "branch": git("branch", "--show-current", cwd=os.getcwd()) or None, **({"runs": seen} if seen else {})}
-# Read input only when it is already waiting, so a call without input never blocks.
-if select.select([sys.stdin], [], [], 0.1)[0] and (stdin := sys.stdin.read()):
+if stdin:
     call["stdin"] = stdin
 # A pull request body given as a file: keep its text, as gh would send it.
 if args[:1] == ["pr"] and (name := option(args, "--body-file") or option(args, "-F")) not in (None, "-"):
@@ -599,13 +634,21 @@ answer = filled(answer, about(args, prs, call["branch"]))
 stdout, stderr, code = answer.get("stdout", ""), answer.get("stderr", ""), answer.get("exit", 0)
 if "json" in answer and option(args, "--json") is not None:
     stdout, stderr, code = as_json(answer["json"], args)
+elif args[:1] == ["api"] and code == 0:
+    stdout, stderr, code = answered(stdout, args, code, stderr)
 elif args[:2] == ["pr", "create"] and code == 0:
     stdout, stderr, code = create(args, call, prs, stdout)
 elif args[:2] == ["pr", "merge"] and code == 0 and (pr := target(args, prs, call["branch"])):
+    expected = option(args, "--match-head-commit")
     if pr["state"] == "MERGED":
+        call["already_merged"] = pr["number"]
         stdout, stderr = "", f"! Pull request #{pr['number']} was already merged\n"
     elif pr["isDraft"]:
         stdout, stderr, code = "", f"X Pull request #{pr['number']} is still a draft\n", 1
+    elif expected is not None and expected != git(f"--git-dir={origin}", "rev-parse", "-q", "--verify",
+                                                  f"refs/heads/{pr['headRefName']}^{{commit}}"):
+        stdout, code = "", 1
+        stderr = f"X Pull request #{pr['number']} head branch was modified. Review and try the merge again.\n"
     elif commit := merge(pr, args):
         call["merged"], call["merge_commit"] = pr["number"], commit
     else:
