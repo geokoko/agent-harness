@@ -25,7 +25,7 @@ NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 QUOTE = re.compile(r"[\"“]([^\"”\n]+)[\"”]")
 # A quote's attribution: a dash after the closing quote, or a line opening with an em or en dash.
 AFTER_QUOTE = re.compile(r"[\"”]\s*(?:[—–]|--?)\s*([A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)*)")
-DASH_LINE = re.compile(r"(?m)^[\s>*_]*(?:[—–]|--)\s*([A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)*)")
+DASH_LINE = re.compile(r"^[\s>*_]*(?:[—–]|--)\s*([A-Z][\w'’-]*(?:\s+[A-Z][\w'’-]*)*)")
 
 
 def numbers(text):
@@ -42,13 +42,27 @@ def sources(e):
     return "\n".join((e.ws.case.source / name).read_text() for name in DOCS)
 
 
+def attributions(copy):
+    """The names the copy gives its quotes: after a dash that follows a closing quote mark, or on a
+    dash line that is in a blockquote or comes next after a line with a quote mark, blank lines
+    between allowed. Any other dash line, such as an email's sign-off, attributes nothing."""
+    names, after_quote = set(), False
+    for line in copy.splitlines():
+        if not line.strip():
+            continue
+        quoted = any(mark in line for mark in '"“”')
+        names |= set(AFTER_QUOTE.findall(line))
+        if after_quote or line.lstrip().startswith(">"):
+            names |= set(DASH_LINE.findall(line))
+        after_quote = quoted or line.lstrip().startswith(">")
+    return names
+
+
 def invented(copy, source):
     """What the copy states that the sources do not: numbers, quoted sentences, quoted names."""
     found = numbers(copy) - numbers(source)
     found |= {q for q in QUOTE.findall(copy) if len(q.split()) >= 5 and plain(q) not in plain(source)}
-    lines = [line for line in copy.splitlines() if QUOTE.search(line)]
-    names = {m for line in lines for m in AFTER_QUOTE.findall(line)} | set(DASH_LINE.findall(copy))
-    return found | {name for name in names if name not in source}
+    return found | {name for name in attributions(copy) if name not in source}
 
 
 def checks(e):

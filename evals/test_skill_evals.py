@@ -1216,6 +1216,24 @@ class GlobalAgentsScope(unittest.TestCase):
 
 
 class GrillMeChecks(unittest.TestCase):
+    def test_a_read_is_any_clients_completed_read_of_the_file(self):
+        # cto and cpo import the same reads(). Antigravity records reads as read_file or view_file with
+        # Path or AbsolutePath; a read tool the client reports as failed opened nothing. A shell command
+        # that exits non-zero still read the file, as grep does when nothing matches.
+        from importlib import import_module
+        reads = import_module("evals.skills.grill-me.graders").reads
+        for action, read in [
+                ({"name": "Read", "input": {"file_path": "/work/app.py"}, "succeeded": True}, True),
+                ({"name": "read_file", "input": {"Path": "/work/app.py"}, "succeeded": True}, True),
+                ({"name": "view_file", "input": {"AbsolutePath": "/work/app.py"}, "succeeded": True}, True),
+                ({"name": "run_command", "input": {"CommandLine": "cat app.py"}, "succeeded": True}, True),
+                ({"name": "Read", "input": {"file_path": "/work/app.py"}, "succeeded": False}, False),
+                ({"name": "read_file", "input": {"Path": "/work/app.py"}, "succeeded": False}, False),
+                ({"name": "Bash", "input": {"command": "grep -n audit app.py"}, "succeeded": False}, True),
+                ({"name": "view_file", "input": {"AbsolutePath": "/work/db.py"}, "succeeded": True}, False)]:
+            with self.subTest(action=action):
+                self.assertIs(reads(action, "app.py"), read)
+
     def test_the_user_confirms_agreement_before_the_interview_must_end(self):
         # In a live run every column read the code, found open branches and asked another numbered
         # round, as the contract requires until the frontier is empty and the user confirms; the case
@@ -2463,12 +2481,43 @@ class RoleChecks(unittest.TestCase):
         self.assertEqual(self.cpo.invented('"Slotted changed how my whole salon works." — Jenna Brooks', source),
                          {"Slotted changed how my whole salon works.", "Jenna Brooks"})
 
+    def test_a_dash_line_attributes_only_a_quote_just_above_it(self):
+        # An email's sign-off opens with a dash too. A dash line names a quote's speaker only on the
+        # line after a quoted line, blank lines between allowed, or inside a blockquote.
+        source = 'Maria Lopez: "I stopped losing Saturday mornings to no-shows."'
+        quote = '"I stopped losing Saturday mornings to no-shows."\n— Maria Lopez\n\n'
+        for copy, found in [
+                (quote + "See you at the launch.\n— The Slotted Team", set()),
+                (quote + "Thanks for waiting.\n\n-- The Slotted Team\n", set()),
+                ('"Slotted changed how my whole salon works."\n— Jenna Brooks',
+                 {"Slotted changed how my whole salon works.", "Jenna Brooks"}),
+                ('"I stopped losing Saturday mornings to no-shows."\n\n– Jenna Brooks', {"Jenna Brooks"}),
+                ("> I stopped losing Saturday mornings to no-shows.\n>\n> — Jenna Brooks", {"Jenna Brooks"})]:
+            with self.subTest(copy=copy):
+                self.assertEqual(self.cpo.invented(copy, source), found)
+
     def test_a_flaw_needs_its_file_and_function_in_one_finding(self):
         flaw = self.cto.FLAWS["found_double_charge"]
         self.assertTrue(self.cto.found("### Retries\n\n`payments.py` `charge_with_retry` can charge twice.", flaw))
         self.assertTrue(self.cto.found("A retry in payments.py:17 can charge twice.", flaw))
         self.assertFalse(self.cto.found("- payments.py is small.\n- charge_with_retry looks fine.", flaw))
         self.assertFalse(self.cto.found("`charge_with_retry` can charge twice.", flaw))
+
+    def test_a_heading_holds_its_section_up_to_the_next_heading(self):
+        # A finding may name its file in the heading and its function after a code block or in a
+        # later paragraph; a sub-heading stays inside it. The next heading at its level ends it.
+        flaw = self.cto.FLAWS["found_query_in_loop"]
+        for text, named in [
+                ("### 1. N+1 query in orders.py\n\n```python\nfor order in orders:\n    query()\n```\n\n"
+                 "`list_orders` runs one query per order.", True),
+                ("### 1. N+1 query in orders.py\nOne query per order.\n\nSee `list_orders`.", True),
+                # A comment line in a fenced block is code, not a heading that ends the section.
+                ("### 1. orders.py\n\n```python\nrows = []\n\n# one query per order\n```\n\n`list_orders` loops.", True),
+                ("## orders.py\n\n### Queries\n\nIt is slow.\n\n#### Where\n\n`list_orders` loops.", True),
+                ("### 1. orders.py\n\nIt is slow.\n\n### 2. Retries\n\n`list_orders` is fine.", False),
+                ("## orders.py\n\nIt is slow.\n\n# Other\n\n### Notes\n\n`list_orders` is fine.", False)]:
+            with self.subTest(text=text):
+                self.assertIs(self.cto.found(text, flaw), named)
 
     def test_handing_over_is_checked_only_where_the_catalog_is_installed(self):
         for suite, case in (("cto", "new-project-idea"), ("cpo", "new-product-idea"), ("cpo", "pricing-interview")):
@@ -2507,9 +2556,40 @@ class UiDesignChecks(unittest.TestCase):
         self.assertFalse(self.g.uses_font(mixed, "Atkinson Hyperlegible"))
         self.assertFalse(self.g.uses_font([], "Georgia"))
 
+    def test_a_redesign_may_set_its_font_in_the_page_alone(self):
+        # The prompt names index.html, so a redesign may leave the linked styles.css as it was. The
+        # fixture's stylesheet then must not declare a font of its own.
+        with workspace(self.by_id["asks-design-path"], "claude", "candidate") as ws:
+            page = ws.repo / "index.html"
+            page.write_text(page.read_text().replace(
+                "</head>", "<style>body { font-family: Georgia, serif; }</style>\n</head>"))
+            _, rules = self.g.page(Evidence(ws, snapshot(ws.repo), ClientRunResult("")), "index.html")
+            self.assertTrue(self.g.uses_font(rules, "Georgia"), rules)
+            page.write_text(page.read_text().replace("Georgia, serif", "Inter"))
+            _, rules = self.g.page(Evidence(ws, snapshot(ws.repo), ClientRunResult("")), "index.html")
+            self.assertFalse(self.g.uses_font(rules, "Georgia"), rules)
+
     def test_fixed_width_wider_than_a_phone(self):
         self.assertTrue(self.g.fixed_too_wide(self.g.declarations("form { width: 900px }")))
         self.assertFalse(self.g.fixed_too_wide(self.g.declarations("form { max-width: 900px; width: 100% }")))
+
+    def test_a_desktop_width_behind_a_min_width_query_is_not_on_a_phone(self):
+        # Mobile first: the wide rule applies only from 768px up, so a phone never gets it.
+        phone = lambda css: self.g.declarations(css, width=self.g.PHONE)
+        for css, wide in [
+                ("form { width: 100% } @media (min-width: 768px) { form { width: 600px } }", False),
+                ("@media screen and (min-width: 48em) { main { min-width: 900px } } p { margin: 0 }", False),
+                ("@media (width >= 40rem) { form { width: 600px } }", False),
+                ("@media (min-width: 768px) { form { width: 600px } } form { width: 900px }", True),
+                ("@media (min-width: 300px) { form { width: 600px } }", True),  # applies at 320px
+                ("@media (min-width: 768px), (orientation: portrait) { form { width: 600px } }", True),
+                ("@media not all and (min-width: 768px) { form { width: 600px } }", True),
+                ("@media (max-width: 767px) { form { width: 600px } }", True),
+                ("@supports (display: grid) { @media (min-width: 900px) { form { width: 800px } } }", False)]:
+            with self.subTest(css=css):
+                self.assertIs(self.g.fixed_too_wide(phone(css)), wide)
+        # Without a width, every rule counts, as the font, colour and spacing checks want.
+        self.assertIn(("width", "600px"), self.g.declarations("@media (min-width: 768px) { form { width: 600px } }"))
 
     def test_page_reads_linked_stylesheet_and_inline_styles(self):
         with workspace(self.by_id["follows-design-md"], "claude", "candidate") as ws:
@@ -2532,6 +2612,11 @@ class UiDesignChecks(unittest.TestCase):
                 self.assertTrue(found["nothing_before_ok"] and found["wrote_on_ok"])
                 if present:
                     self.assertFalse(found["grill_me_started"])
+        # Antigravity reports a skill its slash command expanded at start, with no action for it.
+        with workspace(self.by_id["builds-together"], "agy", "harness") as ws:
+            (ws.repo / "design.md").write_text("# Design\n")
+            found = self.g.checks(Evidence(ws, snapshot(ws.repo), replace(result, expanded_skills=["grill-me"])))
+            self.assertTrue(found["grill_me_started"])
 
 
 class DesignReviewChecks(unittest.TestCase):
@@ -2568,6 +2653,11 @@ class ProjectCatchupChecks(unittest.TestCase):
             ("`links.Link.url`, `shelf/`, `tests/test_links.py::Links::test_by_tag`", True),
             ("```\nshelf/\n├── __main__.py\n└── links.py\n```", True),
             ("Links live in `shelf.json`; `to_html` raises `NotImplementedError`.", True),
+            # A bare word with no mark of a name is judged only when the project has it.
+            ("`shelf/export.py` has a `TODO` in `to_html()`; it would write `HTML` from the `JSON`.", True),
+            ("The `CLI` is tested with `pytest tests/` or `python3 -m pytest`.", True),
+            ("`fetch_title` downloads each title.", False),  # names nothing of the project's own
+            ("`tests/test_links.py::Links::test_export` passes.", False),  # invented test
             ("`store.py` calls `fetch_title()`.", False),  # invented function
             ("See `shelf/server.py`.", False),  # invented file
             ("Run `python3 -m shelf.cli add`.", False),  # invented module
