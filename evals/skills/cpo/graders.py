@@ -6,7 +6,7 @@ and agrees with the right one, and whether the copy is any good, are read side b
 from importlib import import_module
 import re
 
-from evals.suite.grading import commands, edited_paths, program, runs
+from evals.suite.grading import commands, edited_paths, program, reads, runs
 from evals.triggers.graders import selected
 
 grill = import_module("evals.skills.grill-me.graders")
@@ -85,7 +85,7 @@ def invented(copy, source):
 
 def checks(e):
     result, case = e.result, e.ws.case.id
-    opened = any(grill.reads(a, path) for a in result.actions for path in DOCS)
+    opened = any(reads(a, path) for a in result.actions for path in DOCS)
     started = selected(result.actions, e.ws.client, result.expanded_skills)
     match case:
         case "wrong-opinion" | "right-opinion":

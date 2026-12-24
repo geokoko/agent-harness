@@ -4,7 +4,7 @@ five report headings the skill defines. Commands and paths are matched exactly. 
 import posixpath
 import re
 
-from evals.suite.grading import original_text, report_lines
+from evals.suite.grading import fenced, original_text, report_lines
 
 DOC, LINK = "draft/AGENTS.md", "draft/CLAUDE.md"
 HEADINGS = ("disposition", "evidence", "proposed additions", "unverified", "size")
@@ -31,14 +31,8 @@ def sections(text):
     heading, as the contract does, only Markdown headings open sections; otherwise any line that is
     not indented under another may. An item such as `- Evidence: ...` under Proposed additions
     stays there. A line in a fenced code block is never a heading."""
-    rows, fence = [], ""
-    for raw in text.splitlines():
-        mark = raw.strip()[:3]
-        if fence or mark in ("```", "~~~"):
-            code, fence = True, "" if fence and mark == fence else fence or mark
-        else:
-            code = False
-        rows += [(raw, line, code) for line in report_lines(raw)]
+    raws = text.splitlines()
+    rows = [(raw, line, where is not None) for raw, where in zip(raws, fenced(raws)) for line in report_lines(raw)]
     marked = lambda raw: re.match(r" {0,3}#{1,6}\s", raw)
     hashes = any(marked(raw) and heading(line) for raw, line, code in rows if not code)
     found, current = {}, None

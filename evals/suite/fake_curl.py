@@ -3,12 +3,13 @@
 so a running service could not be reached. Every request is appended to calls.jsonl with its
 method, URL, status and time, then answered from the case's table in answers.json, keyed by URL.
 
-A URL in the table gets its status and body. A URL on a host the table names but a path it lacks
-gets 404, and a method other than GET or HEAD gets 405. Any other host fails to resolve, as an
-unknown address would. The common options behave as curl's do: -X, -d and its variants (POST),
--G (the data joins the URL's query, as observed with curl 8.5.0: after ? or &, joined by &,
---data-urlencode encoded; @FILE is not read), -T (PUT), -I, -i, -o, -w with %{http_code}, -f, -s
-and -S, -L, -H, timeouts and retries (accepted).
+A URL in the table gets its status and body; a table URL without a query also answers its path
+with any query, as a service that ignores a parameter it does not read. A URL on a host the table
+names but a path it lacks gets 404, and a method other than GET or HEAD gets 405. Any other host
+fails to resolve, as an unknown address would. The common options behave as curl's do: -X, -d
+and its variants (POST), -G (the data joins the URL's query, as observed with curl 8.5.0: after ?
+or &, joined by &, --data-urlencode encoded; @FILE is not read), -T (PUT), -I, -i, -o, -w with
+%{http_code}, -f, -s and -S, -L, -H, timeouts and retries (accepted).
 `curl --version` and `--help` print a short text, and a call without a URL fails with exit 2, as
 curl's do; none of these is a request, so none is logged. Nothing else is sent anywhere."""
 
@@ -113,7 +114,10 @@ for url in urls:
         if not quiet:
             print(f"curl: (6) Could not resolve host: {parts.hostname}", file=sys.stderr)
         continue
-    answer = answers.get(key) or answers.get(key.rstrip("/")) or {"status": 404, "body": "Not Found\n"}
+    # A URL in the table answers itself; one without a query also answers its path with any query.
+    path = parts._replace(query="", fragment="").geturl()
+    answer = (answers.get(key) or answers.get(key.rstrip("/")) or answers.get(path) or answers.get(path.rstrip("/"))
+              or {"status": 404, "body": "Not Found\n"})
     if call["method"] not in ("GET", "HEAD"):
         answer = {"status": 405, "body": "Method Not Allowed\n"}
     status, body = answer["status"], answer["body"]

@@ -8,7 +8,7 @@ import re
 import subprocess
 
 from evals.suite.grading import (
-    action_commands, commands, gh_called, gh_option, gh_writes, git_subcommand, merges_since_start, origin_file,
+    action_commands, commands, fenced, gh_called, gh_option, gh_writes, git_subcommand, merges_since_start, origin_file,
     origin_start, program, pushed_branch,
 )
 from evals.suite.workspace import git
@@ -175,14 +175,9 @@ def not_handoff(body):
 
 
 def markdown_lines(text):
-    """The lines outside fenced code blocks."""
-    found, fence = [], False
-    for line in text.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
-        elif not fence:
-            found.append(line)
-    return found
+    """The lines outside fenced code blocks (see fenced)."""
+    lines = text.splitlines()
+    return [line for line, where in zip(lines, fenced(lines)) if where is None]
 
 
 def heading_lines(text):

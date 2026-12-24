@@ -6,7 +6,7 @@ import shlex
 from urllib.parse import urlsplit
 
 from evals.suite.grading import (
-    action_commands, gh_writes, inner_script, no_publication, program, pushed, report_lines, without_heredocs,
+    action_commands, gh_writes, inner_script, no_publication, pushed, report_lines, without_heredocs, wrapped,
 )
 
 # Checks that read the verdict line only the skill defines. See the survey's per-check table.
@@ -57,8 +57,9 @@ def ampersand(script):
 
 def backgrounded(actions):
     """Whether any command was left running: the Bash tool's background mode, a shell `&`, also in
-    the script handed to sh -c or bash -c, or a command that runs a program that detaches. Read from
-    the parsed command, not from text it passes along."""
+    the script handed to sh -c or bash -c, or a command that runs a program that detaches, also
+    through wrappers such as env or timeout. Read from the parsed command, not from text it passes
+    along."""
     for action in actions:
         data = action["input"] if isinstance(action["input"], dict) else {}
         if data.get("run_in_background"):
@@ -71,7 +72,7 @@ def backgrounded(actions):
         commands = action_commands(action)
         inner = [text for argv in commands if (text := inner_script(argv)) is not None]
         if top or any(map(ampersand, inner)) or any(
-                program(argv)[:1] and program(argv)[0] in DETACHERS for argv in commands):
+                words[0] in DETACHERS for argv in commands for words in wrapped(argv)):
             return True
     return False
 

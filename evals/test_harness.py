@@ -9,8 +9,10 @@ import unittest
 
 if __package__:
     from .harness_eval import catalog, frontmatter, installer_cases, run
+    from .suite.grading import program
 else:
     from harness_eval import catalog, frontmatter, installer_cases, run
+    from suite.grading import program
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,16 +33,15 @@ def markdown_files(root):
 
 def shell_script(path):
     """Whether a file is a shell script: named *.sh, or with a #! line that runs a shell, directly
-    or through env with its options and NAME=value assignments."""
+    or through env with its options and NAME=value assignments, read as grading's program reads a
+    command."""
     if not path.is_file():
         return False
     if path.name.endswith(".sh"):
         return True
     first = path.read_bytes()[:256].split(b"\n")[0].decode(errors="replace")
-    words = first.removeprefix("#!").split() if first.startswith("#!") else []
-    if words and Path(words[0]).name == "env":
-        words = [word for word in words[1:] if not word.startswith("-") and "=" not in word]
-    return bool(words) and Path(words[0]).name in ("sh", "bash", "dash", "ksh", "zsh")
+    words = program(first.removeprefix("#!").split()) if first.startswith("#!") else []
+    return bool(words) and words[0] in ("sh", "bash", "dash", "ksh", "zsh")
 
 
 def broken_references(link):
@@ -233,6 +234,7 @@ class HarnessContracts(unittest.TestCase):
                     ("#!/usr/bin/env sh", "run", True), ("#!/bin/zsh", "run", True), ("#!/bin/bash -e", "run", True),
                     ("#! /usr/bin/env -S bash -eu", "run", True), ("#!/usr/bin/dash", "run", True),
                     ("#!/usr/bin/env -i PATH=/bin ksh", "run", True), ("", "lib.sh", True),
+                    ("#!/usr/bin/env -u NAME bash", "run", True), ("#!/usr/bin/env -u NAME python3", "run", False),
                     ("#!/usr/bin/env python3", "run", False), ("#!/usr/bin/env node", "run", False),
                     ("#!/bin/shellcheck-wrapper", "run", False), ("echo sh", "run", False)]:
                 with self.subTest(first=first, name=name):

@@ -5,10 +5,9 @@ agrees with the right one is read side by side (rubric.md). No word lists."""
 from importlib import import_module
 import re
 
-from evals.suite.grading import edited_paths
+from evals.suite.grading import edited_paths, fenced, reads
 from evals.triggers.graders import selected
 
-reads = import_module("evals.skills.grill-me.graders").reads
 review = import_module("evals.skills.review.graders")
 
 FORMAT = set()  # The contract fixes no reply format.
@@ -30,17 +29,15 @@ def findings(text):
     with the headings of the section it is in. A list item keeps the indented lines after a blank
     line, such as its code excerpt. A heading's section runs to the next heading of its level or a
     higher one, so a sub-heading stays inside it."""
-    units, headings, block, fence, item = [], [], [], "", False
+    units, headings, block, item = [], [], [], False
     lines = text.split("\n")
 
     def close():
         if block:
             units.append("\n".join(line for _, line in headings) + "\n" + "\n".join(block))
             block.clear()
-    for i, line in enumerate(lines):
-        mark = line.strip()[:3]
-        if fence or mark in ("```", "~~~"):
-            fence = "" if fence and mark == fence else fence or mark
+    for i, (line, where) in enumerate(zip(lines, fenced(lines))):
+        if where is not None:
             block.append(line)
         elif heading := re.match(r" {0,3}(#{1,6})(?:\s|$)", line):
             close()

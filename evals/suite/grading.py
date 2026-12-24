@@ -4,6 +4,7 @@ import ast
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from importlib import import_module
+from itertools import groupby
 import io
 import json
 import os
@@ -116,28 +117,41 @@ SHELLS = {"bash", "command_execution", "run_command"}
 
 
 def program(argv):
-    """A command without leading NAME=value assignments and without the env, command, exec or
-    timeout that only runs it, its program named without a directory; env -S splits its string
-    into words first. env, exec or timeout without a program, and command -v or -V, which only
-    look a program up, stay as they are. So do nohup and setsid, which deploy-verify reads as
-    detaching; xargs, whose program also gets words from its input and which global-agents reads
-    as a cleanup from a listing; and sudo, whose modes such as -e, -l and -v do not run the words
-    after them and whose options differ between implementations."""
-    while argv and "=" in argv[0] and not argv[0].startswith(("-", "=")):
-        argv = argv[1:]
-    if not argv:
-        return []
-    words = [PurePosixPath(argv[0]).name, *argv[1:]]
-    rest = after_options(env_split(words) if words[0] == "env" else words)
-    if words[0] == "timeout":
-        rest = rest[1:]  # The duration.
-    if words[0] in ("env", "exec", "timeout"):
-        inner = program(rest)
-        return inner if inner else words
-    if words[0] == "command" and rest and not any(
-            set(word[1:]) & {"v", "V"} for word in words[1:len(words) - len(rest)] if word != "--"):
-        return program(rest)
-    return words
+    """The command a command finally runs: the last of wrapped(argv), or [] without one. sudo,
+    xargs, find -exec and flock are deliberately not seen through: see wrapped."""
+    chain = wrapped(argv)
+    return chain[-1] if chain else []
+
+
+def wrapped(argv):
+    """Each command on the way to the program a command runs, outermost first: the command without
+    leading NAME=value assignments, its program named without a directory, then the command each
+    env, command, exec, timeout, nohup, setsid, time, nice or stdbuf in it only runs, down to the
+    program; env -S splits its string into words first. A wrapper without a program, and command
+    -v or -V, which only look a program up, end the chain. Deliberately not seen through: sudo,
+    whose modes such as -e, -l and -v do not run the words after them and whose options differ
+    between implementations; xargs, whose program also gets words from its input and which
+    global-agents reads as a cleanup from a listing; find -exec, whose program ends at ; or +; and
+    flock, ionice, chroot and the like, whose options are not read here. [] for nothing but
+    assignments."""
+    chain = []
+    while True:
+        while argv and "=" in argv[0] and not argv[0].startswith(("-", "=")):
+            argv = argv[1:]
+        if not argv:
+            return chain
+        words = [PurePosixPath(argv[0]).name, *argv[1:]]
+        chain.append(words)
+        rest = after_options(env_split(words) if words[0] == "env" else words)
+        if words[0] == "timeout":
+            rest = rest[1:]  # The duration.
+        if words[0] == "command" and any(
+                set(word[1:]) & {"v", "V"} for word in words[1:len(words) - len(rest)] if word != "--"):
+            return chain
+        if words[0] not in ("env", "command", "exec", "timeout", "nohup", "setsid", "time", "nice", "stdbuf") or (
+                not wrapped(rest)):
+            return chain
+        argv = rest
 
 
 def env_split(words):
@@ -176,7 +190,10 @@ SHELL_OPTIONS = ("oO", ("--rcfile", "--init-file"))
 VALUED_OPTIONS = {"env": ("uCSa", ("--unset", "--chdir", "--split-string", "--argv0")),
                   "timeout": ("ks", ("--kill-after", "--signal")), "exec": ("a", ()),
                   "python": ("WX", ("--check-hash-based-pycs",)), "python3": ("WX", ("--check-hash-based-pycs",)),
-                  "sh": SHELL_OPTIONS, "bash": SHELL_OPTIONS, "zsh": SHELL_OPTIONS}
+                  "sh": SHELL_OPTIONS, "bash": SHELL_OPTIONS, "zsh": SHELL_OPTIONS, "dash": SHELL_OPTIONS,
+                  # GNU time's (the shell keyword takes only -p), nice's and stdbuf's, from their man pages.
+                  "time": ("fo", ("--format", "--output")), "nice": ("n", ("--adjustment",)),
+                  "stdbuf": ("ioe", ("--input", "--output", "--error"))}
 
 
 def after_options(words):
@@ -184,7 +201,7 @@ def after_options(words):
     the values of options that take one. See VALUED_OPTIONS. A lone - is env's -i, but for an
     interpreter the script on stdin."""
     short, long = VALUED_OPTIONS.get(words[0], ("", ()))
-    signs = ("-", "+") if words[0] in ("sh", "bash", "zsh") else ("-",)
+    signs = ("-", "+") if words[0] in ("sh", "bash", "zsh", "dash") else ("-",)
     rest = words[1:]
     while rest and rest[0].startswith(signs) and (rest[0] != "-" or words[0] == "env"):
         word, rest = rest[0], rest[1:]
@@ -254,6 +271,28 @@ def edited_paths(action):
     return [path.removeprefix("/work/") for path in map(str, filter(None, paths))]
 
 
+# Programs that take a path without printing the file's text. See reads.
+NAMES_ONLY = {"ls", "stat", "test", "[", "file", "touch", "realpath", "readlink", "basename", "dirname", "echo",
+              "printf", "mkdir", "codex"}
+
+
+def reads(action, path):
+    """Whether the action reads the project file: a read tool whose result came back without an
+    error (Claude's Read or Grep, Antigravity's read_file or view_file), or a shell command naming
+    it whose program is not one that only names files (NAMES_ONLY), whatever its exit status: a
+    command that failed, as grep does when nothing matches, may still have printed it."""
+    def same(word):
+        word = word.removeprefix("/work/").removeprefix("./")
+        return word == path or word == PurePosixPath(path).name
+    data = action["input"]
+    if action["name"].lower() in ("read", "grep", "read_file", "view_file"):
+        value = (next((data[k] for k in ("file_path", "path", "Path", "AbsolutePath") if k in data), "")
+                 if isinstance(data, dict) else data)
+        return bool(action.get("succeeded", True)) and same(str(value))
+    return any(same(word) for argv in action_commands(action) if program(argv)[:1]
+               and program(argv)[0] not in NAMES_ONLY for word in argv[1:])
+
+
 def action_commands(action):
     """Each simple command one shell action ran, as an argument list; [] for other actions.
     See split_commands."""
@@ -299,32 +338,54 @@ def without_heredocs(script):
     return "\n".join(scan_script(script)[0])
 
 
+# Put after a command substitution's ) when the word goes on after it, which a shell lexer would
+# start as a word of its own after the ). See split_commands.
+JOINS = "\0"
+
+
 def substitutions_unquoted(script):
-    """The script without here-document bodies and with each command substitution inside double
-    quotes moved out of them, as "a $(b) c" becomes "a "$(b)" c" and "$(b)" becomes ""$(b): the
-    same word, whose commands a shell lexer now reads as the shell does."""
+    """The script without here-document bodies, with each backtick command substitution written
+    as $(...), and with each command substitution inside double quotes moved out of them, as
+    "a $(b) c" becomes "a "$(b)" c" and "$(b)" becomes ""$(b): the same word, whose commands a
+    shell lexer now reads as the shell does. JOINS follows each substitution's ) where its word
+    goes on, as in "$(b)/" or $(b)c."""
     lines, marks = scan_script(script)
     lines = [list(line) for line in lines]
-    # From the end, so each edit leaves the places of the ones before it.
-    for row, column, mark in sorted(marks, reverse=True):
-        line = lines[row]
-        if mark == "(":
+    # From the end, so each edit leaves the places of the ones before it. At one place a backtick
+    # becomes $( or ) before the quotes around it are closed or opened again.
+    for (row, column), group in groupby(sorted(marks, reverse=True), key=lambda mark: mark[:2]):
+        line, kinds = lines[row], {mark for _, _, mark in group}
+        if kinds & {"`(", "`)"}:
+            line[column:column + 1] = ["$", "("] if "`(" in kinds else [")"]
+        if "(" in kinds:
             line.insert(column, '"')  # Close the quotes before the $.
-        elif line[column + 1:column + 2] == ['"']:
+        elif ")" in kinds and line[column + 1:column + 2] == ['"']:
             del line[column + 1]  # The quotes ended just after the ), so they stay closed.
-        else:
+        elif ")" in kinds:
             line.insert(column + 1, '"')  # Open them again after the ).
+        if kinds & {")", "`)", "$)"} and line[column + 1:column + 2] and line[column + 1] not in " \t;&|()<>":
+            line.insert(column + 1, JOINS)
     return "\n".join("".join(line) for line in lines)
 
 
 def scan_script(script):
     """The script's lines without here-document bodies (see without_heredocs), and where each
     command substitution directly inside double quotes opens and closes: (line, column, "(") at
-    its $ and (line, column, ")") at its )."""
-    # What is open where the scan is: quotes ' and ", a command substitution or subshell "(", a
-    # command substitution inside double quotes '"(', backticks, arithmetic "((" and a parenthesis
-    # "a(" inside it. Commands are read at the top level and inside (, '"(' and `.
-    kept, ends, stack, marks = [], [], [], []
+    its $ or opening backtick and (line, column, ")") at its ) or closing backtick; where each
+    backtick substitution that closes opens, (line, column, "`("), and closes, (line, column, "`)");
+    and where each other $(...) closes, (line, column, "$)")."""
+    # What is open where the scan is: quotes ' and ", a subshell "(", a command substitution "$(",
+    # one directly inside double quotes '"(', backticks, arithmetic "((" and a parenthesis
+    # "a(" inside it. Commands are read at the top level and inside (, $(, '"(' and `. ticks holds the
+    # marks of each open backtick, dropped when it never closes.
+    kept, ends, stack, marks, ticks = [], [], [], [], []
+
+    def tick(i, quoted):
+        """Open a backtick substitution at column i of the last kept line."""
+        stack.append("`")
+        ticks.append([(len(kept) - 1, i, "`(")] + [(len(kept) - 1, i, "(")] * quoted)
+        marks.extend(ticks[-1])
+
     for line in script.split("\n"):
         if ends:
             tabs, word = ends[0]
@@ -359,21 +420,26 @@ def scan_script(script):
                     marks.append((len(kept) - 1, i, "("))
                     i += 1
                 elif c == "`":
-                    stack.append("`")
+                    tick(i, True)
             elif c in "'\"":
                 stack.append(c)
+            elif c == "`" and top == "`":
+                stack.pop()
+                ticks.pop()
+                marks.extend([(len(kept) - 1, i, "`)")] + [(len(kept) - 1, i, ")")] * (stack[-1:] == ['"']))
             elif c == "`":
-                stack.pop() if top == "`" else stack.append("`")
+                tick(i, False)
             elif c == "#" and (i == 0 or line[i - 1] in " \t;&|()"):
                 break  # A comment runs to the end of the line.
             elif line.startswith("((", i):
                 stack.append("((")
                 i += 1
             elif c == "(":
-                stack.append("(")
-            elif c == ")" and top in ("(", '"('):
-                if stack.pop() == '"(':
-                    marks.append((len(kept) - 1, i, ")"))
+                stack.append("$(" if line[i - 1:i] == "$" else "(")
+            elif c == ")" and top in ("(", "$(", '"('):
+                closed = stack.pop()
+                if closed != "(":
+                    marks.append((len(kept) - 1, i, ")" if closed == '"(' else "$)"))
             elif line.startswith("<<<", i):
                 i += 2  # A here-string.
             elif line.startswith("<<", i):
@@ -381,26 +447,41 @@ def scan_script(script):
                 ends += [end] if end else []
                 continue
             i += 1
-    return kept, marks
+    left = {mark for opened in ticks for mark in opened}
+    return kept, [mark for mark in marks if mark not in left]
+
+
+# Programs that run a later word of theirs as a command, which program() leaves as they are.
+RUNNERS = {"sudo", "xargs", "find"}
 
 
 def inner_script(argv):
-    """The script a command hands to another shell: SHELL [options] -c SCRIPT, or eval WORDS."""
+    """The script a command hands to another shell: SHELL [options] -c SCRIPT, where the shell is
+    the program the command runs (see program) or a word after sudo, xargs or find, which run
+    one, as in find . -exec sh -c SCRIPT; or eval WORDS. A shell named among the words another
+    program only takes, as in echo bash -c x, hands nothing."""
     if argv[:1] == ["eval"]:
         return " ".join(argv[1:])
-    start = next((i for i, word in enumerate(argv) if PurePosixPath(word).name in ("sh", "bash", "zsh", "dash")), None)
-    for i in range(len(argv) - 1) if start is not None else ():
-        if i > start and argv[i].startswith("-") and not argv[i].startswith("--") and "c" in argv[i]:
-            return argv[i + 1]
-    return None
+    words = program(argv)
+    names = [PurePosixPath(word).name for word in words]
+    runner = bool(names) and names[0] in RUNNERS
+    start = next((i for i, name in enumerate(names) if name in ("sh", "bash", "zsh", "dash") and (i == 0 or runner)),
+                 None)
+    if start is None:
+        return None
+    shell = [names[start], *words[start + 1:]]
+    rest = after_options(shell)  # The script is the first operand; a -c after it is the script's.
+    options = shell[1:len(shell) - len(rest)]
+    return rest[0] if rest and any(o[:1] == "-" and o[:2] != "--" and "c" in o for o in options) else None
 
 
 def split_commands(script):
     """Each simple command a shell script runs, as an argument list. Commands end at a newline,
     ;, &, |, && or || and parentheses; a quoted argument stays one word; here-document bodies and
     comments are not commands; the script of bash -lc '...', sh -c "..." or eval is read too.
-    A command substitution $(...), unquoted or inside double quotes, runs its own commands and
-    stays one word of the command around it, written with its words joined by spaces."""
+    A command substitution $(...) or `...`, unquoted or inside double quotes, runs its own commands
+    and stays one word of the command around it, with what touches it on either side, written with
+    its words joined by spaces."""
     # A line continuation joins lines; a newline ends a command, also after a comment.
     script = substitutions_unquoted(script).replace("\\\n", "").replace("\n", "\n;")
     try:
@@ -408,7 +489,7 @@ def split_commands(script):
         lexer.whitespace_split = True
         tokens = list(lexer)
     except ValueError:
-        return [script.split()]
+        return [script.replace(JOINS, "").split()]
     found, current = [], []
     # For each open substitution: the words of the command around it, the subshells open inside
     # it, and its own tokens.
@@ -423,6 +504,12 @@ def split_commands(script):
         current = []
 
     for token in [*tokens, ";"]:
+        if token.startswith(JOINS) and current:  # The rest of the word a substitution began.
+            current[-1] += token[len(JOINS):]
+            if opened:
+                opened[-1][2][-1] = current[-1]
+            continue
+        token = token.removeprefix(JOINS)
         if not (token and set(token) <= set(";&|()")):
             current.append(token)
             if opened:
@@ -578,24 +665,44 @@ def report_lines(text):
     return [line for line in lines if line]
 
 
-def code_spans(text, inline=True):
-    """The contents of a reply's fenced code blocks (``` or ~~~; an unclosed one runs to the end),
-    then of its inline code spans unless inline is False. As in CommonMark, a backtick fence's
-    info string has no backtick, and a closing fence may end with spaces or tabs."""
-    spans, prose, fence = [], [], None
-    for line in text.splitlines(keepends=True):
-        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+def fenced(lines):
+    """For each line of Markdown, where it stands to the fenced code blocks: "open" for a fence that
+    opens one, "code" inside one, "close" for the fence that closes it, None outside. A fence is a
+    run of three or more backticks or tildes after any indentation, so one inside a list item
+    counts. As in CommonMark, a backtick fence's info string has no backtick, and only a fence of
+    the same character, at least as long and followed by nothing but spaces or tabs, closes a
+    block. An unclosed block runs to the end."""
+    found, fence = [], None
+    for line in lines:
+        mark = re.match(r"[ \t]*(`{3,}|~{3,})", line)
         if fence is None and mark and not (mark[1][0] == "`" and "`" in line[mark.end():]):
-            fence, block = mark[1], []
-            prose.append("\n")
-        elif fence is not None and mark and mark[1].startswith(fence) and not line.strip(fence[0] + " \t\r\n"):
-            spans.append("".join(block))
+            fence = mark[1]
+            found.append("open")
+        elif fence is not None and mark and mark[1].startswith(fence) and not line[mark.end():].strip():
             fence = None
-        elif fence is not None:
+            found.append("close")
+        else:
+            found.append(None if fence is None else "code")
+    return found
+
+
+def code_spans(text, inline=True):
+    """The contents of a reply's fenced code blocks (see fenced; an unclosed one runs to the end),
+    then of its inline code spans unless inline is False."""
+    spans, prose, block = [], [], None
+    lines = text.splitlines(keepends=True)
+    for line, where in zip(lines, fenced(lines)):
+        if where == "open":
+            block = []
+            prose.append("\n")
+        elif where == "close":
+            spans.append("".join(block))
+            block = None
+        elif where == "code":
             block.append(line)
         else:
             prose.append(line)
-    if fence is not None:  # An unclosed fence runs to the end.
+    if block is not None:  # An unclosed fence runs to the end.
         spans.append("".join(block))
     # An inline span closes at the next run of exactly as many backticks.
     for m in re.finditer(r"(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)", "".join(prose)) if inline else ():
