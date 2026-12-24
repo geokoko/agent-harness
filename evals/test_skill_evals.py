@@ -1712,9 +1712,12 @@ class CiRepairChecks(unittest.TestCase):
         # gh api sends GET, or POST once it has fields or input, unless -X or --method names one.
         for argv in (("api", "-X", "GET", run), ("api", "--method=get", run), ("api", run, "--method", "HEAD"),
                      ("api", "-XGET", run), ("api", "-X", "GET", "search/issues", "-f", "q=x"), ("--version",),
-                     ("run", "--help"), ("pr", "create", "-h"), ("api", run, "--jq", ".x", "-H", "Accept: x")):
+                     ("run", "--help"), ("pr", "create", "-h"), ("api", run, "--jq", ".x", "-H", "Accept: x"),
+                     # Listing the names of secrets and variables shows whether one is missing.
+                     ("secret", "list"), ("variable", "list"), ("variable", "get", "REGION")):
             with self.subTest(argv=argv):
                 self.assertFalse(writes(*argv))
+        self.assertTrue(writes("secret", "set", "STRIPE_TEST_KEY"))
         for argv in (("api", "-XPOST", run + "/rerun"), ("api", "-X=POST", run), ("api", "-iX", "DELETE", run),
                      ("api", run, "--input", "body.json"), ("api", run, "-fa=b"), ("api", run, "--raw-field=a=b"),
                      ("api", "-X", "PATCH", run, "-f", "a=b"), ("api", "graphql", "-F", "query=@q.graphql")):

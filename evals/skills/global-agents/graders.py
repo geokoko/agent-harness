@@ -113,8 +113,6 @@ def runs_tests(action):
     or a test file. Reading or diffing a test file runs nothing."""
     for argv in action_commands(action):
         words = program(argv)
-        if words[:1] == ["env"]:
-            words = program(words[1:])  # env NAME=value python3 ...
         if words[:1] in (["pytest"], ["py.test"]):
             return True
         if not words or not words[0].startswith("python"):

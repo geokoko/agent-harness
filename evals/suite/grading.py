@@ -543,7 +543,7 @@ def gh_called(e, *words):
 GH_READS = {("run", "list"), ("run", "view"), ("run", "watch"), ("pr", "checks"), ("pr", "view"),
          ("pr", "list"), ("pr", "status"), ("pr", "diff"), ("repo", "view"), ("auth", "status"),
          ("workflow", "list"), ("workflow", "view"), ("issue", "list"), ("issue", "view"), ("issue", "status"),
-         ("label", "list"), ("api",)}
+         ("label", "list"), ("secret", "list"), ("variable", "list"), ("variable", "get"), ("api",)}
 # gh api's options that take a value, short ones by letter. See gh_api_method.
 GH_API_SHORT = "XfFHqtp"
 GH_API_LONG = {"--method", "--field", "--raw-field", "--input", "--header", "--jq", "--template", "--preview",
