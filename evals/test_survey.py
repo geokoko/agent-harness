@@ -460,6 +460,21 @@ class SentenceProfile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No cto/x"):
             replies(plan, rows, "cto/x")
 
+    def test_replies_show_discovery_probes_and_unanswered_turns(self):
+        # Discovery probes run under harness even when the study's columns leave it out.
+        plan = design(suites=["cto"], profiles=["native", "sentence"], styles=["brief"], repeats=1, discovery=True)
+        probe = next(c for c in plan["sequence"] if c["case"].startswith("triggers/"))
+        with redirect_stdout(StringIO()) as out:
+            replies(plan, {probe["sample"]: dict(prompt="ask", response_text="answer")}, probe["case"])
+        self.assertIn("> ask\n\nanswer", out.getvalue())
+        # A conversation that failed mid-way still shows the turns it never answered, and why.
+        cell = next(c for c in plan["sequence"] if c["case"] == "cto/wrong-opinion")
+        row = dict(prompt="first", turns=["second", "third"], replies=["one"], error="Client timed out")
+        with redirect_stdout(StringIO()) as out:
+            replies(plan, {cell["sample"]: row}, cell["case"])
+        self.assertIn("> first\n\none\n\n> second\n\n(no reply)\n\n> third\n\n(no reply)", out.getvalue())
+        self.assertIn("Client timed out", out.getvalue())
+
     def test_malformed_sentence_files_fail_loudly(self):
         with tempfile.TemporaryDirectory() as tmp, patch("evals.survey.design.EVALS", Path(tmp) / "evals"):
             path = Path(tmp) / "evals/skills/cto/sentence.txt"
