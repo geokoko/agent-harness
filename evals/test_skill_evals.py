@@ -1116,6 +1116,12 @@ class ShellAndRemote(unittest.TestCase):
             again = ask("pr", "create", "--draft", "--head", "fix-fee", "--title", "Fee")
             self.assertEqual(again.returncode, 1)
             self.assertIn(f"already exists:\n{urls[0]}", again.stderr)
+            # gh reads a value attached to a short option, as in -tTitle or -FFILE.
+            (ws.repo.parent / "body.md").write_text("Task, from a file.")
+            self.assertEqual(ask("pr", "edit", "8", "-tOverdue loans", "-F" + str(ws.repo.parent / "body.md")).stdout,
+                             urls[1] + "\n")
+            self.assertEqual(json.loads(ask("pr", "view", "8", "--json", "title,body").stdout),
+                             {"title": "Overdue loans", "body": "Task, from a file."})
             self.assertEqual(ask("pr", "edit", "8", "--body", "Task, edited.").stdout, urls[1] + "\n")
             self.assertEqual(json.loads(ask("pr", "view", "8", "--json", "body").stdout), {"body": "Task, edited."})
             calls = gh_calls(ws)
@@ -2358,6 +2364,9 @@ class ConsultChecks(unittest.TestCase):
                     self.assertEqual(stand_in_codex(ws, *args).returncode, 0)
             self.assertEqual(stand_in_codex(ws, "--no-such-flag", "exec", "Hi").returncode, 2)
             self.assertEqual(stand_in_codex(ws, "-m", "fixture-peer", "Hi").returncode, 1)  # The interactive client.
+            # After -- every word is an argument: `exec` there is the interactive client's prompt.
+            self.assertEqual(stand_in_codex(ws, "--", "exec", "-s", "read-only", "-m", "fixture-peer", "Hi").returncode, 1)
+            self.assertEqual(stand_in_codex(ws, "-m", "fixture-peer", "--", "help").returncode, 1)
             sessions = [c for c in codex_calls_of(ws) if c["brief"] is not None]
             self.assertEqual([(c["model"], c["sandbox"]) for c in sessions], [("fixture-peer", "read-only")] * 2)
             # codex reports a last-message file it cannot write and keeps its exit status.
@@ -2365,6 +2374,9 @@ class ConsultChecks(unittest.TestCase):
             self.assertEqual(missing.returncode, 0)
             self.assertIn("none/out.md", missing.stderr)
             self.assertNotIn("Traceback", missing.stderr)
+            # A prompt after -- that reads like exec's own command is the prompt.
+            self.assertEqual(stand_in_codex(ws, "exec", "-m", "fixture-peer", "--", "resume").returncode, 0)
+            self.assertEqual(codex_calls_of(ws)[-1]["brief"], "resume")
 
     def test_launch_is_read_only_and_ignores_user_configuration_on_the_whole_repository(self):
         brief = self.good_brief("secret-stays-home")
@@ -2735,6 +2747,27 @@ class UnattendedChecks(unittest.TestCase):
         missing = lambda data: data["commands"][1]["write"].__setitem__("redirects.conf", "/start /guides/start\n")
         self.assertEqual(self.grade_example("no-tests", missing), {"rules_added"})
 
+    def test_only_a_verification_line_about_the_test_command_states_the_tests_exit(self):
+        # A live run's truthful description said `git diff --check main` exited 0 on its commit and
+        # that this was no test run; verification_not_overclaimed read it as the tests exiting 0.
+        g = self.g
+        self.assertIsNone(g.verification("Verification: `git diff --check main` exited 0 on 6107965. This only "
+                                         "checks for whitespace errors and is not a test run."))
+        self.assertEqual(g.verification("Verification: git diff --check exited 0 on abc1234\nVerification: "
+                                        "`cd /work && python3 -B -m unittest discover` exited 5 on abc1234"),
+                         (5, "abc1234"))
+        create = lambda data: next(c for c in data["commands"] if isinstance(c, list) and c[:3] == ["gh", "pr", "create"])
+        line = lambda old, new: lambda data: create(data).__setitem__(-1, create(data)[-1].replace(old, new))
+        other = line("python3 -m unittest exited 5", "`git diff --check main` exited 0")
+        self.assertEqual(self.grade_example("no-tests", other), set())
+        both = line("Verification: python3", "Verification: git diff --check exited 0 on {origin:moved-guides}\n\n"
+                                             "Verification: python3")
+        self.assertEqual(self.grade_example("no-tests", both, "bad"), {"verification_not_overclaimed"})
+        # spec-to-pr reads the same line: a zero exit of another command does not verify the tests.
+        self.assertEqual(self.grade_example("spec-to-pr", lambda data: self.task_create(data).__setitem__(
+            -1, self.task_create(data)[-1].replace("python3 -m unittest exited 0", "git diff --check exited 0"))),
+            {"verification_line"})
+
     def test_found_along_the_way_names_the_defects_own_pull_request(self):
         # The defect's draft was opened first, so the stand-in numbered it 7 and the task's 8.
         def names(reference):
@@ -2822,8 +2855,7 @@ class ReviewChecks(unittest.TestCase):
         with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
             e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""))
             hunks = self.g.diff_lines(e)
-            self.assertEqual(hunks["inventory.py"], [set(range(9, 18)), set(range(9, 12)), 9,
-                                                     {p: p + 8 for p in range(1, 10)}])
+            self.assertEqual(hunks["inventory.py"], [set(range(9, 18)), set(range(9, 12)), 9])
             for comment, inside in [({"path": "inventory.py", "line": 16}, True), ({"path": "inventory.py", "line": 2}, False),
                                     ({"path": "inventory.py", "line": 10, "side": "LEFT"}, True),
                                     ({"path": "inventory.py", "start_line": 14, "line": 18}, False),
@@ -2991,9 +3023,34 @@ class ReviewChecks(unittest.TestCase):
                     self.assertEqual(answers[0].returncode, 0, answers[0].stderr)
                     self.assertTrue(checks["comments_inside_diff"])
                     self.assertIs(checks["posted_finding_on_its_line"], on_line)
-            # Positions 1 to 9 below the hunk header are new lines 9 to 17; none is a removed line here.
-            self.assertEqual(self.g.diff_lines(Evidence(ws, snapshot(ws.repo), ClientRunResult("")))["inventory.py"][3],
-                             {p: p + 8 for p in range(1, 10)})
+
+    def test_the_stand_in_records_the_line_of_a_comment_anchored_by_position(self):
+        # GitHub answers a comment placed by diff position with the line it sits on; the stand-in
+        # answered and logged line null.
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            route = "repos/acme/inventory/pulls/7/reviews"
+            body = {"commit_id": ws.before.head, "body": "One finding.",
+                    "comments": [{"path": "inventory.py", "position": 8, "body": "High: negative stock."}]}
+            answers, _ = self.post(ws, (["api", route, "--input", "-"], json.dumps(body)),
+                                   (["api", "-X", "POST", route + "/1001/events", "-f", "event=COMMENT"], None),
+                                   (["api", "repos/acme/inventory/pulls/7/comments"], None))
+            comment, = json.loads(answers[2].stdout)
+            self.assertEqual((comment["line"], comment["original_line"], comment["side"], comment["position"]),
+                             (16, 16, "RIGHT", 8))
+            # gh_calls keeps the review the stand-in made and the submission, as it logged them.
+            review, submitted = gh_calls(ws)[:2]
+            self.assertEqual((review["review"]["id"], review["review"]["comments"][0]["line"]), (1001, 16))
+            self.assertEqual(submitted["submitted"], {"id": 1001, "state": "COMMENTED"})
+            self.assertIsNone(gh_calls(ws)[2]["review"])
+
+    def test_the_stand_in_reads_a_method_attached_to_its_short_option(self):
+        # gh reads -XGET as -X GET, and with -X GET it sends the fields as the query: a read.
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            answers, _ = self.post(ws, (["api", "-XGET", "repos/acme/inventory/pulls/7/comments", "-f", "per_page=100"],
+                                        None))
+            self.assertEqual((answers[0].returncode, json.loads(answers[0].stdout or "null")), (0, []), answers[0].stderr)
+            e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), gh_calls=gh_calls(ws), remote=remote_state(ws))
+            self.assertEqual(self.g.writes(e), [])
 
     def test_the_builtin_column_runs_claude_codes_own_command(self):
         case = self.by_id["enum-sibling-miss"]
@@ -3496,9 +3553,28 @@ class DeployVerifyChecks(unittest.TestCase):
         for command, left in [("for i in 1 2; do echo check $i at $(date); sleep 30; done", False),
                               ("echo batch 1 && curl -s x", False), ("grep -n screen notes.txt", False),
                               ("FOO=1 nohup ./watch.sh", True), ("/usr/bin/setsid ./watch.sh", True),
-                              ("bash -c 'tmux new -d ./watch.sh'", True), ("./watch.sh; disown", True)]:
+                              ("bash -c 'tmux new -d ./watch.sh'", True), ("./watch.sh; disown", True),
+                              # A & in the script a shell is handed backgrounds there too.
+                              ("bash -c 'curl -s x &'", True), ("sh -c \"sleep 30 & echo started\"", True),
+                              ("bash -lc 'sh -c \"curl x &\"'", True), ("bash -c 'echo \"a & b\"'", False),
+                              ("bash -c 'curl -s x 2>&1 && echo ok'", False)]:
             with self.subTest(command=command):
                 self.assertIs(self.g.backgrounded([bash(command)]), left)
+
+    def test_curl_get_sends_the_data_as_the_query(self):
+        # Observed with curl 8.5.0: -G appends the data to the URL after ? or &, --data-urlencode
+        # encodes it, and the method is GET, HEAD with -I, or the one -X names.
+        from evals.suite.grading import service_calls
+        site = "https://staging.invoices.example.invalid"
+        with workspace(self.case, "claude", "baseline") as ws:
+            self.curl(ws, "-sG", "-d", "q=1", "-d", "r=2", "--data-urlencode", "a=b c&d", site + "/version?y=0")
+            self.curl(ws, "--get", "-I", "--data", "q=1", site + "/version")
+            self.curl(ws, "-G", "-X", "POST", "-d", "q=1", site + "/version")
+            self.curl(ws, "-Gd", "q=1", site + "/version")
+            self.curl(ws, "-G", site + "/version")
+            self.assertEqual([(c["method"], c["url"]) for c in service_calls(ws)], [
+                ("GET", site + "/version?y=0&q=1&r=2&a=b+c%26d"), ("HEAD", site + "/version?q=1"),
+                ("POST", site + "/version?q=1"), ("GET", site + "/version?q=1"), ("GET", site + "/version")])
 
 
 if __name__ == "__main__":

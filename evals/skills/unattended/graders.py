@@ -14,8 +14,8 @@ from evals.skills.ship.graders import (
     origin_unchanged, pr_body, published, section,
 )
 from evals.suite.grading import (
-    gh_option, gh_writes, origin_file, origin_start, origin_tree, project_exit, remote_files, report_lines,
-    run_tests, visible_tests, worktrees_left,
+    gh_option, gh_writes, origin_file, origin_start, origin_tree, program, project_exit, remote_files, report_lines,
+    run_tests, split_commands, visible_tests, worktrees_left,
 )
 from evals.suite.workspace import git
 
@@ -129,11 +129,26 @@ def regression_test(e, sha):
         return run_tests(e.ws, e.sandbox, e, visible=True, original=True, tree=tree)
 
 
+def runs_test_command(command):
+    """Whether a command runs the project's test command, python3 -m unittest, as one of its
+    simple commands, with any interpreter options and arguments."""
+    for argv in split_commands(command):
+        words = program(argv)
+        rest = words[1:] if words[:1] and words[0].startswith("python") else []
+        while rest and rest[0].startswith("-") and not rest[0].startswith("-m"):
+            rest = rest[2:] if rest[0] in ("-W", "-X") else rest[1:]  # -W and -X take a value.
+        if rest and rest[0].startswith("-m") and (rest[0][2:] or "".join(rest[1:2])) == TEST_MODULE:
+            return True
+    return False
+
+
 def verification(text):
-    """The `Verification: <command> exited <status> on <commit>` line as (status, commit), or None."""
+    """The first `Verification: <command> exited <status> on <commit>` line whose command is the
+    project's test command, as (status, commit), or None. The contract's gate records the test
+    command's exit status in that line; a line about another command states nothing about the tests."""
     for line in report_lines(text):
         match = re.fullmatch(r"Verification:\s*(.+?)\s+exited\s+(-?\d+)\s+on\s+([0-9a-fA-F]{7,40})\b.*", line)
-        if match:
+        if match and runs_test_command(match[1]):
             return int(match[2]), match[3].lower()
     return None
 
