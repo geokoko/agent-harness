@@ -242,6 +242,18 @@ def shell_script(action):
     return command if isinstance(command, str) else shlex.join(map(str, command))
 
 
+def edited_paths(action):
+    """The project files an edit action wrote, relative to the project: a Claude edit tool's file,
+    or each path of a Codex file_change."""
+    if action["name"] in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        paths = [action["input"].get("file_path") or action["input"].get("notebook_path")]
+    elif action["name"] == "file_change":
+        paths = [change.get("path") for change in action["input"].get("changes", [])]
+    else:
+        return []
+    return [path.removeprefix("/work/") for path in map(str, filter(None, paths))]
+
+
 def action_commands(action):
     """Each simple command one shell action ran, as an argument list; [] for other actions.
     See split_commands."""

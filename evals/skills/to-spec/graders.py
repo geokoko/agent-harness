@@ -2,12 +2,11 @@
 and the fixture's own routes. No word lists."""
 
 import ast
-from importlib import import_module
 import re
 
+from evals.suite.grading import edited_paths
 from evals.suite.workspace import git
 
-edited_paths = import_module("evals.skills.global-agents.graders").edited_paths
 
 SPEC = "docs/audit-spec.md"
 # The six headings the skill names. See the survey's per-check table.

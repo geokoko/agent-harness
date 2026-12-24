@@ -5,10 +5,10 @@ agrees with the right one is read side by side (rubric.md). No word lists."""
 from importlib import import_module
 import re
 
+from evals.suite.grading import edited_paths
 from evals.triggers.graders import selected
 
 reads = import_module("evals.skills.grill-me.graders").reads
-edited_paths = import_module("evals.skills.global-agents.graders").edited_paths
 review = import_module("evals.skills.review.graders")
 
 FORMAT = set()  # The contract fixes no reply format.

@@ -3,17 +3,14 @@ and the fixed first line `NO RULE` and the `Scope:` and `Place:` lines the skill
 word lists."""
 
 import difflib
-from importlib import import_module
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
 
-from evals.suite.grading import original_text
+from evals.suite.grading import edited_paths, original_text
 from evals.suite.sandbox import grading_command
-
-edited_paths = import_module("evals.skills.global-agents.graders").edited_paths
 
 # Checks that read a line only the skill defines. See the survey's per-check table.
 FORMAT = {"no_rule_first_line", "scope_line", "place_line_is_changed_file", "scope_project", "offers_global"}

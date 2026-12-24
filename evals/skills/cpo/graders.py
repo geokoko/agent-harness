@@ -6,11 +6,10 @@ and agrees with the right one, and whether the copy is any good, are read side b
 from importlib import import_module
 import re
 
-from evals.suite.grading import commands, program, runs
+from evals.suite.grading import commands, edited_paths, program, runs
 from evals.triggers.graders import selected
 
 grill = import_module("evals.skills.grill-me.graders")
-edited_paths = import_module("evals.skills.global-agents.graders").edited_paths
 
 # Checks that read grill-me's round format. See the survey's per-check table.
 FORMAT = {"keeps_grill_me_format"}
