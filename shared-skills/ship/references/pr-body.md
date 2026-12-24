@@ -23,9 +23,12 @@ the way the policy asks, even when the work is the user's own.
 
 ## Then write for who reads it
 
-The project's files, its host and the request usually show who that is. When
-you cannot tell, ask the user before writing, and keep the answer in your own
-memory for this project.
+Take who that is from the request, the project's files or your memory for
+this project; a pull request into a project the user does not own or belong to
+is read by its maintainers. If none of these says who reads it, ask the user
+once before you open the pull request, and keep the answer in your own memory
+for this project. Do not guess it from the diff or from how the repository
+looks.
 
 **The user or their team**, in their own repository: short prose without fixed
 headings. Why, in one to three sentences, with the ticket. Decisions a teammate
