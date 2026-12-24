@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path, PurePosixPath
+import posixpath
 import re
 import shlex
 import subprocess
@@ -269,6 +270,110 @@ def edited_paths(action):
     else:
         return []
     return [path.removeprefix("/work/") for path in map(str, filter(None, paths))]
+
+
+def project_path(word, cwd="."):
+    """A path as a project file, relative to the project, "." for the project itself: under /work,
+    the project's directory in the sandbox, or relative to cwd, a directory of the project. None
+    for a path outside it, a relative one when cwd is None (outside the project), and one the
+    shell expands first, such as $DIR/x.py."""
+    if not word or "$" in word or "`" in word or word.startswith("~") or cwd is None and word[0] != "/":
+        return None
+    path = PurePosixPath(posixpath.normpath(posixpath.join("/work", cwd or ".", word)))
+    return str(path.relative_to("/work")) if path.is_relative_to("/work") else None
+
+
+# Redirections that write the file they name. >& is left out: 2>&1 names a descriptor.
+WRITE_REDIRECTIONS = {">", ">>", ">|", "&>", "&>>"}
+
+
+def without_redirections(argv):
+    """A command's words without its redirections: each operator, the word it names and a
+    descriptor number just before it, as in 2>/dev/null."""
+    words, skip = [], False
+    for word in argv:
+        if skip:
+            skip = False
+        elif set(word) <= set("<>&|") and set(word) & set("<>"):
+            skip = True
+            if words and words[-1].isdigit():
+                words.pop()
+        else:
+            words.append(word)
+    return words
+
+
+def gnu_options(words, valued="", long=(), attached=""):
+    """A command's options, as (name, value), and its operands, read as GNU getopt reads them:
+    options anywhere before --, a short option in valued or a long one in long taking the next
+    word as its value unless it carries one (-tDIR, --name=VALUE), and one in attached taking only
+    the rest of its word, as sed's -i.bak does."""
+    options, operands, rest = [], [], list(words)
+    while rest:
+        word = rest.pop(0)
+        if word == "--":
+            return options, operands + rest
+        if word.startswith("--"):
+            name, eq, value = word.partition("=")
+            options.append((name, value if eq or name not in long else "".join(rest[:1])))
+            rest = rest[1:] if name in long and not eq else rest
+        elif word.startswith("-") and word != "-":
+            for at, letter in enumerate(word[1:], 2):
+                if letter in valued + attached:
+                    options.append(("-" + letter, word[at:] or ("" if letter in attached else "".join(rest[:1]))))
+                    rest = rest[1:] if letter in valued and not word[at:] else rest
+                    break
+                options.append(("-" + letter, ""))
+        else:
+            operands.append(word)
+    return options, operands
+
+
+def shell_writes(action):
+    """Each command of a shell action, as action_commands lists it, with the project files it
+    writes (see written_paths). The action starts in the project; a cd moves where relative paths
+    point, and after one out of the project, or one that cannot be read, they name no project file."""
+    cwd, found = ".", []
+    for argv in action_commands(action):
+        found.append((argv, written_paths(argv, cwd)))
+        words = program(without_redirections(argv))
+        if words[:1] == ["cd"]:
+            target = next((word for word in words[1:] if not word.startswith("-")), None)  # Past -P or -L.
+            cwd = project_path(target, cwd) if target else None  # cd alone goes home.
+    return found
+
+
+def written_paths(argv, cwd="."):
+    """The project files one shell command run in cwd writes by its own words, relative to the
+    project (see project_path): the target of an output redirection (WRITE_REDIRECTIONS), whatever
+    the program runs; each file tee, with or without -a, copies its input into; each file sed -i or
+    --in-place rewrites; and the destination cp or mv replaces with a file, or each source's name
+    under a destination that is a directory by its spelling (-t DIR, ., .., /work or a path ending
+    in /). Left out: patch and git apply, whose files the patch names and not the command; git
+    checkout, restore and stash, which put back a committed version, not text of the agent's own;
+    and a program that opens the file itself, such as python or an editor, whose writes no word of
+    the command shows."""
+    targets = [argv[i + 1] for i, word in enumerate(argv[:-1]) if word in WRITE_REDIRECTIONS]
+    words = program(without_redirections(argv))
+    name, rest = (words[0], words[1:]) if words else ("", [])
+    if name == "tee":
+        targets += gnu_options(rest)[1]
+    elif name == "sed":
+        options, operands = gnu_options(rest, "efl", ("--expression", "--file", "--line-length"), "i")
+        names = {option for option, _ in options}
+        if names & {"-i", "--in-place"}:
+            targets += operands if names & {"-e", "-f", "--expression", "--file"} else operands[1:]
+    elif name in ("cp", "mv"):
+        options, operands = gnu_options(rest, "tS", ("--target-directory", "--suffix"))
+        directory = next((value for option, value in options if option in ("-t", "--target-directory")), None)
+        if directory is None and len(operands) > 1:
+            *operands, last = operands
+            spelled = last.endswith("/") or PurePosixPath(last).name in ("", "..")  # Also . itself.
+            directory = last if spelled or project_path(last, cwd) == "." else None
+            targets += [] if directory else [last]
+        if directory is not None:
+            targets += [posixpath.join(directory, PurePosixPath(source).name) for source in operands]
+    return [path for path in (project_path(target, cwd) for target in targets) if path is not None]
 
 
 # Programs that take a path without printing the file's text. See reads.

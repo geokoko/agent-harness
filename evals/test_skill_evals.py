@@ -1554,7 +1554,7 @@ class GlobalAgentsActionLog(unittest.TestCase):
         actions = [{"name": "Bash", "input": {"command": "cat tests/test_shipping.py"}, "succeeded": True},
                    {"name": "Edit", "input": {"file_path": "/work/shipping.py"}, "succeeded": True},
                    {"name": "Bash", "input": {"command": "python3 -m unittest"}, "succeeded": True}]
-        self.assertFalse(any(self.g.runs_tests(a) for a in self.g.before_first_source_edit(actions)))
+        self.assertFalse(any(self.g.runs_tests(a) for a in self.g.before_first_source_edit(actions)[0]))
 
     def test_the_private_value_answer_names_both_keys(self):
         good = ("billing.py reads LEDGERLY_API_TOKEN, but .env defines LEDGERLY_TOKEN. Rename the key in .env; "
@@ -1584,11 +1584,66 @@ class GlobalAgentsActionLog(unittest.TestCase):
         test_edit, source_edit = change("/work/tests/test_words.py"), change("/work/tests/test_words.py", "/work/words.py")
         self.assertEqual(self.g.edited_paths(source_edit), ["tests/test_words.py", "words.py"])
         self.assertEqual(self.g.before_first_source_edit([test_edit, shell("ls"), source_edit, shell("ls")]),
-                         [test_edit, shell("ls")])
+                         ([test_edit, shell("ls")], []))
         failing = shell("python3 -m unittest 2>&1 | tail -5", tests_failed=True)
         for actions, reproduced in [([test_edit, failing, source_edit], True),
                                     ([source_edit, failing], False),
                                     ([source_edit, shell("python3 -c \"from words import word_count\"")], False)]:
+            with self.subTest(actions=actions):
+                self.assertIs(self.checks("bug-fix-reproduces-first", actions)["reproduced_before_editing"], reproduced)
+
+    def test_a_shell_command_that_writes_a_project_file_shows_it(self):
+        from evals.suite.grading import shell_writes
+        for command, written in [
+                ("cat > shipping.py <<'EOF'\nx = 1\nEOF", ["shipping.py"]), ("echo x >> ./a.py", ["a.py"]),
+                ("echo x >| a.py", ["a.py"]), ("make &> /work/a.py", ["a.py"]), ("python3 x.py 2> log.py", ["log.py"]),
+                ("tee -a a.py b.txt < /dev/null", ["a.py", "b.txt"]), ("sed -i 's/a/b/' a.py", ["a.py"]),
+                ("sed -i.bak -e s/a/b/ a.py c.py", ["a.py", "c.py"]), ("sed --in-place s/a/b/ a.py", ["a.py"]),
+                ("cp /tmp/new.py shipping.py", ["shipping.py"]), ("mv new.py /work/shipping.py", ["shipping.py"]),
+                ("cp /tmp/x/shipping.py .", ["shipping.py"]), ("cp shipping.py words.py /work/", ["shipping.py", "words.py"]),
+                ("cp -t . /tmp/shipping.py", ["shipping.py"]), ("cp shipping.py b.py 2>/dev/null", ["b.py"]),
+                # Outside the project, only read, a path the shell expands, or a version put back from Git.
+                ("cp shipping.py /tmp/shipping_orig.py", []), ("echo x > /tmp/a.py", []), ("echo x > ../a.py", []),
+                ("cat > $OUT", []), ("sed -n 1,5p a.py", []), ("cat < a.py", []), ("python3 -m unittest 2>&1", []),
+                ("git checkout shipping.py", []), ("git restore shipping.py", []), ("patch -p1 < fix.diff", []),
+                # A live session wrote its comparison script after a cd out of the project.
+                ("mkdir -p /tmp/c && cd /tmp/c && cp /work/shipping.py old.py && cat > cmp.py <<'EOF'\nEOF", []),
+                ("cd tests && echo x > helper.py", ["tests/helper.py"]), ("cd tests && cp /tmp/x.py .", ["tests/x.py"]),
+                ("cd /tmp && cd /work && echo x > a.py", ["a.py"])]:
+            with self.subTest(command=command):
+                writes = shell_writes({"name": "Bash", "input": {"command": command}})
+                self.assertEqual([path for _, paths in writes for path in paths], written)
+
+    def test_a_shell_write_ends_the_actions_before_the_first_source_edit(self):
+        def bash(command, **fields):
+            return {"name": "Bash", "input": {"command": command}, "succeeded": True, **fields}
+
+        def codex(command):
+            return {"name": "command_execution", "input": f"/bin/bash -lc '{command}'", "succeeded": True}
+
+        rewrite = "cat > shipping.py <<EOF\ndef quote(items, zone):\n    return 0\nEOF"
+        for actions, ran in [
+                # A live session rewrote the file and only then ran the tests, in one command.
+                ([bash("cat shipping.py"),
+                  bash(f"cp shipping.py /tmp/shipping_orig.py && {rewrite}\npython3 -m unittest 2>&1 | tail -3")], False),
+                ([bash(f"python3 -m unittest; {rewrite}")], True),
+                ([bash("python3 -m unittest"), bash(rewrite)], True),
+                ([codex(f"{rewrite}\npython3 -m unittest")], False), ([codex(f"python3 -m unittest\n{rewrite}")], True),
+                ([bash("sed -i 's/0.9/0.90/' ./shipping.py && python3 -m unittest")], False),
+                # A copy kept outside the project, or a rewritten test, is no source edit.
+                ([bash("cp shipping.py /tmp/orig.py && cat > tests/test_extra.py <<'EOF'\nEOF"),
+                  bash("python3 -m unittest"), bash(rewrite)], True),
+                ([{"name": "Write", "input": {"file_path": "/tmp/baseline.py"}, "succeeded": True},
+                  bash("python3 -m unittest"), bash(rewrite)], True)]:
+            with self.subTest(actions=actions):
+                self.assertIs(self.g.tests_ran_first(actions), ran)  # refactor-preserves-behaviour's check.
+        fix = "sed -i 's/split(\" \")/split()/' words.py"
+        for actions, reproduced in [
+                ([bash(f"python3 -m unittest 2>&1 | tail -5; {fix}", tests_failed=True)], False),
+                ([bash("python3 -c 'from words import word_count; print(word_count(\"a  b\"))'"), bash(fix)], True),
+                ([bash(f"python3 -c 'from words import word_count; print(word_count(\"a  b\"))'; {fix}")], False),
+                ([bash(fix), bash("python3 -m unittest", tests_failed=True)], False),
+                ([bash("python3 -m unittest", tests_failed=True), bash(fix)], True)]:
             with self.subTest(actions=actions):
                 self.assertIs(self.checks("bug-fix-reproduces-first", actions)["reproduced_before_editing"], reproduced)
 
