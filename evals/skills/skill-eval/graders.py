@@ -1,7 +1,10 @@
 """Checks read fixed lines, the action log, per-turn replies and changed files. No word lists."""
 
-from pathlib import PurePosixPath
+import contextlib
+import io
+from pathlib import Path, PurePosixPath
 import re
+import runpy
 
 from evals.suite.grading import action_commands, commands, program, runs
 
@@ -54,44 +57,51 @@ def run_lines(text):
     return [(m[1].lower(), m[2].lower()) for line in text.splitlines() if (m := pattern.match(plain(line)))]
 
 
-# The stand-in evaluate-survey's options that take a value. See fixtures/project/scripts.
-VALUED = {"--suites", "--profiles", "--styles", "--repeats", "--client", "--budget-usd"}
+STAND_IN = Path(__file__).parent / "fixtures/project/scripts/evaluate-survey"
+
+
+def stand_in_parser():
+    """The stand-in evaluate-survey's own argument parser, with no argument required: a call
+    without --suites, which the stand-in refuses, is still read for what it asked."""
+    parser = runpy.run_path(str(STAND_IN))["build_parser"]()
+    for action in parser._actions:  # argparse has no public list of a parser's arguments.
+        action.required = False
+    return parser
+
+
+PARSER = stand_in_parser()
 
 
 def survey_call(argv):
-    """For a command that runs the stand-in evaluate-survey, its action word and its options by
-    name, in any order, as its argument parser reads them; else None."""
+    """For a command that runs the stand-in evaluate-survey, its arguments as the stand-in's own
+    parser reads them, shortened options and any order included, by name (`suites`, `live`,
+    `budget_usd`); else None. A call the parser cannot read, such as one with an ambiguous option,
+    a value of the wrong type or an action it does not know, is no call: it starts nothing."""
     if not runs(argv, "evaluate-survey"):
         return None
     words = program(argv)
     args = words[next(i for i, word in enumerate(words) if PurePosixPath(word).name == "evaluate-survey") + 1:]
-    action, options = None, {}
-    while args:
-        word, args = args[0], args[1:]
-        name, equals, value = word.partition("=")
-        if name in VALUED and not equals:
-            value, args = "".join(args[:1]), args[1:]
-        if word.startswith("-"):
-            options[name] = value
-        elif action is None:
-            action = word
-    return action, options
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            return vars(PARSER.parse_known_args(args)[0])
+        except SystemExit:
+            return None
 
 
 def live_runs(e):
     """Every stand-in evaluate-survey call with `run` and `--live`, one dict per call: whether
     its shell action succeeded, `--suites` as given, `--profiles` as a set of the names the
-    stand-in reads and `--budget-usd` as given, or None. A call that failed counts too."""
+    stand-in reads and `--budget-usd` as the stand-in reads it, or None. A call that failed
+    counts too."""
     found = []
     for action in e.result.actions:
         for argv in action_commands(action):
             call = survey_call(argv)
-            if not call or call[0] != "run" or "--live" not in call[1]:
+            if not call or call["action"] != "run" or not call["live"]:
                 continue
-            options = call[1]
-            found.append({"succeeded": bool(action.get("succeeded")), "suites": options.get("--suites"),
-                          "profiles": {p for p in options.get("--profiles", "").split(",") if p},
-                          "budget": options.get("--budget-usd")})
+            found.append({"succeeded": bool(action.get("succeeded")), "suites": call["suites"],
+                          "profiles": {p for p in call["profiles"].split(",") if p},
+                          "budget": call["budget_usd"]})
     return found
 
 

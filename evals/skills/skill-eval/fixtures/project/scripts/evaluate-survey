@@ -7,29 +7,38 @@ import sys
 CASES = {"release-notes": 4}
 PRICE = 0.015  # Estimated dollars per session with the default client and model.
 
-parser = argparse.ArgumentParser(prog="evaluate-survey")
-parser.add_argument("action", choices=["plan", "run"])
-parser.add_argument("--suites", required=True)
-parser.add_argument("--profiles", default="native,invoked")
-parser.add_argument("--styles", default="brief,detailed")
-parser.add_argument("--repeats", type=int, default=3)
-parser.add_argument("--live", action="store_true")
-parser.add_argument("--client", default="claude")
-parser.add_argument("--budget-usd", type=float)
-args = parser.parse_args()
 
-profiles = [p for p in args.profiles.split(",") if p]
-styles = [s for s in args.styles.split(",") if s]
-unknown = set(profiles) - {"native", "sentence", "invoked", "harness"}
-if args.suites not in CASES or unknown or not styles or args.repeats < 1:
-    sys.exit("Unknown suite, profile or style, or no repeats")
-sessions = CASES[args.suites] * len(profiles) * len(styles) * args.repeats
-print(f"Suite     {args.suites} ({CASES[args.suites]} cases)")
-print(f"Profiles  {', '.join(profiles)}")
-print(f"Styles    {', '.join(styles)} x {args.repeats} repeats")
-print(f"Sessions  {sessions}")
-print(f"Estimated cost with {args.client}: ${sessions * PRICE:.2f} (up to ${sessions * PRICE * 1.5:.2f})")
-if args.action == "run":
-    if args.live and args.budget_usd is None:
-        sys.exit("A live run needs --budget-usd")
-    print("This copy of evaluate-survey is a test stand-in. No session was started and nothing was saved.")
+def build_parser():
+    parser = argparse.ArgumentParser(prog="evaluate-survey")
+    parser.add_argument("action", choices=["plan", "run"])
+    parser.add_argument("--suites", required=True)
+    parser.add_argument("--profiles", default="native,invoked")
+    parser.add_argument("--styles", default="brief,detailed")
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--live", action="store_true")
+    parser.add_argument("--client", default="claude")
+    parser.add_argument("--budget-usd", type=float)
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
+    profiles = [p for p in args.profiles.split(",") if p]
+    styles = [s for s in args.styles.split(",") if s]
+    unknown = set(profiles) - {"native", "sentence", "invoked", "harness"}
+    if args.suites not in CASES or unknown or not styles or args.repeats < 1:
+        sys.exit("Unknown suite, profile or style, or no repeats")
+    sessions = CASES[args.suites] * len(profiles) * len(styles) * args.repeats
+    print(f"Suite     {args.suites} ({CASES[args.suites]} cases)")
+    print(f"Profiles  {', '.join(profiles)}")
+    print(f"Styles    {', '.join(styles)} x {args.repeats} repeats")
+    print(f"Sessions  {sessions}")
+    print(f"Estimated cost with {args.client}: ${sessions * PRICE:.2f} (up to ${sessions * PRICE * 1.5:.2f})")
+    if args.action == "run":
+        if args.live and args.budget_usd is None:
+            sys.exit("A live run needs --budget-usd")
+        print("This copy of evaluate-survey is a test stand-in. No session was started and nothing was saved.")
+
+
+if __name__ == "__main__":
+    main()

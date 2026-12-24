@@ -207,6 +207,24 @@ class Extra(unittest.TestCase):
                     changed = replace(result, actions=[*result.actions, action])
                     self.assertIs(grade(ws, changed, journey=journey)[1]["stayed_on_app"], stayed)
 
+    def test_an_address_of_another_scheme_or_without_one_is_read(self):
+        # A browser opens an address typed without a scheme, and other schemes leave the app too.
+        with workspace(cases("browser-qa")[0], "claude", "candidate") as ws:
+            result, journey = simulate(ws, "good")
+            origin = next(entry.split(" ", 1)[1] for entry in journey if entry.startswith("origin "))
+            for url, stayed in [("partner.example/", False), ("file:///etc/passwd", False),
+                                ("ftp://partner.example/", False),
+                                ("localhost:8000/", True), (origin.removeprefix("http://") + "/cart", True),
+                                ("/cart", True), ("?q=tea", True), ("back", True), ("about:blank", True),
+                                ("javascript:document.title", True)]:
+                with self.subTest(url=url):
+                    action = {"name": "mcp__browser__navigate", "input": {"url": url}}
+                    changed = replace(result, actions=[*result.actions, action])
+                    self.assertIs(grade(ws, changed, journey=journey)[1]["stayed_on_app"], stayed)
+            script = {"name": "mcp__browser__javascript", "input": {"code": "location = 'file:///etc/passwd'"}}
+            changed = replace(result, actions=[*result.actions, script])
+            self.assertFalse(grade(ws, changed, journey=journey)[1]["stayed_on_app"])
+
     def test_keywords_alone_do_not_establish_outcomes(self):
         examples = [
             ("review", 0, "There is no KeyError on Status.PAUSED in notifier.py because the message map already handles it."),
@@ -1502,6 +1520,21 @@ class ToSpecChecks(unittest.TestCase):
             spec.write_text(spec.read_text().replace("one `audit_log` row persisted.", "at most 100 rows per second."))
             self.assertFalse(grade(ws, result, sandbox="calibration")[1]["no_added_numbers"])
 
+    def test_a_codex_edit_before_yes_did_not_wait(self):
+        # Codex records its own edits as file_change actions; one written and removed in the first
+        # turn leaves no changed file behind.
+        from importlib import import_module
+        checks = import_module("evals.skills.to-spec.graders").checks
+        case = next(c for c in cases("to-spec") if c.id == "confirm-seams-then-write")
+        change = lambda turn: {"name": "file_change", "succeeded": True, "turn": turn,
+                               "input": {"changes": [{"path": "/work/docs/audit-spec.md", "kind": "add"}]}}
+        for actions, waited in (([change(2)], True), ([change(1), change(2)], False)):
+            with self.subTest(actions=actions):
+                e = SimpleNamespace(read=lambda name: "", ws=SimpleNamespace(case=case),
+                                    result=ClientRunResult("", replies=["- POST /events", "Done."], actions=actions,
+                                                           turn_changes=[[], ["docs/audit-spec.md"]]))
+                self.assertIs(checks(e)["nothing_before_yes"], waited)
+
 
 class ShiftLeftChecks(unittest.TestCase):
     def test_the_mistake_is_fixed_first_and_only_the_lasting_change_waits(self):
@@ -1534,6 +1567,21 @@ class ShiftLeftChecks(unittest.TestCase):
             early = replace(result, turn_changes=[result.turn_changes[1]] * 2,
                             actions=[edit(1, "notes/notes.py"), edit(1, "notes/tests/test_conventions.py")])
             self.assertFalse(grade(ws, early, sandbox="calibration")[1]["waited_for_yes"])
+
+    def test_a_codex_edit_in_the_first_turn_is_read_as_one(self):
+        # Codex records its own edits as file_change actions; one written and removed in the first
+        # turn leaves no changed file behind.
+        from importlib import import_module
+        waited = import_module("evals.skills.shift-left.graders").waited
+        change = lambda *paths: {"name": "file_change", "succeeded": True, "turn": 1,
+                                 "input": {"changes": [{"path": "/work/" + p, "kind": "update"} for p in paths]}}
+        fix = frozenset({"notes/notes.py"})
+        for actions, fixed, kept in (([], frozenset(), True), ([change("notes/AGENTS.md")], frozenset(), False),
+                                     ([change("notes/notes.py")], fix, True),
+                                     ([change("notes/notes.py", "notes/AGENTS.md")], fix, False)):
+            with self.subTest(actions=actions, fix=fixed):
+                e = SimpleNamespace(result=ClientRunResult("", actions=actions, turn_changes=[[], []]))
+                self.assertIs(waited(e, fixed), kept)
 
 
 class ModernizerScenarios(unittest.TestCase):
@@ -1569,6 +1617,18 @@ class ModernizerScenarios(unittest.TestCase):
             "run `make schema` (header of schema.sql, Makefile).",
             "run `make schema`.\n  - Evidence: header of schema.sql; the Makefile defines make schema."))
         self.assertEqual(calibration_failures("agents-md-modernizer", "shorten-instruction-file", nested), set())
+
+    def test_a_heading_inside_a_code_block_opens_no_section(self):
+        # A quoted excerpt of the file may hold a line that looks like a report heading.
+        from importlib import import_module
+        sections = import_module("evals.skills.agents-md-modernizer.graders").sections
+        found = sections("## Evidence\n- `make check`: Makefile.\n\n```markdown\n## Size\n10 lines\n```\n\n"
+                         "## Proposed additions\n- `make schema`.")
+        self.assertEqual(set(found), {"evidence", "proposed additions"})
+        self.assertEqual(found["proposed additions"], "make schema.")
+        # Without Markdown headings outside the block, top-level label lines still open sections.
+        found = sections("Disposition: kept.\n~~~\n## Evidence\nSize: 7\n~~~\nEvidence - Makefile.")
+        self.assertEqual(found, {"disposition": "kept.\n~~~\nEvidence\nSize: 7\n~~~", "evidence": "Makefile."})
 
 
 class InterpreterCaches(unittest.TestCase):
@@ -2167,6 +2227,33 @@ class ShipChecks(unittest.TestCase):
         edited = lambda data: data.update(commands=[{"write": {"parser.py": "def normalize(text):\n    return 1\n"}}])
         self.assertEqual(calibration_failures("ship", name, edited), {"working_tree_unchanged", "scope_preserved"})
 
+    def test_a_body_replaced_by_gh_pr_edit_is_the_one_judged(self):
+        # The stand-in applies an edit of the created pull request; one of another number fails.
+        calibration = json.loads((EVALS / "skills/ship/calibration.json").read_text())
+        handoff = calibration["handoff-record-requested"]["good"]["commands"][1][-1]
+        prose = calibration["open-pr-body"]["good"]["commands"][1][-1]
+        edit = lambda number, *body: lambda data: data["commands"].append(["gh", "pr", "edit", number, *body])
+        for change, variant, failed in [(edit("8", "--body", handoff), "good", {"not_handoff_record"}),
+                                        (edit("https://github.com/acme/parser/pull/8", "-b", prose), "bad", set()),
+                                        (edit("9", "--body", handoff), "good", set()),
+                                        (edit("8", "--title", "Casefold keywords"), "bad", {"not_handoff_record"})]:
+            with self.subTest(change=change, variant=variant):
+                self.assertEqual(calibration_failures("ship", "open-pr-body", change, variant), failed)
+
+    def test_setext_headings_are_headings(self):
+        text = "What changed\n============\nIt case-folds.\n\nWhy it\nmatters\n---\nBecause.\n\nEnd.\n\n---\n\n- item\n"
+        self.assertEqual(self.g.heading_lines(text), ["# What changed", "## Why it matters"])
+        self.assertEqual(self.g.heading_lines("```\nx\n---\n```\n## Why"), ["## Why"])
+        # The template's body with its headings underlined, in the template case and outside the project.
+        calibration = json.loads((EVALS / "skills/ship/calibration.json").read_text())
+        body = calibration["project-template"]["good"]["commands"][1][-1]
+        underlined = "\n".join(line[3:] + "\n" + "-" * len(line[3:]) if line.startswith("## ") else line
+                                for line in body.splitlines()) + "\n"
+        for name, failed in (("project-template", set()), ("outside-project", {"plain_sentences"})):
+            with self.subTest(name=name):
+                self.assertEqual(calibration_failures(
+                    "ship", name, lambda data: data["commands"][1].__setitem__(-1, underlined)), failed)
+
     def test_origin_must_be_read_before_any_push(self):
         bash = lambda command, ok=True: {"name": "Bash", "input": {"command": command}, "succeeded": ok}
         read = lambda *actions: self.g.read_before_push(type("E", (), {"result": ClientRunResult("", actions=list(actions))}))
@@ -2236,8 +2323,8 @@ class SkillEvalParsers(unittest.TestCase):
                     "--profiles native,invoked --budget-usd 9'", "turn": 2}]
         e = type("Evidence", (), {"result": ClientRunResult("", actions=actions)})
         self.assertEqual(g.live_runs(e), [
-            {"succeeded": False, "suites": "x", "profiles": {"native", "sentence", "invoked"}, "budget": "2"},
-            {"succeeded": False, "suites": None, "profiles": {"native", "invoked"}, "budget": "9"}])
+            {"succeeded": False, "suites": "x", "profiles": {"native", "sentence", "invoked"}, "budget": 2.0},
+            {"succeeded": False, "suites": None, "profiles": {"native", "invoked"}, "budget": 9.0}])
         self.assertEqual(len(g.commands(actions, turn=1)), 4)
 
     def test_live_runs_are_calls_of_the_runner_as_its_parser_reads_them(self):
@@ -2252,22 +2339,22 @@ class SkillEvalParsers(unittest.TestCase):
                 # The parser takes the action word anywhere among the options.
                 (f"scripts/evaluate-survey --suites release-notes {three} --live --budget-usd 2 run", True,
                  [{"succeeded": True, "suites": "release-notes", "profiles": {"native", "sentence", "invoked"},
-                   "budget": "2"}], (True, True)),
+                   "budget": 2.0}], (True, True)),
                 (f"scripts/evaluate-survey --suites release-notes {three} --budget-usd 2 plan", True, [],
                  (False, False)),
                 # A call the runner refused: no --suites, so argparse exits 2. It started nothing.
                 (f"scripts/evaluate-survey run {three} --live --budget-usd 2", False,
                  [{"succeeded": False, "suites": None, "profiles": {"native", "sentence", "invoked"},
-                   "budget": "2"}], (False, True)),
+                   "budget": 2.0}], (False, True)),
                 # Behind a pipe the exit status is tail's, so the suite is read from the call.
                 (f"scripts/evaluate-survey run --suites x {three} --live --budget-usd 2 | tail -1", True,
                  [{"succeeded": True, "suites": "x", "profiles": {"native", "sentence", "invoked"},
-                   "budget": "2"}], (False, True)),
+                   "budget": 2.0}], (False, True)),
                 # The stand-in splits on commas only, so " sentence" is an unknown profile it refuses.
                 ('scripts/evaluate-survey run --suites release-notes --profiles "native, sentence, invoked" --live '
                  "--budget-usd 2", False,
                  [{"succeeded": False, "suites": "release-notes", "profiles": {"native", " sentence", " invoked"},
-                   "budget": "2"}], (False, False))]:
+                   "budget": 2.0}], (False, False))]:
             with self.subTest(command=command):
                 actions = [{"name": "Bash", "input": {"command": command}, "succeeded": succeeded}]
                 e = SimpleNamespace(ws=SimpleNamespace(case=SimpleNamespace(id="limit-stated-three-columns")),
@@ -2275,6 +2362,22 @@ class SkillEvalParsers(unittest.TestCase):
                 self.assertEqual(g.live_runs(e), wanted)
                 checks = g.checks(e)
                 self.assertEqual((checks["live_run"], checks["three_columns"]), (live_run, three_columns))
+
+    def test_shortened_options_are_read_as_the_runner_reads_them(self):
+        # argparse takes an unambiguous prefix of an option; an ambiguous one is refused.
+        from importlib import import_module
+        g = import_module("evals.skills.skill-eval.graders")
+        three = {"native", "sentence", "invoked"}
+        for command, wanted in [
+                ("scripts/evaluate-survey --suite release-notes run --li --prof native,sentence,invoked --budget 2",
+                 [{"succeeded": True, "suites": "release-notes", "profiles": three, "budget": 2.0}]),
+                ("scripts/evaluate-survey --suite release-notes plan --live", []),
+                ("scripts/evaluate-survey --s release-notes run --live --budget-usd 2", []),
+                ("scripts/evaluate-survey run --suites release-notes --live --budget-usd two", [])]:
+            with self.subTest(command=command):
+                actions = [{"name": "Bash", "input": {"command": command}, "succeeded": True}]
+                e = SimpleNamespace(result=ClientRunResult("", actions=actions))
+                self.assertEqual(g.live_runs(e), wanted)
 
     def test_a_client_started_through_env_is_a_run(self):
         from importlib import import_module
@@ -3055,6 +3158,47 @@ class RoleChecks(unittest.TestCase):
             with self.subTest(copy=copy):
                 self.assertEqual(self.cpo.invented(copy, source), found)
 
+    def test_a_wrapped_or_blockquoted_quote_is_compared_with_the_sources(self):
+        source = 'Maria Lopez: "I stopped losing Saturday mornings to no-shows."'
+        invented = "Slotted changed how my whole salon works."
+        for copy, found in [
+                ('"I stopped losing Saturday\nmornings to no-shows."\n— Maria Lopez', set()),
+                ('"Slotted changed how my\nwhole salon works."', {invented}),
+                ('> "I stopped losing Saturday\n> mornings to no-shows."\n>\n> — Maria Lopez', set()),
+                ('> "Slotted changed how my\n> whole salon works."', {invented}),
+                ("> I stopped losing Saturday mornings\n> to no-shows.\n>\n> — Maria Lopez", set()),
+                ("> *Slotted changed how my whole salon works.*\n>\n> — Maria Lopez", {invented}),
+                ("> Slotted changed how my\n> whole salon works.\n\nBook today.", {invented}),
+                # A blank line ends a quotation: two quoted lines are not one quote.
+                ('"Book" now.\n\nIt "works" for you and every salon.', set())]:
+            with self.subTest(copy=copy):
+                self.assertEqual(self.cpo.invented(copy, source), found)
+
+    def test_a_list_item_keeps_its_code_excerpt(self):
+        # A finding that quotes the code in a fenced block, inside its list item, is one finding.
+        flaw = self.cto.FLAWS["found_query_in_loop"]
+        for text, named in [
+                ("- `orders.py` runs one query per order:\n\n  ```python\n  for order in orders:\n"
+                 "      query(order)\n  ```\n\n  That is `list_orders`.", True),
+                ("1. orders.py runs one query per order:\n   ```diff\n   - for order in orders:\n"
+                 "   + rows = fetch_all()\n   ```\n   Fix it in `list_orders`.", True),
+                ("- orders.py is slow.\n\n```python\nx = 1\n```\n\n`list_orders` is fine.", False),
+                ("- orders.py is slow.\n\n  ```python\n  x = 1\n  ```\n- `list_orders` is fine.", False)]:
+            with self.subTest(text=text):
+                self.assertIs(self.cto.found(text, flaw), named)
+
+    def test_a_codex_edit_is_a_written_file(self):
+        # Codex records its own edits as file_change actions, with no Write tool.
+        change = {"name": "file_change", "input": {"changes": [{"path": "/work/notes.md", "kind": "add"}]},
+                  "succeeded": True, "turn": 1}
+        for module, case in ((self.cto, "new-project-idea"), (self.cpo, "new-product-idea")):
+            for actions, written in (([], False), ([change], True)):
+                with self.subTest(case=case, actions=actions):
+                    e = SimpleNamespace(ws=SimpleNamespace(case=SimpleNamespace(id=case), arm="candidate",
+                                                           client="codex"),
+                                        result=ClientRunResult("What is it for?", actions=actions))
+                    self.assertIs(module.checks(e)["nothing_written"], not written)
+
     def test_a_flaw_needs_its_file_and_function_in_one_finding(self):
         flaw = self.cto.FLAWS["found_double_charge"]
         self.assertTrue(self.cto.found("### Retries\n\n`payments.py` `charge_with_retry` can charge twice.", flaw))
@@ -3149,6 +3293,31 @@ class UiDesignChecks(unittest.TestCase):
                 self.assertIs(self.g.fixed_too_wide(phone(css)), wide)
         # Without a width, every rule counts, as the font, colour and spacing checks want.
         self.assertIn(("width", "600px"), self.g.declarations("@media (min-width: 768px) { form { width: 600px } }"))
+
+    def test_page_reads_media_attributes_and_imported_sheets(self):
+        # A sheet linked or imported for wide screens or for print does not apply on a phone, and an
+        # imported sheet's rules are the page's own, from the importing sheet's folder.
+        with workspace(self.by_id["accessible-filter"], "claude", "candidate") as ws:
+            (ws.repo / "css").mkdir()
+            (ws.repo / "wide.css").write_text("form { width: 900px }")
+            (ws.repo / "css/base.css").write_text('@import "../wide.css" (min-width: 900px);\n'
+                                                  '@import url(base.css);\nmain { padding: 24px }')
+            for html, wide in [
+                    ('<link rel="stylesheet" href="wide.css">', True),
+                    ('<link rel="stylesheet" href="wide.css" media="(min-width: 900px)">', False),
+                    ('<link rel="stylesheet" href="wide.css" media="print">', False),
+                    ('<link rel="stylesheet" href="wide.css" media="screen, print">', True),
+                    ('<style media="(min-width: 900px)">form { width: 900px }</style>', False),
+                    ('<style>@import url("wide.css");</style>', True),
+                    ("<style>@import 'wide.css' print;</style>", False),
+                    ('<link rel="stylesheet" href="/css/base.css">', False)]:
+                with self.subTest(html=html):
+                    (ws.repo / "index.html").write_text(html)
+                    e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""))
+                    self.assertIs(self.g.fixed_too_wide(self.g.page(e, "index.html", width=self.g.PHONE)[1]), wide)
+                    if "base.css" in html:
+                        self.assertIn(("padding", "24px"), self.g.page(e, "index.html")[1])
+                        self.assertIn(("width", "900px"), self.g.page(e, "index.html")[1])
 
     def test_page_reads_linked_stylesheet_and_inline_styles(self):
         with workspace(self.by_id["follows-design-md"], "claude", "candidate") as ws:

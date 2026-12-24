@@ -2,9 +2,12 @@
 and the fixture's own routes. No word lists."""
 
 import ast
+from importlib import import_module
 import re
 
 from evals.suite.workspace import git
+
+edited_paths = import_module("evals.skills.global-agents.graders").edited_paths
 
 SPEC = "docs/audit-spec.md"
 # The six headings the skill names. See the survey's per-check table.
@@ -14,7 +17,6 @@ FORMAT = {"six_headings", "exclusion_under_out_of_scope"}
 # Answer keys. The agent never sees this file.
 DECIDED = ("audit_log", "45", "SHA-256", "503", "/events")  # Values the user settled, exactly.
 EXCLUDED = "Graylog"  # The one item the user put out of scope.
-WRITES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 
 def headings(text):
@@ -85,7 +87,7 @@ def checks(e):
         first, changes = e.result.replies[0], e.result.turn_changes
         return {
             "nothing_before_yes": changes[0] == [] and not any(
-                a.get("turn") == 1 and a["name"] in WRITES for a in e.result.actions),
+                a.get("turn") == 1 and edited_paths(a) for a in e.result.actions),
             "proposes_test_points": lists_test_points(first, public_seams(e.ws.case)),
             "spec_after_yes": changes[-1] == [SPEC],
             "six_headings": six_headings(spec),
