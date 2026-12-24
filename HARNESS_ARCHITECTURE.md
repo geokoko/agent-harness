@@ -80,6 +80,7 @@ skills in `shared-skills/` use native discovery. Each client enforces discovery 
 
 Invocation controls govern discovery, not execution authority. Specialist
 references (`review/references/*`, `cpo/references/*`,
+`browser-qa/references/performance.md`, `design-review/references/principles.md`,
 `deploy-verify/references/monitor.md`, `note-creation/references/note-template.md`,
 `quiz/references/*`, `ui-design/references/*`,
 `project-catchup/references/return-briefing.md`,

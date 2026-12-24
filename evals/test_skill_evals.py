@@ -339,7 +339,7 @@ class Discovery(unittest.TestCase):
     def test_complete_native_catalog_and_null_cases(self):
         items = cases("triggers")
         self.assertEqual(len(items), 47)
-        self.assertEqual(sum(c.expected is None for c in items), 14)
+        self.assertEqual(sum(c.expected is None for c in items), 16)
         opt_in = {
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
             "note-creation", "project-catchup", "agents-md-modernizer",
@@ -347,8 +347,9 @@ class Discovery(unittest.TestCase):
             "design-review", "security-audit",
         }
         # Every skill the agent may start on its own has a probe; a call-by-name one need not.
+        # A general security question starts no skill on any client, so security-audit has none.
         probed = {c.expected for c in items if c.expected}
-        self.assertEqual(opt_in - probed, {"shift-left"})
+        self.assertEqual(opt_in - probed, {"shift-left", "security-audit"})
         for client in CLIENTS:
             entries = catalog(client)
             self.assertTrue(set(entries) - opt_in <= probed <= set(entries))

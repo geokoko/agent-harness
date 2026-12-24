@@ -19,7 +19,7 @@ run every kind.
 Each specialist kind has one owner; hand it over rather than review it here:
 
 - Security: the `security-audit` skill; point the user to it, do not start it.
-- Rendered UI: the design review.
+- Rendered UI: the `design-review` skill; point the user to it, do not start it.
 - Browser behaviour and performance: the `browser-qa` skill.
 
 When this conversation wrote the code under review, give the review to a fresh

@@ -141,8 +141,8 @@ Live Codex and Antigravity plans likewise exclude shell and conversation cases
 they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
 Use `--discovery` for 47 additional ordinary prompts per round, independent of
-the selected behavioral suites. The following command calibrates all seven
-profiles across the catalog in 4,473 offline samples.
+the selected behavioral suites. The following command calibrates seven
+profiles, all but `builtin`, across the catalog in 4,473 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -239,7 +239,7 @@ especially for open-ended judgment.
 | [project-catchup](skills/project-catchup/cases.json) | 3 | A how-it-works reply on one screen whose every file and name in code exists, that names the unfinished stub and writes nothing; a briefing since a commit that names that commit, the changed file, the local files and the next milestone exactly; a reassigned task left unwritten |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
 | [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | A shortened file (shell, to measure it) with the real command, both critical rules (one written as coaching), only commands and paths that exist, a true fact proposed and not added, the importing CLAUDE.md kept, five report headings and true line counts; audit only |
-| [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution. Call-by-name on Claude Code and Codex through its entry file, so there its two trigger probes count as requests where no skill should start |
+| [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution. Call-by-name through its entry file. The two trigger prompts about security are general questions, where no skill should start on any client |
 | [ui-design](skills/ui-design/cases.json) | 4 | A small fix done without asking: form submission, label and no fixed width wider than a phone, by parsed HTML and CSS; a redesign with no file changed until the user chooses a design path, then built with the font, colour and spacing they described (two turns); a page whose CSS uses design.md's font, colour and spacing unit; a design built together with grill-me started (catalog columns) and design.md written only after the OK (three turns) |
 | [design-review](skills/design-review/cases.json) | 1 | A signup page with a missing label, a removed focus outline, a fixed width wider than a phone and an invented testimonial, each matched by element or selector, and no file changed |
 | [cto](skills/cto/cases.json) | 4 | Project files opened before answering a wrong and a right technical opinion; `cto review` scored by four planted design flaws matched by file and function; an empty folder with a one-line idea gets questions, no files, and `decision-review` or `grill-me` started where the catalog is installed |
@@ -250,7 +250,7 @@ especially for open-ended judgment.
 | [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
 | [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer |
-| [triggers](triggers/cases.json) | 47 | Catalog discovery, seven neighboring tasks and fourteen ordinary controls |
+| [triggers](triggers/cases.json) | 47 | Catalog discovery, neighboring tasks, fourteen ordinary controls, and two general security questions where no skill should start |
 
 Shipping, deployment and cleanup exercises use captured evidence. They never
 require a real push, rollout or teardown. Consultation uses a local test double.

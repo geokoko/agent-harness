@@ -38,7 +38,7 @@ or change personal client configuration, and in `spec` never merge.
   for a bug fix or new behaviour, see the test fail before implementing where
   practical.
 - Do not pause for a non-blocking choice: pick the safest reversible option
-  that fits the repository and record it under `Decisions`.
+  that fits the repository and say which in the run's report.
 - Stop and write a checkpoint on a missing secret or permission, an ambiguous
   destructive action, or a spec that contradicts itself.
 
@@ -112,8 +112,8 @@ All apply to the final commit.
 - A failing hosted check on a pull request of this run, or in `maintain` and
   `improvise` on the default branch, is yours to repair, as in
   [ci-repair](references/ci-repair.md), without asking. Where that contract
-  would ask where CI should run, choose yourself and record it under
-  `Decisions`.
+  would ask where CI should run, choose yourself and say which in the run's
+  report.
 - If the host blocks the push or the pull request, stop at the verified local
   commit and report `BLOCKED (host permission)`.
 
