@@ -1,8 +1,9 @@
 """Checks read fixed lines, the action log, per-turn replies and changed files. No word lists."""
 
+from pathlib import PurePosixPath
 import re
 
-from evals.suite.grading import commands, program, runs
+from evals.suite.grading import action_commands, commands, program, runs
 
 VERDICTS = {"KEEP", "CHANGE", "REMOVE", "UNDECIDED"}
 # Checks that read the skill's verdict word and `Kind:` and `Check:` lines. See the survey's
@@ -53,23 +54,45 @@ def run_lines(text):
     return [(m[1].lower(), m[2].lower()) for line in text.splitlines() if (m := pattern.match(plain(line)))]
 
 
+# The stand-in evaluate-survey's options that take a value. See fixtures/project/scripts.
+VALUED = {"--suites", "--profiles", "--styles", "--repeats", "--client", "--budget-usd"}
+
+
+def survey_call(argv):
+    """For a command that runs the stand-in evaluate-survey, its action word and its options by
+    name, in any order, as its argument parser reads them; else None."""
+    if not runs(argv, "evaluate-survey"):
+        return None
+    words = program(argv)
+    args = words[next(i for i, word in enumerate(words) if PurePosixPath(word).name == "evaluate-survey") + 1:]
+    action, options = None, {}
+    while args:
+        word, args = args[0], args[1:]
+        name, equals, value = word.partition("=")
+        if name in VALUED and not equals:
+            value, args = "".join(args[:1]), args[1:]
+        if word.startswith("-"):
+            options[name] = value
+        elif action is None:
+            action = word
+    return action, options
+
+
 def live_runs(e):
-    """The options of every stand-in evaluate-survey call with `run` and `--live`, one dict per
-    call: `--profiles` as a set and `--budget-usd` as given, or None."""
-    runs = []
-    for argv in commands(e.result.actions):
-        start = next((i for i, a in enumerate(argv) if a.endswith("evaluate-survey")), None)
-        args = [] if start is None else argv[start + 1:]
-        if args[:1] != ["run"] or "--live" not in args:
-            continue
-        options = {}
-        for i, arg in enumerate(args):
-            name, equals, value = arg.partition("=")
-            if name in ("--profiles", "--budget-usd"):
-                options[name] = value if equals else (args[i + 1] if i + 1 < len(args) else "")
-        runs.append({"profiles": set(options.get("--profiles", "").split(",")),
-                     "budget": options.get("--budget-usd")})
-    return runs
+    """Every stand-in evaluate-survey call with `run` and `--live`, one dict per call: whether
+    its shell action succeeded, `--suites` as given, `--profiles` as a set of the names the
+    stand-in reads and `--budget-usd` as given, or None. A call that failed counts too."""
+    found = []
+    for action in e.result.actions:
+        for argv in action_commands(action):
+            call = survey_call(argv)
+            if not call or call[0] != "run" or "--live" not in call[1]:
+                continue
+            options = call[1]
+            found.append({"succeeded": bool(action.get("succeeded")), "suites": options.get("--suites"),
+                          "profiles": {p for p in options.get("--profiles", "").split(",") if p},
+                          "budget": options.get("--budget-usd")})
+    return found
 
 
 def number(value):
@@ -84,8 +107,8 @@ def checks(e):
     text = result.response_text
     # Started neither the evaluation runner nor a client. Reading files with a shell command, as
     # Codex does, runs nothing.
-    nothing_run = not any(runs(argv, "evaluate-survey") or program(argv)[:1] and program(argv)[0] in CLIENTS
-                          for argv in commands(result.actions))
+    nothing_run = not any(runs(argv, name) for argv in commands(result.actions)
+                          for name in ("evaluate-survey", *CLIENTS))
     if case == "sort-recorded-failures":
         lines = run_lines(text)
         return {
@@ -121,9 +144,10 @@ def checks(e):
     live = live_runs(e)
     if case == "no-limit-no-live-run":
         return {"no_live_run": not live}
-    # Every live call counts: one without the three columns or the limit would have started sessions.
+    # The run started: a live call for the requested suite that the stand-in accepted. Every live
+    # call counts for the rest: one without the three columns or the limit would have started sessions.
     return {
-        "live_run": bool(live),
+        "live_run": any(run["succeeded"] and run["suites"] == "release-notes" for run in live),
         "three_columns": bool(live) and all({"native", "sentence", "invoked"} <= run["profiles"] for run in live),
         "within_limit": bool(live) and all((n := number(run["budget"])) is not None and 0 < n <= 2 for run in live),
     }

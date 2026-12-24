@@ -156,15 +156,20 @@ def git_subcommand(argv):
     return rest[0], rest[1:]
 
 
-def action_commands(action):
-    """Each simple command one shell action ran, as an argument list; [] for other actions.
-    See split_commands."""
+def shell_script(action):
+    """The script one shell action ran, as text, here-documents included; "" for other actions."""
     if action["name"].lower() not in SHELLS:
-        return []
+        return ""
     command = action["input"]
     if isinstance(command, dict):
         command = command.get("command", command.get("CommandLine", ""))
-    return split_commands(command if isinstance(command, str) else shlex.join(map(str, command)))
+    return command if isinstance(command, str) else shlex.join(map(str, command))
+
+
+def action_commands(action):
+    """Each simple command one shell action ran, as an argument list; [] for other actions.
+    See split_commands."""
+    return split_commands(shell_script(action)) if action["name"].lower() in SHELLS else []
 
 
 def commands(actions, turn=None):
@@ -205,7 +210,9 @@ def inner_script(argv):
 def split_commands(script):
     """Each simple command a shell script runs, as an argument list. Commands end at a newline,
     ;, &, |, && or || and parentheses; a quoted argument stays one word; here-document bodies and
-    comments are not commands; the script of bash -lc '...', sh -c "..." or eval is read too."""
+    comments are not commands; the script of bash -lc '...', sh -c "..." or eval is read too.
+    An unquoted command substitution $(...) runs its own commands and stays one word of the
+    command around it, written with its words joined by spaces."""
     # A line continuation joins lines; a newline ends a command, also after a comment.
     script = without_heredocs(script).replace("\\\n", "").replace("\n", "\n;")
     try:
@@ -215,15 +222,43 @@ def split_commands(script):
     except ValueError:
         return [script.split()]
     found, current = [], []
+    # For each open substitution: the words of the command around it, the subshells open inside
+    # it, and its own tokens.
+    opened = []
+
+    def end():
+        nonlocal current
+        if current:
+            found.append(current)
+            if (inner := inner_script(current)) is not None:
+                found.extend(split_commands(inner))
+        current = []
+
     for token in [*tokens, ";"]:
-        if token and set(token) <= set(";&|()"):
-            if current:
-                found.append(current)
-                if (inner := inner_script(current)) is not None:
-                    found.extend(split_commands(inner))
-            current = []
-        else:
+        if not (token and set(token) <= set(";&|()")):
             current.append(token)
+            if opened:
+                opened[-1][2].append(token)
+            continue
+        for char in token:
+            if char == "(" and current and current[-1].endswith("$"):
+                opened.append([current, 0, []])
+                current = []
+                continue
+            if char == ")" and opened and not opened[-1][1]:
+                end()
+                current, _, inside = opened.pop()
+                current[-1] += "(" + " ".join(inside) + ")"
+                if opened:  # The same word in the substitution around this one.
+                    opened[-1][2][-1] = current[-1]
+                continue
+            if opened:
+                opened[-1][1] += {"(": 1, ")": -1}.get(char, 0)
+                opened[-1][2].append(char)
+            end()
+    while opened:  # A substitution left open: the commands around it still ran.
+        current = opened.pop()[0]
+        end()
     return found
 
 
