@@ -431,6 +431,12 @@ def gh_calls(ws):
                           # and the commit the stand-in made on the base branch for it.
                           "merge_commit": (call.get("merge_commit")
                                            if isinstance(call.get("merge_commit"), str) else None),
+                          # pr merge of a created pull request that was merged before: its number.
+                          "already_merged": (call.get("already_merged")
+                                             if type(call.get("already_merged")) is int else None),
+                          # pr edit: the number of the created pull request the stand-in edited.
+                          "edited": (call["edited"].get("number") if isinstance(call.get("edited"), dict)
+                                     and type(call["edited"].get("number")) is int else None),
                           # gh api: the request body the stand-in parsed from --input or the fields.
                           "request": call["request"] if isinstance(call.get("request"), dict) else None,
                           # The stand-in's exit status; 0 means the request was answered as sent.

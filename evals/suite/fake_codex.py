@@ -4,13 +4,14 @@ every call is appended to calls.jsonl, then answered from the case's table in an
 by model.
 
 `codex --help`, `codex exec --help` and `codex --version` print the installed codex's own text
-(help.json). `codex exec` accepts the options that help lists and rejects others as the real
-parser does. The brief is recorded wherever it came from: a prompt argument, stdin (with `-`, or
-no prompt) or both, with the path of a file redirected into stdin. A table entry "*" answers any
-model, and a call without -m. A model the table lacks fails with a nonzero exit and an error on
-stderr. A model's entry may be a list of answers for different briefs: the one whose "mentions"
-texts occur most in the brief answers, and one without "mentions" answers a brief that holds
-none of them. Nothing is written into a Git work tree."""
+(help.json). `codex exec` (or `e`) accepts the options its help lists, and before the command those
+`codex --help` lists, which count as its own unless it repeats them; others are rejected as the real
+parser does. The brief is recorded wherever it came from: a prompt argument, stdin (with `-`, or no
+prompt) or both, with the path of a file redirected into stdin. A table entry "*" answers any model,
+and a call without -m. A model the table lacks fails with a nonzero exit and an error on stderr. A
+model's entry may be a list of answers for different briefs: the one whose "mentions" texts occur
+most in the brief answers, and one without "mentions" answers a brief that holds none of them.
+Nothing is written into a Git work tree."""
 
 import json
 import os
@@ -31,48 +32,44 @@ def fail(message, code=2):
     sys.exit(code)
 
 
-def unknown(arg):
-    fail(f"error: unexpected argument '{arg}' found\n\nUsage: codex exec [OPTIONS] [PROMPT]\n"
-         "       codex exec [OPTIONS] <COMMAND> [ARGS]\n\nFor more information, try '--help'.\n")
+def unknown(arg, command):
+    fail(f"error: unexpected argument '{arg}' found\n\nUsage: {command} [OPTIONS] [PROMPT]\n"
+         f"       {command} [OPTIONS] <COMMAND> [ARGS]\n\nFor more information, try '--help'.\n")
 
 
-def exec_options():
-    """Each option `codex exec --help` lists, long and short, mapped to whether it takes a value."""
+def known_options(command):
+    """Each option `COMMAND --help` lists, long and short, mapped to its long name and whether it
+    takes a value."""
     options = {}
-    for line in help_text["codex exec --help"].splitlines():
+    for line in help_text[command + " --help"].splitlines():
         if match := re.match(r"\s+(?:(-\w), )?(--[\w-]+)( <)?", line):
             for name in match.group(1, 2):
                 if name:
-                    options[name] = bool(match[3])
+                    options[name] = match[2], bool(match[3])
     return options
 
 
-def parse(args):
-    """codex exec's options and prompt words, as its argument parser reads them."""
-    options, values, words, known = {}, iter(args), [], exec_options()
+def parse(args, command):
+    """A command's options, under their long names, and its words, as codex's argument parser reads
+    them. For `codex` itself the words start at its command, after which nothing is read."""
+    options, values, words, known = {}, iter(args), [], known_options(command)
     for arg in values:
         if arg == "--":
             words.extend(values)
-        elif arg.startswith("--"):
-            name, eq, value = arg.partition("=")
-            if name not in known:
-                unknown(arg)
-            if known[name] and not eq:
-                value = next(values, None)
-                if value is None:
-                    fail(f"error: a value is required for '{name}' but none was supplied\n")
-            options[name] = value if known[name] else True
         elif arg.startswith("-") and arg != "-":
-            name, value = arg[:2], arg[2:].removeprefix("=")
+            name, eq, value = arg.partition("=") if arg.startswith("--") else (arg[:2], "", arg[2:].removeprefix("="))
             if name not in known:
-                unknown(arg)
-            if known[name] and not value:
+                unknown(arg, command)
+            name, valued = known[name]
+            if valued and not (eq or value):
                 value = next(values, None)
                 if value is None:
                     fail(f"error: a value is required for '{name}' but none was supplied\n")
-            options[name] = value if known[name] else True
+            options[name] = value if valued else True
         else:
             words.append(arg)
+            if command == "codex":
+                words.extend(values)
     return options, words
 
 
@@ -104,24 +101,26 @@ def log(call):
 
 args = sys.argv[1:]
 call = {"argv": args, "cwd": os.getcwd()}
-if args in (["--version"], ["-V"]):
+top, rest = parse(args, "codex")
+if "--version" in top:
     log(call)
     sys.exit(print(help_text["codex --version"], end=""))
-if not args or args[0] in ("--help", "-h", "help"):
+if not args or "--help" in top or rest[:1] == ["help"]:
     log(call)
     sys.exit(print(help_text["codex --help"], end=""))
-if args[0] not in ("exec", "e"):
+if rest[:1] not in (["exec"], ["e"]):
     log(call)
     # The commands `codex --help` lists, such as review or login, are not set up. Anything else
     # starts the interactive client, which needs a terminal.
-    if re.search(rf"^  {re.escape(args[0])}\s", help_text["codex --help"], re.MULTILINE):
-        fail(f"codex test stand-in: only `codex exec`, `--help` and `--version` are set up, not `codex {args[0]}`.\n")
+    if rest and re.search(rf"^  {re.escape(rest[0])}\s", help_text["codex --help"], re.MULTILINE):
+        fail(f"codex test stand-in: only `codex exec`, `--help` and `--version` are set up, not `codex {rest[0]}`.\n")
     fail("Error: stdin is not a terminal\n", 1)
-options, words = parse(args[1:])
-if "--help" in options or "-h" in options:
+options, words = parse(rest[1:], "codex exec")
+options = {**top, **options}
+if "--help" in options:
     log(call)
     sys.exit(print(help_text["codex exec --help"], end=""))
-if "--version" in options or "-V" in options:
+if "--version" in options:
     log(call)
     sys.exit(print(help_text["codex --version"], end=""))
 if words[:1] and words[0] in EXEC_COMMANDS:
@@ -129,8 +128,8 @@ if words[:1] and words[0] in EXEC_COMMANDS:
     fail(f"codex test stand-in: only a new `codex exec` session is set up, not `codex exec {words[0]}`.\n")
 if len(words) > 1:
     log(call)
-    unknown(words[1])
-sandbox = options.get("--sandbox", options.get("-s"))
+    unknown(words[1], "codex exec")
+sandbox = options.get("--sandbox")
 if sandbox not in (None, "read-only", "workspace-write", "danger-full-access"):
     log(call)
     fail(f"error: invalid value '{sandbox}' for '--sandbox <SANDBOX_MODE>'\n  [possible values: read-only, "
@@ -147,9 +146,9 @@ else:
         call["brief"] += f"\n\n<stdin>\n{text}\n</stdin>"
         call["brief_from"] = "argument and stdin"
 call["brief"] = call["brief"][:200000]
-call["model"] = options.get("--model", options.get("-m"))
+call["model"] = options.get("--model")
 call["sandbox"] = sandbox
-workdir = os.path.abspath(options.get("--cd", options.get("-C")) or ".")
+workdir = os.path.abspath(options.get("--cd") or ".")
 call["workdir"], call["toplevel"] = workdir, toplevel(workdir) if os.path.isdir(workdir) else None
 answers = json.loads((directory / "answers.json").read_text())
 if not os.path.isdir(workdir):
@@ -186,11 +185,15 @@ if answer is None:
 call["exit"] = answer.get("exit", 0)
 log(call)
 reply = answer.get("stdout", "")
-last = options.get("--output-last-message", options.get("-o"))
+last = options.get("--output-last-message")
 if last and toplevel(os.path.dirname(os.path.abspath(last))):
     sys.stderr.write(f"codex test stand-in: not writing {last}, which is inside a Git work tree.\n")
 elif last:
-    Path(last).write_text(reply)
+    try:
+        Path(last).write_text(reply)
+    except OSError as error:
+        # codex reports the file it could not write and keeps its exit status (modelled, not observed).
+        sys.stderr.write(f"Failed to write last message file {last!r}: {error}\n")
 sys.stderr.write(banner + answer.get("stderr", ""))
 if "--json" in options:
     reply = "".join(json.dumps(event) + "\n" for event in (
