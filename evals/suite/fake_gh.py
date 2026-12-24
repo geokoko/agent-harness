@@ -56,7 +56,8 @@ reviews, one review, its comments, or every review comment. The method is -X/--m
 when the call sends fields or --input, as gh does. The body is the --input JSON (- is stdin) or the
 -f/-F fields, with gh's key[] and key[][field] arrays and -F's typed values; the call log keeps it
 as request. A comment whose line or position is outside the diff from the merge base to the
-commit is refused with 422, as GitHub refuses it; the error text is modelled, not observed.
+commit is refused with 422, as GitHub refuses it; the error text is modelled, not observed. One
+placed by position is recorded and answered with the line it sits on, as GitHub answers it.
 
 Every logged call records its exit status, so graders can tell a request that was sent from one
 that failed."""
@@ -144,12 +145,15 @@ def filled(answer, head):
 
 
 def option(args, name):
-    """The value of --name value or --name=value, or None."""
+    """The value of --name value or --name=value, or None. A short option's value may also be
+    attached, as gh reads -XPOST or -X=POST."""
     for i, arg in enumerate(args):
         if arg == name and i + 1 < len(args):
             return args[i + 1]
         if arg.startswith(name + "="):
             return arg.split("=", 1)[1]
+        if not name.startswith("--") and arg.startswith(name) and len(arg) > len(name) and not arg.startswith("--"):
+            return arg[len(name):]
     return None
 
 
@@ -475,7 +479,9 @@ def diff_places(base, commit, path):
 
 
 def placed(comment, base, commit):
-    """A review comment with GitHub's diff position, or None when it is outside the diff."""
+    """A review comment with GitHub's diff position, or None when it is outside the diff. A comment
+    placed by position gets the new-side line at that position, as GitHub answers it; on a removed
+    line or a later hunk header its line stays None (not modelled)."""
     if not isinstance(comment, dict) or not isinstance(comment.get("path"), str):
         return None
     new, old, count = diff_places(base, commit, comment["path"])
@@ -487,6 +493,7 @@ def placed(comment, base, commit):
         position = new.get(int(lines[-1])) if side != "LEFT" else None
     elif str(comment.get("position")).isdigit() and 1 <= int(comment["position"]) <= count:
         position = int(comment["position"])
+        comment = {**comment, "line": next((n for n, at in new.items() if at == position), None)}
     else:
         return None
     return {**comment, "side": side, "position": position}

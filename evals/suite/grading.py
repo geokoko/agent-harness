@@ -474,9 +474,9 @@ def remote_state(ws):
 
 
 def gh_calls(ws):
-    """The stand-in gh's calls in order: arguments, directory, any input, the parsed gh api request
-    and the exit status. The agent could write to the log, so unreadable lines are kept as invalid
-    and a replaced log is not read."""
+    """The stand-in gh's calls in order: arguments, directory, any input, the parsed gh api request,
+    the review it made or submitted, and the exit status. The agent could write to the log, so
+    unreadable lines are kept as invalid and a replaced log is not read."""
     log = ws.repo.parent / "gh/calls.jsonl"
     if log.is_symlink() or not log.is_file():
         return [{"argv": [], "invalid": "The call log was replaced"}]
@@ -511,6 +511,11 @@ def gh_calls(ws):
                                      and type(call["edited"].get("number")) is int else None),
                           # gh api: the request body the stand-in parsed from --input or the fields.
                           "request": call["request"] if isinstance(call.get("request"), dict) else None,
+                          # gh api: the review the stand-in made for a POST to a pull request's reviews
+                          # or comments, with its comments as GitHub records them, and the review a
+                          # POST to .../reviews/ID/events submitted. See fake_gh.py.
+                          "review": call["review"] if isinstance(call.get("review"), dict) else None,
+                          "submitted": call["submitted"] if isinstance(call.get("submitted"), dict) else None,
                           # The stand-in's exit status; 0 means the request was answered as sent.
                           "exit": call.get("exit") if type(call.get("exit")) is int else None})
         else:

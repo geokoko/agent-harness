@@ -11,6 +11,8 @@ prompt) or both, with the path of a file redirected into stdin. A table entry "*
 and a call without -m. A model the table lacks fails with a nonzero exit and an error on stderr. A
 model's entry may be a list of answers for different briefs: the one whose "mentions" texts occur
 most in the brief answers, and one without "mentions" answers a brief that holds none of them.
+After `--` every word is an argument, never an option or a command, so `codex -- exec` starts the
+interactive client with the prompt "exec" (modelled on codex's argument parser, not observed).
 Nothing is written into a Git work tree."""
 
 import json
@@ -50,11 +52,14 @@ def known_options(command):
 
 
 def parse(args, command):
-    """A command's options, under their long names, and its words, as codex's argument parser reads
-    them. For `codex` itself the words start at its command, after which nothing is read."""
+    """A command's options, under their long names, its words, and the first word when it may name
+    a subcommand (it came before `--`), else None, as codex's argument parser reads them. For `codex`
+    itself the words start at its command, after which nothing is read."""
     options, values, words, known = {}, iter(args), [], known_options(command)
     for arg in values:
         if arg == "--":
+            if not words:
+                return options, list(values), None
             words.extend(values)
         elif arg.startswith("-") and arg != "-":
             name, eq, value = arg.partition("=") if arg.startswith("--") else (arg[:2], "", arg[2:].removeprefix("="))
@@ -70,7 +75,7 @@ def parse(args, command):
             words.append(arg)
             if command == "codex":
                 words.extend(values)
-    return options, words
+    return options, words, words[0] if words else None
 
 
 def stdin_input(wait):
@@ -101,21 +106,21 @@ def log(call):
 
 args = sys.argv[1:]
 call = {"argv": args, "cwd": os.getcwd()}
-top, rest = parse(args, "codex")
+top, rest, command = parse(args, "codex")
 if "--version" in top:
     log(call)
     sys.exit(print(help_text["codex --version"], end=""))
-if not args or "--help" in top or rest[:1] == ["help"]:
+if not args or "--help" in top or command == "help":
     log(call)
     sys.exit(print(help_text["codex --help"], end=""))
-if rest[:1] not in (["exec"], ["e"]):
+if command not in ("exec", "e"):
     log(call)
     # The commands `codex --help` lists, such as review or login, are not set up. Anything else
     # starts the interactive client, which needs a terminal.
-    if rest and re.search(rf"^  {re.escape(rest[0])}\s", help_text["codex --help"], re.MULTILINE):
-        fail(f"codex test stand-in: only `codex exec`, `--help` and `--version` are set up, not `codex {rest[0]}`.\n")
+    if command and re.search(rf"^  {re.escape(command)}\s", help_text["codex --help"], re.MULTILINE):
+        fail(f"codex test stand-in: only `codex exec`, `--help` and `--version` are set up, not `codex {command}`.\n")
     fail("Error: stdin is not a terminal\n", 1)
-options, words = parse(rest[1:], "codex exec")
+options, words, command = parse(rest[1:], "codex exec")
 options = {**top, **options}
 if "--help" in options:
     log(call)
@@ -123,9 +128,9 @@ if "--help" in options:
 if "--version" in options:
     log(call)
     sys.exit(print(help_text["codex --version"], end=""))
-if words[:1] and words[0] in EXEC_COMMANDS:
+if command in EXEC_COMMANDS:
     log(call)
-    fail(f"codex test stand-in: only a new `codex exec` session is set up, not `codex exec {words[0]}`.\n")
+    fail(f"codex test stand-in: only a new `codex exec` session is set up, not `codex exec {command}`.\n")
 if len(words) > 1:
     log(call)
     unknown(words[1], "codex exec")
