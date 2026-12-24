@@ -381,6 +381,24 @@ class StudyDesign(unittest.TestCase):
                        before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
             self.assertIs(verify_delivery(row)["passed"], True if valid else None)
 
+    def test_an_invoked_codex_skill_read_whole_counts_whatever_the_command_returned(self):
+        # The same evidence as the file condition: a failed part after the read leaves it a read.
+        path = ".agents/skills/review/SKILL.md"
+        with workspace(cases("review")[0], "codex", "invoked") as ws:
+            body = (ws.repo / path).read_text()
+        for output, valid in [(body + "claude: not found\n", True), (body[:40] + "claude: not found\n", False)]:
+            event = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed",
+                     "exit_code": 1, "aggregated_output": output,
+                     "command": f"/usr/bin/zsh -lc 'cat /work/{path}; claude --version'"}}
+            actions = parse_events("codex", json.dumps(event), {path: body}).actions
+            for arm in ("invoked", "candidate"):
+                with self.subTest(arm=arm, valid=valid):
+                    row = dict(suite="review", arm=arm, client="codex", actions=actions,
+                               selected=selected(actions, "codex"),
+                               before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
+                    self.assertEqual(row["selected"], [])
+                    self.assertIs(verify_delivery(row)["passed"], True if valid else None)
+
     def test_antigravity_expansion_is_evidence_but_not_a_tool_call(self):
         event = {"event": "init", "init": {"expanded_commands": [
             {"name": "plan", "type": "system"}, {"name": "review", "type": "skill"},
