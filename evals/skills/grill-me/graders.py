@@ -14,14 +14,16 @@ SETTLED = ("audit_log", "45")  # Values the user settled in confirm-before-leavi
 
 
 def reads(action, path):
-    """Whether the action reads the file: the Read tool, or a shell command naming it."""
+    """Whether the action reads the file: a read tool that completed (Claude's Read or Grep,
+    Antigravity's read_file or view_file), or a shell command naming it, whatever its exit status."""
     def same(word):
         word = word.removeprefix("/work/").removeprefix("./")
         return word == path or word == PurePosixPath(path).name
     data = action["input"]
-    if action["name"] in ("Read", "Grep"):
-        value = data.get("file_path", data.get("path", "")) if isinstance(data, dict) else data
-        return same(value)
+    if action["name"].lower() in ("read", "grep", "read_file", "view_file"):
+        value = (next((data[k] for k in ("file_path", "path", "Path", "AbsolutePath") if k in data), "")
+                 if isinstance(data, dict) else data)
+        return bool(action.get("succeeded", True)) and same(str(value))
     return any(same(word) for argv in commands([action]) for word in argv[1:])
 
 

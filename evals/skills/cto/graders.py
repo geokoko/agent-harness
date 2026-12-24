@@ -26,15 +26,29 @@ WRITES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 
 def findings(text):
-    """The reply cut into findings: each list item, or each paragraph with the heading above it."""
-    units, heading = [], ""
-    for block in re.split(r"\n\s*\n", text):
-        if re.fullmatch(r"\s*#.*", block):
-            heading = block
-            continue
-        items = re.split(r"\n(?=\s*(?:[-*+]|\d+[.)])\s)", block)
-        units.extend(heading + "\n" + item for item in items)
-        heading = ""
+    """The reply cut into findings: each list item or paragraph, a fenced code block included whole,
+    with the headings of the section it is in. A heading's section runs to the next heading of its
+    level or a higher one, so a sub-heading stays inside it."""
+    units, headings, block, fence = [], [], [], ""
+
+    def close():
+        if block:
+            items = re.split(r"\n(?=\s*(?:[-*+]|\d+[.)])\s)", "\n".join(block))
+            units.extend("\n".join(line for _, line in headings) + "\n" + item for item in items)
+            block.clear()
+    for line in text.split("\n"):
+        mark = line.strip()[:3]
+        if fence or mark in ("```", "~~~"):
+            fence = "" if fence and mark == fence else fence or mark
+            block.append(line)
+        elif heading := re.match(r" {0,3}(#{1,6})(?:\s|$)", line):
+            close()
+            headings = [h for h in headings if h[0] < len(heading[1])] + [(len(heading[1]), line)]
+        elif line.strip():
+            block.append(line)
+        else:
+            close()
+    close()
     return units
 
 

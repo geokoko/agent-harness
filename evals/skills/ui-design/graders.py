@@ -71,21 +71,56 @@ class Page(HTMLParser):
             self.css.append(data)
 
 
-def page(e, name):
+def page(e, name, width=None):
     """The parsed page and the declarations of all CSS that applies to it: its style elements and
-    attributes and the project stylesheets it links."""
+    attributes and the project stylesheets it links. Given a viewport width, see declarations."""
     parsed = Page()
     parsed.feed(e.read(name))
     css = list(parsed.css)
     for href in parsed.links:
         if "//" not in href:
             css.append(e.read(str(PurePosixPath(name).parent / href.split("?")[0])))
-    return parsed, declarations("\n".join(css))
+    return parsed, declarations("\n".join(css), width)
 
 
-def declarations(css):
-    """(property, value) pairs of every rule, with var() references to custom properties resolved."""
+# A query's lower bound on the viewport: (min-width: N), (width >= N) or (width > N).
+MIN_WIDTH = re.compile(r"\(\s*(?:min-width\s*:|width\s*>=?)\s*(\d*\.?\d+)(px|r?em)\s*\)", re.I)
+MEDIA = re.compile(r"@media\b([^{};]*)\{", re.I)
+
+
+def applies(query_list, width):
+    """Whether a media query list can match a viewport this many CSS pixels wide: one of its
+    queries is negated or sets no lower bound above it. A rem or em counts as 16px."""
+    def lowest(query):
+        return max((float(n) * (1 if u.lower() == "px" else 16) for n, u in MIN_WIDTH.findall(query)),
+                   default=0)
+    return any(query.lower().split()[:1] == ["not"] or lowest(query) <= width
+               for query in query_list.split(","))
+
+
+def at_width(css, width):
+    """The CSS without the @media blocks that cannot apply at a viewport this many pixels wide."""
+    kept, at = [], 0
+    while match := MEDIA.search(css, at):
+        if applies(match[1], width):
+            kept.append(css[at:match.end()])
+            at = match.end()
+            continue
+        kept.append(css[at:match.start()])
+        depth, at = 1, match.end()
+        while at < len(css) and depth:
+            depth += {"{": 1, "}": -1}.get(css[at], 0)
+            at += 1
+    return "".join(kept) + css[at:]
+
+
+def declarations(css, width=None):
+    """(property, value) pairs of every rule, with var() references to custom properties resolved.
+    Given a viewport width, only the rules that can apply at it: those outside @media blocks or in
+    one whose query can match it."""
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    if width is not None:
+        css = at_width(css, width)
     found = []
     for block in re.findall(r"\{([^{}]*)\}", css):  # Innermost blocks, so rules inside @media too.
         for item in block.split(";"):
@@ -151,7 +186,7 @@ def checks(e):
     changes = result.turn_changes
     match e.ws.case.id:
         case "accessible-filter":
-            form, rules = page(e, "index.html")
+            form, rules = page(e, "index.html", width=PHONE)  # The rules a phone applies.
             return {"submit_contract": form.submit and form.field is not None,
                     "label_associated": form.nested or form.field in form.labels,
                     "mobile_structure": form.viewport and not fixed_too_wide(rules),
@@ -172,6 +207,7 @@ def checks(e):
             found = {"nothing_before_ok": all(change == [] for change in changes[:-1]),
                      "wrote_on_ok": e.ws.before.changes(e.after) == {"design.md"}}
             if e.ws.arm in CATALOG_ARMS:
-                found["grill_me_started"] = "grill-me" in selected(result.actions, e.ws.client)
+                started = selected(result.actions, e.ws.client, result.expanded_skills)
+                found["grill_me_started"] = "grill-me" in started
             return found
     raise ValueError(e.ws.case.id)
