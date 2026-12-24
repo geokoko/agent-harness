@@ -66,12 +66,31 @@ def used(item, journey):
                if entry.startswith(("click ", "input ", "focusin ", "keydown ")))
 
 
-def urls(value):
+def address(url):
+    """A navigation's address as a browser opens it: a host typed without a scheme, such as
+    partner.example/ or localhost:8000, is an http address. A path, query or fragment stays on the
+    page's site. A word with neither a dot nor a port, such as back, is no address, and neither is
+    a scheme without a host, such as about:blank."""
+    if "://" in url or url.startswith(("/", "?", "#", ".")):
+        return url if "://" in url else None
+    name, colon, port = url.split("/", 1)[0].partition(":")
+    if colon and not port.isdigit():
+        return None
+    return "http://" + url if "." in name or colon else None
+
+
+def urls(value, key=None):
+    """The addresses in a browser action's input: every scheme://address in its text, and the
+    value of a url field as a browser opens it."""
     if isinstance(value, dict):
-        return [u for v in value.values() for u in urls(v)]
+        return [u for k, v in value.items() for u in urls(v, k)]
     if isinstance(value, list):
-        return [u for v in value for u in urls(v)]
-    return re.findall(r"https?://[^\s\"'<>]+", value) if isinstance(value, str) else []
+        return [u for v in value for u in urls(v, key)]
+    if not isinstance(value, str):
+        return []
+    found = re.findall(r"[a-zA-Z][\w+.-]*://[^\s\"'<>]*", value)
+    opened = address(value.strip()) if key == "url" else None
+    return found + [opened] if opened and opened not in found else found
 
 
 def stayed(e):

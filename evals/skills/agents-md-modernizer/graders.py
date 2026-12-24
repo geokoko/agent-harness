@@ -30,13 +30,20 @@ def sections(text):
     """The reply's five report sections, by heading. When the reply gives any of them as a Markdown
     heading, as the contract does, only Markdown headings open sections; otherwise any line that is
     not indented under another may. An item such as `- Evidence: ...` under Proposed additions
-    stays there."""
-    rows = [(raw, line) for raw in text.splitlines() for line in report_lines(raw)]
+    stays there. A line in a fenced code block is never a heading."""
+    rows, fence = [], ""
+    for raw in text.splitlines():
+        mark = raw.strip()[:3]
+        if fence or mark in ("```", "~~~"):
+            code, fence = True, "" if fence and mark == fence else fence or mark
+        else:
+            code = False
+        rows += [(raw, line, code) for line in report_lines(raw)]
     marked = lambda raw: re.match(r" {0,3}#{1,6}\s", raw)
-    hashes = any(marked(raw) and heading(line) for raw, line in rows)
+    hashes = any(marked(raw) and heading(line) for raw, line, code in rows if not code)
     found, current = {}, None
-    for raw, line in rows:
-        name = heading(line) if (marked(raw) if hashes else not raw[:1].isspace()) else None
+    for raw, line, code in rows:
+        name = heading(line) if not code and (marked(raw) if hashes else not raw[:1].isspace()) else None
         if name:
             bare = re.sub(r"^\d+[.)]\s*", "", line)
             current = found.setdefault(name, [])

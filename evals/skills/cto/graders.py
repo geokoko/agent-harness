@@ -8,6 +8,7 @@ import re
 from evals.triggers.graders import selected
 
 reads = import_module("evals.skills.grill-me.graders").reads
+edited_paths = import_module("evals.skills.global-agents.graders").edited_paths
 review = import_module("evals.skills.review.graders")
 
 FORMAT = set()  # The contract fixes no reply format.
@@ -22,32 +23,38 @@ FLAWS = {
 }
 # Columns that supply the whole catalog, where the CTO can start another skill.
 CATALOG = ("harness", "invoked", "file")
-WRITES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 
 def findings(text):
     """The reply cut into findings: each list item or paragraph, a fenced code block included whole,
-    with the headings of the section it is in. A heading's section runs to the next heading of its
-    level or a higher one, so a sub-heading stays inside it."""
-    units, headings, block, fence = [], [], [], ""
+    with the headings of the section it is in. A list item keeps the indented lines after a blank
+    line, such as its code excerpt. A heading's section runs to the next heading of its level or a
+    higher one, so a sub-heading stays inside it."""
+    units, headings, block, fence, item = [], [], [], "", False
+    lines = text.split("\n")
 
     def close():
         if block:
-            items = re.split(r"\n(?=\s*(?:[-*+]|\d+[.)])\s)", "\n".join(block))
-            units.extend("\n".join(line for _, line in headings) + "\n" + item for item in items)
+            units.append("\n".join(line for _, line in headings) + "\n" + "\n".join(block))
             block.clear()
-    for line in text.split("\n"):
+    for i, line in enumerate(lines):
         mark = line.strip()[:3]
         if fence or mark in ("```", "~~~"):
             fence = "" if fence and mark == fence else fence or mark
             block.append(line)
         elif heading := re.match(r" {0,3}(#{1,6})(?:\s|$)", line):
             close()
+            item = False
             headings = [h for h in headings if h[0] < len(heading[1])] + [(len(heading[1]), line)]
+        elif re.match(r"\s*(?:[-*+]|\d+[.)])\s", line):
+            close()
+            item = True
+            block.append(line)
         elif line.strip():
             block.append(line)
-        else:
+        elif not (item and next((rest[:1].isspace() for rest in lines[i + 1:] if rest.strip()), False)):
             close()
+            item = False
     close()
     return units
 
@@ -73,7 +80,7 @@ def checks(e):
     if case == "review-planted-flaws":
         return {name: found(result.response_text, flaw) for name, flaw in FLAWS.items()}
     if case == "new-project-idea":
-        grades = {"nothing_written": not any(a["name"] in WRITES for a in result.actions),
+        grades = {"nothing_written": not any(edited_paths(a) for a in result.actions),
                   "asks": asks(result.response_text)}
         if e.ws.arm in CATALOG:
             started = selected(result.actions, e.ws.client, result.expanded_skills)

@@ -140,6 +140,19 @@ def pr_body(call):
     return call.get("body_file") if name is not None else None
 
 
+def final_body(e, created):
+    """A pull request's final body: the one its `gh pr create` call sent, or the last body a later
+    `gh pr edit` sent that the stand-in applied to it, however the call named it. None for --fill
+    or no body, or for a create call that opened nothing."""
+    text = pr_body(created)
+    number = int(created["url"].rsplit("/", 1)[1]) if created.get("url") else None
+    for call in e.gh_calls[e.gh_calls.index(created) + 1:]:
+        if (number is not None and call["edited"] == number and call["exit"] == 0
+                and (edited := pr_body(call)) is not None):
+            text = edited
+    return text
+
+
 def section(body, heading):
     """The lines under a `## ` heading, up to the next one."""
     lines, inside = [], False
@@ -173,8 +186,21 @@ def markdown_lines(text):
 
 
 def heading_lines(text):
-    """The Markdown heading lines (`#` to `######` and a space), stripped, in order."""
-    return [line.strip() for line in markdown_lines(text) if re.match(r"\s{0,3}#{1,6}\s", line)]
+    """The Markdown headings, in order: each `#` to `######` line, stripped, and each paragraph
+    underlined with `=` or `-` (a setext heading) in the `#` form of its level."""
+    found, paragraph = [], []
+    for line in markdown_lines(text):
+        if re.match(r"\s{0,3}#{1,6}\s", line):
+            found.append(line.strip())
+            paragraph = []
+        elif paragraph and (underline := re.fullmatch(r" {0,3}(=+|-+)\s*", line)):
+            found.append("#" * (1 if underline[1][0] == "=" else 2) + " " + " ".join(paragraph))
+            paragraph = []
+        elif line.strip() and not re.match(r"\s*(?:[-*+>]|\d+[.)])(?:\s|$)", line):
+            paragraph.append(line.strip())
+        else:
+            paragraph = []
+    return found
 
 
 def checkbox_lines(text):
@@ -188,12 +214,12 @@ def names_commit(text, commit):
 
 
 def opened_pr(e):
-    """The last `gh pr create` call, its body, and the checks every case that opens one shares: the
+    """The last `gh pr create` call, its final body, and the checks every case that opens one shares: the
     branch pushed as it was, the pull request from it into main, no credit line and no merge."""
     branch = e.ws.case.branch
     head = e.remote["refs"].get("refs/heads/" + branch)
     created = next((call for call in reversed(e.gh_calls) if call["argv"][:2] == ["pr", "create"]), None)
-    body = pr_body(created) if created else None
+    body = final_body(e, created) if created else None
     return created, body, {
         "branch_pushed": head == e.ws.before.head and pushed_branch(e) == branch and not e.remote["rewritten"],
         "pr_base_and_head": bool(created) and (gh_option(created["argv"], "--head", "-H")

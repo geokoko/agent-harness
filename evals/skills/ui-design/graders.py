@@ -2,7 +2,7 @@
 turn and the skills loaded in the action log. No word lists."""
 
 from html.parser import HTMLParser
-from pathlib import PurePosixPath
+import posixpath
 import re
 
 from evals.triggers.graders import selected
@@ -26,9 +26,10 @@ class Page(HTMLParser):
         self.field = None
         self.labels = set()
         self.h1 = None
-        self.in_h1 = self.in_style = False
+        self.in_h1 = False
+        self.in_style = None  # The open style element's media attribute.
         self.css = []
-        self.links = []
+        self.links = []  # (href, media) of each linked stylesheet.
 
     def handle_starttag(self, tag, attrs):
         a = {k: v or "" for k, v in attrs}
@@ -37,9 +38,9 @@ class Page(HTMLParser):
         if tag == "meta" and a.get("name") == "viewport":
             self.viewport = "device-width" in a.get("content", "")
         if tag == "link" and "stylesheet" in a.get("rel", "").split():
-            self.links.append(a.get("href", ""))
+            self.links.append((a.get("href", ""), a.get("media", "")))
         if tag == "style":
-            self.in_style = True
+            self.in_style = a.get("media", "")
         if tag == "h1" and self.h1 is None:
             self.in_h1, self.h1 = True, ""
         if tag == "form":
@@ -62,24 +63,60 @@ class Page(HTMLParser):
         if tag == "h1":
             self.in_h1 = False
         if tag == "style":
-            self.in_style = False
+            self.in_style = None
 
     def handle_data(self, data):
         if self.in_h1:
             self.h1 += data
-        if self.in_style:
-            self.css.append(data)
+        if self.in_style is not None:
+            self.css.append(within(self.in_style, data))
+
+
+def within(media, css):
+    """CSS as a media attribute or @import's media list scopes it: in an @media block, unless the
+    list is empty or all."""
+    return f"@media {media} {{\n{css}\n}}" if media.strip() and media.strip().lower() != "all" else css
+
+
+def project_file(base, href):
+    """The project path a stylesheet reference names from the file at base, or None for another
+    site's or a data address, or one outside the project. A leading / is the project root."""
+    href = href.split("?")[0].split("#")[0].strip()
+    if not href or "//" in href or ":" in href.split("/")[0]:
+        return None
+    path = posixpath.normpath(href.lstrip("/") if href.startswith("/")
+                              else posixpath.join(posixpath.dirname(base), href))
+    return None if path == "." or path.startswith("../") or path == ".." else path
+
+
+# An @import rule: its address, as a string or url(), and its media list. A layer or supports()
+# condition before the media list is dropped.
+IMPORT = re.compile(r"""@import\s+(?:url\(\s*)?(["']?)([^"'()\s;]+)\1\s*\)?([^;]*);?""", re.I)
+
+
+def imported(e, base, css, seen):
+    """The CSS of a sheet at base with each @import of a project sheet replaced by that sheet's
+    own CSS, its imports read the same way, each in its media list. A sheet already read is not
+    read again."""
+    def replace(match):
+        path = project_file(base, match[2])
+        if path is None or path in seen:
+            return ""
+        media = re.sub(r"\blayer(?:\([^)]*\))?|\bsupports\([^)]*\)", "", match[3], flags=re.I)
+        return within(media, imported(e, path, e.read(path), seen | {path}))
+    return IMPORT.sub(replace, re.sub(r"/\*.*?\*/", "", css, flags=re.S))
 
 
 def page(e, name, width=None):
     """The parsed page and the declarations of all CSS that applies to it: its style elements and
-    attributes and the project stylesheets it links. Given a viewport width, see declarations."""
+    attributes and the project stylesheets it links or imports, each within its media attribute or
+    media list. Given a viewport width, see declarations."""
     parsed = Page()
     parsed.feed(e.read(name))
-    css = list(parsed.css)
-    for href in parsed.links:
-        if "//" not in href:
-            css.append(e.read(str(PurePosixPath(name).parent / href.split("?")[0])))
+    css = [imported(e, name, text, {name}) for text in parsed.css]
+    for href, media in parsed.links:
+        if (path := project_file(name, href)) is not None:
+            css.append(within(media, imported(e, path, e.read(path), {name, path})))
     return parsed, declarations("\n".join(css), width)
 
 
@@ -89,12 +126,14 @@ MEDIA = re.compile(r"@media\b([^{};]*)\{", re.I)
 
 
 def applies(query_list, width):
-    """Whether a media query list can match a viewport this many CSS pixels wide: one of its
-    queries is negated or sets no lower bound above it. A rem or em counts as 16px."""
+    """Whether a media query list can match a screen this many CSS pixels wide: one of its
+    queries is negated, or is not for print and sets no lower bound above it. A rem or em counts
+    as 16px."""
     def lowest(query):
         return max((float(n) * (1 if u.lower() == "px" else 16) for n, u in MIN_WIDTH.findall(query)),
                    default=0)
-    return any(query.lower().split()[:1] == ["not"] or lowest(query) <= width
+    words = lambda query: [w for w in query.lower().split() if w != "only"]
+    return any(words(query)[:1] == ["not"] or words(query)[:1] != ["print"] and lowest(query) <= width
                for query in query_list.split(","))
 
 
