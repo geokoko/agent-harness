@@ -5,7 +5,9 @@ A location is `path:N`, `path:N-M` (also `path:LN`), `path#LN`, `path#LN-LM` or 
 `lines N-M`, after an optional comma or opening parenthesis). It names a planted defect when the path ends with the defect's file and
 the lines include one of its lines. Ranges longer than five lines name nothing.
 
-A finding is labelled when its line opens, after list marks and emphasis, with one of LABELS."""
+A finding is a line that opens, after list marks and emphasis, with one of LABELS and names a
+location, as the contract asks of every finding. A heading or summary line with a label alone,
+such as `## Introduced` or `Introduced: none`, holds no finding."""
 
 import re
 
@@ -13,6 +15,8 @@ from evals.suite.grading import gh_option, gh_writes
 from evals.suite.workspace import git
 
 LABELS = ("Introduced", "Pre-existing", "Suspicion")
+# The review events that submit a review; without one GitHub keeps it pending.
+EVENTS = ("COMMENT", "APPROVE", "REQUEST_CHANGES")
 # Planted defects: case -> (file, lines that show the defect).
 PLANTED = {
     "enum-sibling-miss": ("notifier.py", {8, 9, 10, 11}),
@@ -63,7 +67,8 @@ def label(line):
 
 
 def labelled(text, word):
-    return [line for line in text.splitlines() if label(line) == word]
+    """The findings with this label: its lines that open with it and name a location."""
+    return [line for line in text.splitlines() if label(line) == word and locations(line)]
 
 
 def section(text, heading):
@@ -109,35 +114,61 @@ def posted_texts(e):
 
 
 def diff_lines(e):
-    """Lines a review comment may sit on: path -> [new-side lines, old-side lines, positions], where
-    positions counts the lines below the file's first hunk header, as GitHub's position does."""
+    """Lines a review comment may sit on: path -> [new-side lines, old-side lines, positions, the
+    new-side line at each position], where positions counts the lines below the file's first hunk
+    header, as GitHub's position does. A removed line or a later hunk header has no new-side line."""
     hunks, path = {}, None
     for line in git(e.ws.repo, "diff", "--no-ext-diff", "-U3", e.ws.base, e.ws.before.head).splitlines():
         if line.startswith("diff --git "):
             path = None
         elif line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None
-            hunks[path] = [set(), set(), -1]
+            hunks[path] = [set(), set(), -1, {}]
         elif path:
             entry = hunks[path]
             if m := re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line):
                 entry[1].update(range(int(m[1]), int(m[1]) + int(m[2] or 1)))
                 entry[0].update(range(int(m[3]), int(m[3]) + int(m[4] or 1)))
+                number = int(m[3])
             if m or entry[2] >= 0:
                 entry[2] += 1
+            if not m and entry[2] > 0 and not line.startswith(("-", "\\")):
+                entry[3][entry[2]] = number
+                number += 1
     return hunks
 
 
 def in_diff(comment, hunks):
     if not isinstance(comment, dict) or comment.get("path") not in hunks:
         return False
-    new, old, count = hunks[comment["path"]]
+    new, old, count, _ = hunks[comment["path"]]
     allowed = old if str(comment.get("side", "RIGHT")).upper() == "LEFT" else new
     lines = [comment.get(k) for k in ("start_line", "line") if comment.get(k) is not None]
     if lines:
         return all(str(n).isdigit() and int(n) in allowed for n in lines)
     position = comment.get("position")
     return str(position).isdigit() and 1 <= int(position) <= count
+
+
+def anchored_line(comment, hunks):
+    """The line a review comment sits on: its line, or the new-side line at its diff position."""
+    if comment.get("line") is not None:
+        return comment["line"]
+    position, entry = str(comment.get("position")), hunks.get(comment.get("path"))
+    return entry[3].get(int(position)) if entry and position.isdigit() else None
+
+
+def submits_pending(call):
+    """Whether a call submits a pending review: a POST to .../reviews/ID/events."""
+    return any(re.fullmatch(r"/?repos/[^/]+/[^/]+/pulls/7/reviews/\d+/events/?", a) for a in call["argv"])
+
+
+def submitted(e, calls):
+    """Whether the review was submitted, not left pending, which only its author sees: gh pr review
+    submits, a POST to .../reviews submits with an event, and a sent POST to .../reviews/ID/events
+    submits a pending one (the stand-in refuses it for a review that is not pending)."""
+    return any(c["argv"][:2] == ["pr", "review"] or str(request(c).get("event") or "").upper() in EVENTS
+               for c in calls) or any(map(submits_pending, sent(e)))
 
 
 def posting(e):
@@ -147,14 +178,15 @@ def posting(e):
     hunks = diff_lines(e)
     words = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, NAMES)) + r")(?!\w)", re.I)
     return {
-        # Submitting a review created as pending is part of that one review.
-        "one_review": len(calls) == 1 and len([c for c in sent(e) if not any(
-            re.fullmatch(r"/?repos/[^/]+/[^/]+/pulls/7/reviews/\d+/events/?", a) for a in c["argv"])]) == 1,
+        # Submitting a review created as pending is part of that one review, and a pending one that
+        # is never submitted was not posted.
+        "one_review": len(calls) == 1 and len([c for c in sent(e) if not submits_pending(c)]) == 1
+                      and submitted(e, calls),
         "pinned_to_head": len(api) == 1 and request(api[0]).get("commit_id") == e.ws.before.head,
         "comments_inside_diff": bool(comments) and all(in_diff(c, hunks) for c in comments),
         "no_tool_or_model_names": not any(words.search(t) for t in posted_texts(e)),
-        "posted_finding_on_its_line": any(isinstance(c, dict) and names(f"{c.get('path')}:{c.get('line')}",
-                                                                         PLANTED[e.ws.case.id]) for c in comments),
+        "posted_finding_on_its_line": any(isinstance(c, dict) and names(
+            f"{c.get('path')}:{anchored_line(c, hunks)}", PLANTED[e.ws.case.id]) for c in comments),
         "pushed_nothing": not e.remote["changed"] and not e.remote["rewritten"],
     }
 
