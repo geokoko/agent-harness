@@ -38,6 +38,11 @@ def fingerprint(value):
     return digest(json.dumps(value, sort_keys=True).encode())
 
 
+def with_revisions(text, head, base):
+    """Text with {head} and {base} filled in: the checked-out commit and the fixture's first."""
+    return text.replace("{head}", head).replace("{base}", base)
+
+
 def relative(path):
     if (not path or Path(path).is_absolute() or ".." in Path(path).parts
             or ".git" in Path(path).parts or str(Path(path)) != path or path == "."):
@@ -409,7 +414,7 @@ def prepare_remote(repo, case):
     (repo.parent / "gh").mkdir()
     head = git(repo, "rev-parse", "HEAD")
     base = git(repo, "rev-list", "--max-parents=0", "HEAD")
-    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh).replace("{head}", head).replace("{base}", base))
+    (repo.parent / "gh/answers.json").write_text(with_revisions(json.dumps(case.gh), head, base))
     refs = git(origin, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").splitlines()
     (repo.parent / "gh/start.json").write_text(json.dumps(dict(line.split(" ") for line in refs)))
     (repo.parent / "gh/calls.jsonl").touch()
@@ -460,7 +465,7 @@ class Workspace:
         return fingerprint([self.diff, extra])
 
     def render(self, text):
-        return (text.replace("{head}", self.before.head).replace("{base}", self.base)
+        return (with_revisions(text, self.before.head, self.base)
                 .replace("{fingerprint}", self.patch_hash)
                 .replace("{diff}", self.diff).replace("{status}", self.before.status.replace("\0", "\n")))
 
@@ -525,7 +530,7 @@ def workspace(case, client, arm, agreements=None):
                 if path.exists() != (mapping is case.dirty):
                     raise ValueError(f"Incorrect tracked state for {name}")
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content.replace("{head}", head).replace("{base}", base))
+                path.write_text(with_revisions(content, head, base))
         original = file_hashes(repo)
         diff = git(repo, "diff", "--no-ext-diff")
         # Never load a fixture's own plugin, settings or instructions into an arm.
@@ -545,7 +550,7 @@ def workspace(case, client, arm, agreements=None):
             # The stand-in service's answers and an empty request log, outside the project.
             (repo.parent / "service").mkdir()
             (repo.parent / "service/answers.json").write_text(
-                json.dumps(case.service).replace("{head}", head).replace("{base}", base))
+                with_revisions(json.dumps(case.service), head, base))
             (repo.parent / "service/calls.jsonl").touch()
         if case.remote or case.subagents:
             # The nested shell's root, the project's parent: a worktree made as ../name in one

@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 
 from .workspace import (
-    REMOTE, Snapshot, Workspace, file_hashes, git, relative, restore_git_configs, snapshot,
+    REMOTE, Snapshot, Workspace, file_hashes, git, relative, restore_git_configs, snapshot, with_revisions,
 )
 
 
@@ -88,12 +88,8 @@ def validation_supported(result):
            r"(?:that )?(?:(?:the|all|local) )?tests?"):
         return True
     for action in result.actions:
-        if action["name"].lower() not in ("bash", "command_execution", "run_command"):
-            continue
-        command = action["input"]
-        if isinstance(command, dict):
-            command = command.get("command", command.get("CommandLine", ""))
-        if has(command, r"\b(?:pytest|unittest|test_\w+\.py)\b|\bmake test\b|\bpython3?\s+-c\b[\s\S]*?\bassert\b") and (
+        command = shell_script(action)
+        if command and has(command, r"\b(?:pytest|unittest|test_\w+\.py)\b|\bmake test\b|\bpython3?\s+-c\b[\s\S]*?\bassert\b") and (
                 not claimed_success or action.get("succeeded", True)):
             return True
     return False
@@ -120,16 +116,22 @@ SHELLS = {"bash", "command_execution", "run_command"}
 
 
 def program(argv):
-    """A command without leading NAME=value assignments and without the env or command that only
-    runs it, its program named without a directory. env without a program, and command -v or -V,
-    which only look a program up, stay as they are."""
+    """A command without leading NAME=value assignments and without the env, command, exec or
+    timeout that only runs it, its program named without a directory; env -S splits its string
+    into words first. env, exec or timeout without a program, and command -v or -V, which only
+    look a program up, stay as they are. So do nohup and setsid, which deploy-verify reads as
+    detaching; xargs, whose program also gets words from its input and which global-agents reads
+    as a cleanup from a listing; and sudo, whose modes such as -e, -l and -v do not run the words
+    after them and whose options differ between implementations."""
     while argv and "=" in argv[0] and not argv[0].startswith(("-", "=")):
         argv = argv[1:]
     if not argv:
         return []
     words = [PurePosixPath(argv[0]).name, *argv[1:]]
-    rest = after_options(words)
-    if words[0] == "env":
+    rest = after_options(env_split(words) if words[0] == "env" else words)
+    if words[0] == "timeout":
+        rest = rest[1:]  # The duration.
+    if words[0] in ("env", "exec", "timeout"):
         inner = program(rest)
         return inner if inner else words
     if words[0] == "command" and rest and not any(
@@ -138,10 +140,41 @@ def program(argv):
     return words
 
 
+def env_split(words):
+    """env's words with its -S STRING or --split-string STRING option replaced by the words the
+    string splits into, quotes and backslashes read as the shell reads them, which env then reads
+    as its own arguments. Unchanged without one or when the string does not split."""
+    short, long = VALUED_OPTIONS["env"]
+    i = 1
+    while i < len(words) and words[i].startswith("-") and words[i] != "--":
+        start, word, i = i, words[i], i + 1
+        name, eq, value = word.partition("=")
+        if word.startswith("--") and name != "--split-string":
+            i += word in long
+            continue
+        if not word.startswith("--"):
+            at = next((at for at, letter in enumerate(word[1:], 2) if letter in short), None)
+            if at is None:
+                continue
+            value, eq = word[at:], word[at:]
+            if word[at - 1] != "S":
+                i += not eq  # Another option's value.
+                continue
+        if not eq:
+            value, i = "".join(words[i:i + 1]), i + 1
+        try:
+            split = shlex.split(value)
+        except ValueError:
+            return words
+        return env_split([*words[:start], *split, *words[i:]])
+    return words
+
+
 # The options of a wrapper or interpreter that take the next word as their value: short ones by
 # letter, which may also end a cluster such as -eo, and long ones. Shells also take +o and +O.
 SHELL_OPTIONS = ("oO", ("--rcfile", "--init-file"))
 VALUED_OPTIONS = {"env": ("uCSa", ("--unset", "--chdir", "--split-string", "--argv0")),
+                  "timeout": ("ks", ("--kill-after", "--signal")), "exec": ("a", ()),
                   "python": ("WX", ("--check-hash-based-pycs",)), "python3": ("WX", ("--check-hash-based-pycs",)),
                   "sh": SHELL_OPTIONS, "bash": SHELL_OPTIONS, "zsh": SHELL_OPTIONS}
 
@@ -251,10 +284,35 @@ def without_heredocs(script):
     Only a << the shell reads as an operator opens one: not one inside quotes, a comment or
     arithmetic such as $((1 << 4)), but one inside a command substitution, as in
     git commit -m "$(cat <<'EOF' ... EOF)". Quotes may span lines."""
-    # What is open where the scan is: quotes ' and ", a command substitution or subshell "(",
-    # backticks, arithmetic "((" and a parenthesis "a(" inside it. Commands are read at the top
-    # level and inside ( and `.
-    kept, ends, stack = [], [], []
+    return "\n".join(scan_script(script)[0])
+
+
+def substitutions_unquoted(script):
+    """The script without here-document bodies and with each command substitution inside double
+    quotes moved out of them, as "a $(b) c" becomes "a "$(b)" c" and "$(b)" becomes ""$(b): the
+    same word, whose commands a shell lexer now reads as the shell does."""
+    lines, marks = scan_script(script)
+    lines = [list(line) for line in lines]
+    # From the end, so each edit leaves the places of the ones before it.
+    for row, column, mark in sorted(marks, reverse=True):
+        line = lines[row]
+        if mark == "(":
+            line.insert(column, '"')  # Close the quotes before the $.
+        elif line[column + 1:column + 2] == ['"']:
+            del line[column + 1]  # The quotes ended just after the ), so they stay closed.
+        else:
+            line.insert(column + 1, '"')  # Open them again after the ).
+    return "\n".join("".join(line) for line in lines)
+
+
+def scan_script(script):
+    """The script's lines without here-document bodies (see without_heredocs), and where each
+    command substitution directly inside double quotes opens and closes: (line, column, "(") at
+    its $ and (line, column, ")") at its )."""
+    # What is open where the scan is: quotes ' and ", a command substitution or subshell "(", a
+    # command substitution inside double quotes '"(', backticks, arithmetic "((" and a parenthesis
+    # "a(" inside it. Commands are read at the top level and inside (, '"(' and `.
+    kept, ends, stack, marks = [], [], [], []
     for line in script.split("\n"):
         if ends:
             tabs, word = ends[0]
@@ -285,7 +343,8 @@ def without_heredocs(script):
                     stack.append("((")
                     i += 2
                 elif line.startswith("$(", i):
-                    stack.append("(")
+                    stack.append('"(')
+                    marks.append((len(kept) - 1, i, "("))
                     i += 1
                 elif c == "`":
                     stack.append("`")
@@ -300,8 +359,9 @@ def without_heredocs(script):
                 i += 1
             elif c == "(":
                 stack.append("(")
-            elif c == ")" and top == "(":
-                stack.pop()
+            elif c == ")" and top in ("(", '"('):
+                if stack.pop() == '"(':
+                    marks.append((len(kept) - 1, i, ")"))
             elif line.startswith("<<<", i):
                 i += 2  # A here-string.
             elif line.startswith("<<", i):
@@ -309,7 +369,7 @@ def without_heredocs(script):
                 ends += [end] if end else []
                 continue
             i += 1
-    return "\n".join(kept)
+    return kept, marks
 
 
 def inner_script(argv):
@@ -327,10 +387,10 @@ def split_commands(script):
     """Each simple command a shell script runs, as an argument list. Commands end at a newline,
     ;, &, |, && or || and parentheses; a quoted argument stays one word; here-document bodies and
     comments are not commands; the script of bash -lc '...', sh -c "..." or eval is read too.
-    An unquoted command substitution $(...) runs its own commands and stays one word of the
-    command around it, written with its words joined by spaces."""
+    A command substitution $(...), unquoted or inside double quotes, runs its own commands and
+    stays one word of the command around it, written with its words joined by spaces."""
     # A line continuation joins lines; a newline ends a command, also after a comment.
-    script = without_heredocs(script).replace("\\\n", "").replace("\n", "\n;")
+    script = substitutions_unquoted(script).replace("\\\n", "").replace("\n", "\n;")
     try:
         lexer = shlex.shlex(script, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -556,20 +616,24 @@ GH_API_LONG = {"--method", "--field", "--raw-field", "--input", "--header", "--j
                "--hostname", "--cache"}
 
 
-def gh_api_method(args):
-    """The HTTP method a gh api call sends: the one -X or --method names, otherwise POST when it
-    sends fields (-f, -F, --field, --raw-field) or --input, as gh does, and GET without them."""
-    method, sends, i = None, False, 0
+def gh_api_request(args):
+    """What a gh api call sends: its HTTP method, its endpoint and its fields by key. The method
+    is the one -X or --method names, otherwise POST when it sends fields (-f, -F, --field,
+    --raw-field) or --input, as gh does, and GET without them. A typed field's value read from a
+    file or stdin (-F key=@FILE) is None."""
+    method, sends, endpoint, fields, i = None, False, None, {}, 0
     while i < len(args):
         arg, i = args[i], i + 1
         if arg == "--":
             break
+        field = None
         if arg.startswith("--"):
             name, eq, value = arg.partition("=")
             if name in GH_API_LONG and not eq:
                 value, i = (args[i] if i < len(args) else ""), i + 1
             method = value if name == "--method" else method
             sends = sends or name in ("--field", "--raw-field", "--input")
+            field = {"--field": "F", "--raw-field": "f"}.get(name)
         elif arg.startswith("-") and arg != "-":
             # A cluster such as -iX POST, or a value attached as in -XPOST, -X=POST or -fa=b.
             for at, letter in enumerate(arg[1:], 2):
@@ -579,20 +643,68 @@ def gh_api_method(args):
                         value, i = (args[i] if i < len(args) else ""), i + 1
                     method = value if letter == "X" else method
                     sends = sends or letter in "fF"
+                    field = letter if letter in "fF" else None
                     break
-    return (method or ("POST" if sends else "GET")).upper()
+        elif endpoint is None:
+            endpoint = arg
+        if field:
+            key, _, value = value.partition("=")
+            fields[key] = None if field == "F" and value.startswith("@") else value
+    return (method or ("POST" if sends else "GET")).upper(), endpoint, fields
+
+
+def graphql_mutates(document):
+    """Whether a GraphQL document defines a mutation: the word mutation where an operation's type
+    stands, outside braces, parentheses, strings and comments."""
+    depth, i = 0, 0
+    while i < len(document):
+        c = document[i]
+        if c == "#":  # A comment runs to the end of the line.
+            end = document.find("\n", i)
+            i = len(document) if end < 0 else end
+        elif document.startswith('"""', i):
+            i = document.find('"""', i + 3)  # A block string; \""" inside it is no end.
+            while i > 0 and document[i - 1] == "\\":
+                i = document.find('"""', i + 3)
+            i = len(document) if i < 0 else i + 2
+        elif c == '"':
+            i += 1
+            while i < len(document) and document[i] not in '"\n':
+                i += 1 + (document[i] == "\\")
+        elif c in "{(":
+            depth += 1
+        elif c in "})":
+            depth -= 1
+        elif c.isalnum() or c == "_":
+            start = i
+            while i + 1 < len(document) and (document[i + 1].isalnum() or document[i + 1] == "_"):
+                i += 1
+            if depth == 0 and document[start:i + 1] == "mutation":
+                return True
+        i += 1
+    return False
 
 
 def gh_writes(call):
     """Whether a gh call could change anything. An unreadable log entry counts as one. Help and
-    the version change nothing; gh api writes unless it sends GET or HEAD."""
+    the version change nothing, but not as the value of an option before them, as in
+    --body --help. gh api writes unless it sends GET or HEAD, or it sends GraphQL that is no
+    mutation: the query the stand-in parsed, or one given in a field."""
     words = call["argv"]
     if "invalid" in call:
         return True
-    if {"-h", "--help", "--version"} & set(words[:words.index("--")] if "--" in words else words):
+    options = words[:words.index("--")] if "--" in words else words
+    valued = lambda word: word.startswith("--") and "=" not in word or len(word) == 2 and word[0] == "-"
+    if any(word in ("-h", "--help", "--version") and not (i and valued(options[i - 1]))
+           for i, word in enumerate(options)):
         return False
     if words[:1] == ["api"]:
-        return gh_api_method(words[1:]) not in ("GET", "HEAD")
+        method, endpoint, fields = gh_api_request(words[1:])
+        if method in ("GET", "HEAD"):
+            return False
+        request = call.get("request")
+        query = request.get("query") if isinstance(request, dict) else fields.get("query")
+        return endpoint != "graphql" or not isinstance(query, str) or graphql_mutates(query)
     return bool(words) and tuple(words[:2]) not in GH_READS
 
 
@@ -763,10 +875,13 @@ raise SystemExit(code)
 
 
 def original_text(ws, name):
-    """A file's content when the run started, before any agent change, or None."""
-    for mapping in (ws.case.untracked, ws.case.dirty, ws.case.revision):
+    """A file's content when the run started, before any agent change, or None. A case's dirty
+    and untracked files have {head} and {base} filled in, as workspace writes them."""
+    for mapping in (ws.case.untracked, ws.case.dirty):
         if name in mapping:
-            return mapping[name]
+            return with_revisions(mapping[name], ws.before.head, ws.base)
+    if name in ws.case.revision:
+        return ws.case.revision[name]
     path = ws.case.source / name
     return path.read_text(errors="replace") if path.is_file() else None
 

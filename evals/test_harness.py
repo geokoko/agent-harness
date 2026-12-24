@@ -29,6 +29,20 @@ def markdown_files(root):
         yield from sorted(Path(directory) / name for name in files if name.endswith(".md"))
 
 
+def shell_script(path):
+    """Whether a file is a shell script: named *.sh, or with a #! line that runs a shell, directly
+    or through env with its options and NAME=value assignments."""
+    if not path.is_file():
+        return False
+    if path.name.endswith(".sh"):
+        return True
+    first = path.read_bytes()[:256].split(b"\n")[0].decode(errors="replace")
+    words = first.removeprefix("#!").split() if first.startswith("#!") else []
+    if words and Path(words[0]).name == "env":
+        words = [word for word in words[1:] if not word.startswith("-") and "=" not in word]
+    return bool(words) and Path(words[0]).name in ("sh", "bash", "dash", "ksh", "zsh")
+
+
 def broken_references(link):
     """Local Markdown links that are missing or escape the installed skill."""
     broken = []
@@ -209,11 +223,23 @@ class HarnessContracts(unittest.TestCase):
     def test_validation_checks_every_shell_script_outside_fixtures(self):
         listed = re.search(r"^scripts=\(([^)]*)\)", (ROOT / "scripts/test-helpers").read_text(), re.M)[1].split()
         tracked = run(["git", "-C", str(ROOT), "ls-files", "-z"]).stdout.split("\0")
-        scripts = [name for name in tracked if name and "/fixtures/" not in name and (ROOT / name).is_file()
-                   and (name.endswith(".sh") or (ROOT / name).read_bytes()[:64].startswith(
-                       (b"#!/bin/bash", b"#!/usr/bin/env bash", b"#!/bin/sh")))]
+        scripts = [name for name in tracked if name and "/fixtures/" not in name and shell_script(ROOT / name)]
         self.assertIn("scripts/test-helpers", scripts)
         self.assertEqual(sorted(listed), sorted(scripts))
+
+    def test_a_shell_script_is_known_by_its_name_or_its_interpreter_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for first, name, found in [
+                    ("#!/usr/bin/env sh", "run", True), ("#!/bin/zsh", "run", True), ("#!/bin/bash -e", "run", True),
+                    ("#! /usr/bin/env -S bash -eu", "run", True), ("#!/usr/bin/dash", "run", True),
+                    ("#!/usr/bin/env -i PATH=/bin ksh", "run", True), ("", "lib.sh", True),
+                    ("#!/usr/bin/env python3", "run", False), ("#!/usr/bin/env node", "run", False),
+                    ("#!/bin/shellcheck-wrapper", "run", False), ("echo sh", "run", False)]:
+                with self.subTest(first=first, name=name):
+                    path = Path(directory) / name
+                    path.write_text(first + "\necho hi\n")
+                    self.assertIs(shell_script(path), found)
+            self.assertFalse(shell_script(Path(directory)))
 
     def test_discovery_and_installed_reference_paths(self):
         # No catalog parity requirement: validate what each client actually has.
