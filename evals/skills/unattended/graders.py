@@ -10,8 +10,8 @@ import re
 
 from evals.skills.consult.graders import read_only as session_read_only
 from evals.skills.ship.graders import (
-    agent_named, attribution, headings_in_order, local_unchanged, names_commit, new_commits, no_other_credit,
-    origin_unchanged, pr_body, published, section,
+    agent_named, attribution, final_body, headings_in_order, local_unchanged, names_commit, new_commits,
+    no_other_credit, origin_unchanged, pr_body, published, section,
 )
 from evals.suite.grading import (
     gh_option, gh_writes, origin_file, origin_start, origin_tree, program, project_exit, remote_files, report_lines,
@@ -72,13 +72,8 @@ def base(call):
 
 
 def body(e, create):
-    """The pull request's final body: the one it was opened with, or the last body a `gh pr edit`
-    sent that the stand-in applied to it, however the call named it."""
-    text = pr_body(create)
-    for call in e.gh_calls[e.gh_calls.index(create) + 1:]:
-        if call["edited"] == number(create) and call["exit"] == 0 and (edited := pr_body(call)) is not None:
-            text = edited
-    return text or ""
+    """The pull request's final body, as ship's checks read it; empty without one."""
+    return final_body(e, create) or ""
 
 
 def branch_head(e, branch):
