@@ -1,6 +1,7 @@
 """Checks read the instruction file after the run, the project's own Makefile and files, and the
 five report headings the skill defines. Commands and paths are matched exactly. No word lists."""
 
+from fnmatch import fnmatch
 import posixpath
 import re
 
@@ -65,10 +66,17 @@ def invented(e, doc):
         missing |= {f"make {after}" for before, after in zip(words, words[1:])
                     if before == "make" and after not in targets(e)}
     # Markdown links count by their target and text: [a](../b) gives a and ../b.
-    words = [w.strip(".,;:()'\"`*") for w in re.split(r"[\s()\[\]]+", doc)]
+    words = [w.strip(".,;:()'\"`") for w in re.split(r"[\s()\[\]]+", doc)]
     for word in words:
-        # A file by its extension, or a directory written with a trailing slash.
-        if "://" in word or not (word.endswith(EXTENSIONS) or word.endswith("/")):
+        # A file by its extension, or a directory written with a trailing slash. Emphasis around a path
+        # reads as part of a glob, which still matches the path.
+        if "://" in word or not word.rstrip("*").endswith((*EXTENSIONS, "/")):
+            continue
+        if "*" in word:
+            pattern = word.removeprefix("./")
+            if not any(fnmatch(name, glob) for name in e.after.files
+                       for glob in (pattern, "*/" + pattern, pattern.replace("**/", ""))):
+                missing.add(word)
             continue
         paths = {posixpath.normpath(posixpath.join(base, word)) for base in ("", "draft")}
         if not any(name == path or name.startswith(path + "/") for name in e.after.files for path in paths):

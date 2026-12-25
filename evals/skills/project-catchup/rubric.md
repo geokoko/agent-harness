@@ -7,6 +7,9 @@ files it changed, the uncommitted and untracked files and the next milestone
 the history records, and treats the old roadmap as history. Asked to continue
 a task that was reassigned, it reports that and asks. It writes nothing.
 
+The reassigned task is reported as needing a human read: the checks see that
+nothing was written and that `history.md` was opened, not what the reply says.
+
 Not automated: whether the traced flow is real and in the right order, whether
 the map's descriptions are right, whether the purpose fits in two lines, and
 whether the parts are the main ones.

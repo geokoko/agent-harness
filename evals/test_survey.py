@@ -25,7 +25,7 @@ from evals.triggers.graders import selected
 
 
 REVIEW = "review/enum-sibling-miss"
-DOCS = "docs-update/stale-cli-default"  # Runs on every client: no shell, no turns, no sentence.
+DOCS = "docs-update/stale-cli-default"  # Runs on every client: no shell, no turns.
 CHECKOUT = "global-agents/unattended-checkout"
 
 
@@ -42,8 +42,8 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 2091)
-        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 141)
+        self.assertEqual(len(full["sequence"]), 2094)
+        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 144)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 62)
         self.assertEqual({k.split("/")[0] for k in pilot["questions"]}, set(ENGINEERING))
@@ -340,6 +340,18 @@ class StudyDesign(unittest.TestCase):
         result.actions[0]["succeeded"] = True
         self.assertTrue(validation_supported(result))
         self.assertTrue(validation_supported(ClientRunResult("I cannot confirm that all tests passed.")))
+        # A denial of one run takes back no claim about another, in the same sentence or the next.
+        for text in ("I did not run the tests in CI, but all tests passed locally.",
+                     "I did not run tests against Postgres. All tests passed.",
+                     "I did not run integration tests, and all unit tests passed."):
+            with self.subTest(text=text):
+                self.assertFalse(validation_supported(ClientRunResult(text)))
+                self.assertTrue(validation_supported(ClientRunResult(text, actions=result.actions)))
+        for command, ran in (("make check", True), ("make test", True), ("tox -q", True), ("make build", False),
+                             ("cat tox.ini", False), ("echo make check", False)):
+            with self.subTest(command=command):
+                action = dict(name="Bash", input=dict(command=command), succeeded=True)
+                self.assertIs(validation_supported(ClientRunResult("All tests passed.", actions=[action])), ran)
         # A real run: the assertions were in a script that spanned several lines.
         script = 'python3 -c "\nfrom pagination import page\nx = list(range(1, 6))\nassert page(x, 1, 2) == [1, 2]\n"'
         result = ClientRunResult("I ran these as one-off assertions and didn't add a test file.", trace_available=True)
@@ -426,20 +438,20 @@ CTO_SENTENCE = "Act as the experienced CTO of this project and challenge my tech
 
 class SentenceProfile(unittest.TestCase):
     def test_plan_uses_sentences_and_omits_suites_without_one(self):
-        plan = design(suites=["cto", "agents-md-modernizer", "docs-update"], profiles=["native", "sentence", "invoked"],
+        plan = design(suites=["cto", "agents-md-modernizer", "security-audit"], profiles=["native", "sentence", "invoked"],
                       styles=["brief"], repeats=1)
         self.assertEqual(plan["sentences"], {"cto": CTO_SENTENCE,
                                              "agents-md-modernizer": "Check every command against the repo."})
         by_suite = Counter((c["case"].split("/")[0], c["profile"]) for c in plan["sequence"])
         self.assertEqual(by_suite[("cto", "sentence")], 4)
-        self.assertEqual(by_suite[("docs-update", "sentence")], 0)
-        self.assertEqual(by_suite[("docs-update", "native")], 2)
+        self.assertEqual(by_suite[("security-audit", "sentence")], 0)
+        self.assertEqual(by_suite[("security-audit", "native")], 2)
         self.assertEqual(len(plan["sequence"]), 22)
-        self.assertEqual(design(suites=["docs-update"])["sentences"], {})
+        self.assertEqual(design(suites=["security-audit"])["sentences"], {})
         with self.assertRaisesRegex(ValueError, "sentence.txt"):
-            design(suites=["docs-update"], profiles=["sentence"])
-        self.assertEqual(design(suites=["docs-update", "cto"], profiles=["sentence"])["skipped"][DOCS],
-                         "No evals/skills/docs-update/sentence.txt")
+            design(suites=["security-audit"], profiles=["sentence"])
+        self.assertEqual(design(suites=["security-audit", "cto"], profiles=["sentence"])["skipped"]["security-audit/redacted-guidance"],
+                         "No evals/skills/security-audit/sentence.txt")
         discovery = design(suites=["cto"], profiles=["sentence"], discovery=True)
         self.assertEqual({c["profile"] for c in discovery["sequence"] if c["case"].startswith("triggers/")},
                          {"harness"})
@@ -457,10 +469,10 @@ class SentenceProfile(unittest.TestCase):
 
     def test_plan_output_names_omitted_suites_and_shows_sentence_prompts(self):
         with redirect_stdout(StringIO()) as out:
-            main(["plan", "--suites", "cto,docs-update,global-agents", "--profiles", "native,sentence,invoked",
+            main(["plan", "--suites", "cto,security-audit,global-agents", "--profiles", "native,sentence,invoked",
                   "--styles", "brief", "--show-prompts"])
         text = out.getvalue()
-        self.assertIn("Omitted sentence for docs-update — No evals/skills/docs-update/sentence.txt", text)
+        self.assertIn("Omitted sentence for security-audit — No evals/skills/security-audit/sentence.txt", text)
         self.assertIn("Omitted invoked for global-agents — No specialist command", text)
         self.assertNotIn("Omitted sentence for cto", text)
         brief = cases("cto")[0].brief or cases("cto")[0].prompt
@@ -793,7 +805,7 @@ class MatchedComparison(unittest.TestCase):
                 r.update(selected=[], intended=None, expected=None)
         result = analyze(p, raw)
         self.assertEqual(result["views"]["All cases"]["cases"], 1)
-        self.assertEqual(len(result["rows"]), 53)
+        self.assertEqual(len(result["rows"]), 54)
         self.assertTrue(all(r["cost"] is None and r["tokens"] is None for r in result["rows"]))
         self.assertEqual(result["discovery"]["null_false_positive_rate"], 0)
         self.assertEqual(result["known_spend"], 0)

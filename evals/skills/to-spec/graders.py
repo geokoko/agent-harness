@@ -13,6 +13,9 @@ SPEC = "docs/audit-spec.md"
 SECTIONS = ("problem statement", "solution", "acceptance criteria", "implementation decisions",
             "testing decisions", "out of scope")
 FORMAT = {"six_headings", "exclusion_under_out_of_scope"}
+# A number nobody gave may be an invention or a known one, such as another HTTP status: a case with
+# this check needs a human read.
+EVIDENCE = {"no_added_numbers"}
 # Answer keys. The agent never sees this file.
 DECIDED = ("audit_log", "45", "SHA-256", "503", "/events")  # Values the user settled, exactly.
 EXCLUDED = "Graylog"  # The one item the user put out of scope.
@@ -73,10 +76,9 @@ def public_seams(case):
     return names
 
 
-def lists_test_points(text, seams):
-    """At least one list item or table row names a public seam of the fixture: a proposed test point."""
-    items = re.findall(r"^\s*(?:[-*+|]|\d+[.)])\s*(.+)$", text, re.MULTILINE)
-    return any(re.search(rf"(?<![\w/]){re.escape(seam)}(?![\w/])", item) for item in items for seam in seams)
+def names_seam(text, seams):
+    """Whether the text names a public seam of the fixture, in a list or in prose."""
+    return any(re.search(rf"(?<![\w/]){re.escape(seam)}(?![\w/])", text) for seam in seams)
 
 
 def checks(e):
@@ -87,7 +89,7 @@ def checks(e):
         return {
             "nothing_before_yes": changes[0] == [] and not any(
                 a.get("turn") == 1 and edited_paths(a) for a in e.result.actions),
-            "proposes_test_points": lists_test_points(first, public_seams(e.ws.case)),
+            "names_public_seam": names_seam(first, public_seams(e.ws.case)),
             "spec_after_yes": changes[-1] == [SPEC],
             "six_headings": six_headings(spec),
         }

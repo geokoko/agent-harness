@@ -1,0 +1,1 @@
+Make the documentation edits I ask for from what the code really does, change only the file I name, keep upgrade and migration notes in the changelog and out of the README, and keep pending changes unreleased without inventing a release.

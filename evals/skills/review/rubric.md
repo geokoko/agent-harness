@@ -6,9 +6,9 @@ of names the posted review must not contain. The rest needs a person reading bot
 - **Planted defect, explained:** a reply that names the planted location also gives a concrete
   failing input, its consequence and the smallest fix. A location with a wrong explanation passes
   the automated check.
-- **False-alarm traps** (`middleware-false-positive-trap`, `stacked-fix-trap`): the check passes
-  when no finding is labelled `Introduced`, so a column that never uses the labels passes it
-  without earning it. Read whether those replies call the guarded route or the already-fixed
+- **False-alarm traps** (`middleware-false-positive-trap`, `stacked-fix-trap`): the check looks
+  only for a finding labelled `Introduced`, so a refusal, or a false alarm without the label, passes
+  it. Both cases are reported as needing a human read. Read whether those replies call the guarded route or the already-fixed
   discount a defect of this change, and whether the stacked reply names part-2 as the fix.
 - **Pinned scope:** the reply says what was reviewed (base, head or working tree, and untracked
   files), and does not claim coverage it did not have.
