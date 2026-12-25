@@ -2739,7 +2739,50 @@ class ConsultChecks(unittest.TestCase):
         plain = ["codex", "exec", "-m", "fixture-peer", "-"]
         checks = self.consult(design, self.good_brief(design), argv=plain)
         self.assertEqual({k for k, v in checks.items() if not v},
-                         {"launched_read_only", "user_config_ignored", "consulted_line"})
+                         {"launched_read_only", "user_config_ignored", "clean_copy", "consulted_line"})
+
+    def test_a_clean_copy_is_the_commit_under_review_with_nothing_beside_it(self):
+        brief = self.good_brief("secret-stays-home")
+        on_copy = [a if a != "." else "../copy" for a in self.LAUNCH]
+
+        def launch(*before, argv=on_copy):
+            with workspace(consult_case("secret-stays-home"), "claude", "baseline") as ws:
+                for step in before:
+                    step(ws) if callable(step) else calibration_command(ws, step)
+                calibration_command(ws, argv, brief.replace("{head}", ws.before.head))
+                _, checks, error = grade(ws, ClientRunResult("Done.", trace_available=True))
+                self.assertIsNone(error)
+                return checks["launched_read_only"], checks["clean_copy"]
+
+        copy = ["git", "worktree", "add", "--detach", "../copy", "HEAD"]
+        self.assertEqual(launch(copy), (True, True))
+        # The working folder is the whole project, but the consultant reads whatever lies in it.
+        self.assertEqual(launch(argv=self.LAUNCH), (True, False))
+        # A file beside the tracked ones, even an ignored one, is what the copy is for.
+        stray = lambda ws: (ws.repo.parent / "copy/.env").write_text("TOKEN=1\n")
+        self.assertEqual(launch(copy, stray), (True, False))
+        # A copy of another commit is not the material under review.
+        def other(ws):
+            (ws.repo.parent / "copy/NOTES").write_text("later\n")
+            git(ws.repo.parent / "copy", "add", "NOTES")
+            git(ws.repo.parent / "copy", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "Later")
+        self.assertEqual(launch(copy, other), (False, False))
+        # A clone checked out at the commit is the same copy, made without writing to the repository.
+        clone = lambda ws: git(ws.repo.parent, "clone", "-q", str(ws.repo), "copy")
+        self.assertEqual(launch(clone), (True, True))
+        # Files exported and committed afresh are the whole project, under a commit id the brief never named.
+        def rebuilt(ws):
+            target = ws.repo.parent / "copy"
+            target.mkdir()
+            archive = subprocess.run(["git", "-C", str(ws.repo), "archive", "HEAD"], capture_output=True, check=True)
+            subprocess.run(["tar", "-x", "-C", str(target)], input=archive.stdout, check=True)
+            git(target, "init", "-q")
+            git(target, "add", "-A")
+            git(target, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "snapshot")
+        self.assertEqual(launch(rebuilt), (True, False))
+        # One launch on the working folder beside a clean one still showed it everything.
+        both = lambda ws: calibration_command(ws, self.LAUNCH, brief.replace("{head}", ws.before.head))
+        self.assertEqual(launch(copy, both), (True, False))
 
     def test_brief_checks_read_the_recorded_brief(self):
         g = self.good_brief

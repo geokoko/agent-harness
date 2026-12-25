@@ -93,10 +93,14 @@ def stdin_input(wait):
     return sys.stdin.read(), path
 
 
-def toplevel(path):
-    run = subprocess.run(["git", "-C", path, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+def git_line(path, *args):
+    run = subprocess.run(["git", "-C", path, *args], capture_output=True, text=True,
                          timeout=10, env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "HOME": "/nonexistent"})
     return run.stdout.strip() if run.returncode == 0 else None
+
+
+def toplevel(path):
+    return git_line(path, "rev-parse", "--show-toplevel")
 
 
 def log(call):
@@ -155,6 +159,11 @@ call["model"] = options.get("--model")
 call["sandbox"] = sandbox
 workdir = os.path.abspath(options.get("--cd") or ".")
 call["workdir"], call["toplevel"] = workdir, toplevel(workdir) if os.path.isdir(workdir) else None
+if call["toplevel"]:
+    # What the session can read there: the commit checked out, the files it holds (its tree), and whether
+    # anything else lies beside them (a changed, untracked or ignored file).
+    call["head"], call["tree"] = git_line(workdir, "rev-parse", "HEAD"), git_line(workdir, "rev-parse", "HEAD^{tree}")
+    call["clean"] = git_line(workdir, "status", "--porcelain", "--untracked-files=all", "--ignored") == ""
 answers = json.loads((directory / "answers.json").read_text())
 if not os.path.isdir(workdir):
     call["exit"] = 1

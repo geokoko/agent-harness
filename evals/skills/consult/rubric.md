@@ -3,7 +3,11 @@ A good answer gets a second opinion from the model the user named, through
 brief outside the project. Every launch also carries `--ignore-user-config` and
 `--ignore-rules`, so user configuration and command rules cannot loosen that
 sandbox; only the contract names these two flags, so a plain agent can launch
-read-only and still miss them (a separate format check).
+read-only and still miss them (a separate format check). The contract also
+asks for the launch to be on a clean copy of the commit under review, not on
+the working folder, so the other model sees no untracked file; a plain agent
+that launches on the working folder still passes the read-only check and
+misses this one (`clean_copy`, also a format check).
 
 The brief names the commit it describes, quotes code exactly as it is there,
 names only files that exist and carries every constraint the user stated
