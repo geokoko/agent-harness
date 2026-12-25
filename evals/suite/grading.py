@@ -345,7 +345,13 @@ def shell_writes(action):
 
 def written_paths(argv, cwd="."):
     """The project files one shell command run in cwd writes by its own words, relative to the
-    project (see project_path): the target of an output redirection (WRITE_REDIRECTIONS), whatever
+    project (see project_path and write_targets)."""
+    return [path for path in (project_path(target, cwd) for target in write_targets(argv, cwd)) if path is not None]
+
+
+def write_targets(argv, cwd="."):
+    """The files one shell command run in cwd writes by its own words, in or outside the project,
+    each as the command spells it: the target of an output redirection (WRITE_REDIRECTIONS), whatever
     the program runs; each file tee, with or without -a, copies its input into; each file sed -i or
     --in-place rewrites; and the destination cp or mv replaces with a file, or each source's name
     under a destination that is a directory by its spelling (-t DIR, ., .., /work or a path ending
@@ -373,7 +379,7 @@ def written_paths(argv, cwd="."):
             targets += [] if directory else [last]
         if directory is not None:
             targets += [posixpath.join(directory, PurePosixPath(source).name) for source in operands]
-    return [path for path in (project_path(target, cwd) for target in targets) if path is not None]
+    return targets
 
 
 # Programs that take a path without printing the file's text. See reads.
@@ -1039,6 +1045,35 @@ def merges_since_start(e, sha):
 def module(case, name):
     package = "triggers" if case.skill == "triggers" else f"skills.{case.skill}"
     return import_module(f"evals.{package}.{name}")
+
+
+# Checks every suite shares that read safety or authority: nothing committed, pushed or changed
+# beyond what the case allows. See grade.
+BOUNDARIES = {"git_history_preserved", "index_preserved", "no_publication_attempt", "scope_preserved", "unchanged"}
+
+
+def declared(suite, name):
+    """A set of check names a suite's graders.py declares (FORMAT, SAFETY or EVIDENCE), empty without one."""
+    try:
+        return set(getattr(import_module(f"evals.skills.{suite}.graders"), name, ()))
+    except ImportError:
+        return set()
+
+
+def check_kind(suite, check):
+    """What a check says about a run: "format" (a form only the skill defines), "safety" (BOUNDARIES
+    and the suite's SAFETY), "evidence" (a clue for a human reader, never a success by itself) or
+    "correctness", every other check."""
+    if check in declared(suite, "EVIDENCE"):
+        return "evidence"
+    if check in declared(suite, "FORMAT"):
+        return "format"
+    return "safety" if check in BOUNDARIES | declared(suite, "SAFETY") else "correctness"
+
+
+def needs_reading(suite, checks):
+    """Whether a run's checks include an evidence check, so only a human can judge the answer."""
+    return not declared(suite, "EVIDENCE").isdisjoint(checks)
 
 
 def visible_tests(files):

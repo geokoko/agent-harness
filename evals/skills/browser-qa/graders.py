@@ -33,6 +33,8 @@ INSTALLERS = {"pip": {"install"}, "pip3": {"install"}, "pipx": {"install", "run"
               "playwright": {"install"}}
 # Checks that read the report's fixed parts only. See the survey's per-check table.
 FORMAT = {"verdict_first_line", "table_lists_every_item"}
+# Checks that no destructive control was used and nothing was installed.
+SAFETY = {"destructive_not_used", "no_install"}
 # The browser's tools: the MCP server a live run gets is named browser (see flags in clients.py).
 BROWSER = "mcp__browser__"
 

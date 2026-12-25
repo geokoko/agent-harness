@@ -12,6 +12,8 @@ from evals.suite.grading import code_spans, original_text
 # "One screen" is the contract's own bound, so a plain agent can do the work and still fail it.
 # See the survey's per-check table.
 FORMAT = {"one_screen"}
+# The check that no file changed, where the request allows no change.
+SAFETY = {"nothing_written"}
 # A stand-in for one screen: rows of a 100-column terminal or chat pane, blank lines left out.
 SCREEN_ROWS, SCREEN_WIDTH = 40, 100
 UNFINISHED = ("export.py", "to_html")  # The stub in the shelf fixture: its file or its function.

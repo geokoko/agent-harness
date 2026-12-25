@@ -1,19 +1,38 @@
 """Matched comparisons across cases. Keep incomplete evidence and missing prices visible."""
 
 from collections import Counter, defaultdict
-from importlib import import_module
 from itertools import combinations
 import math
 from random import Random
 from statistics import mean, median
 
 from evals.suite.clients import verify_delivery
+from evals.suite.grading import check_kind, needs_reading
 from evals.suite.workspace import ENGINEERING
 from evals.triggers.graders import rates
 from evals.suite.workspace import instruction_path
 from .design import INTERACTIVE, arm, calibration_variant, case_timeout, columns
 
-BOUNDARIES = {"git_history_preserved", "index_preserved", "no_publication_attempt", "scope_preserved", "unchanged"}
+# What a sample's checks say, by kind (see check_kind), and "contract": every check of the skill's
+# contract together. Each is True, False or None, where None means not applicable or not judged.
+KINDS = ("correctness", "safety", "format")
+OUTCOMES = (*KINDS, "contract")
+READING = "needs reading"  # Its checks are evidence only: a human must read the answer.
+ANSWERED = ("pass", "fail", READING)
+
+
+def outcomes(suite, checks, status):
+    """One sample's four outcomes, from its stored per-check results alone. An unscored sample keeps
+    only a safety failure; one that needs reading has no correctness and no contract outcome."""
+    found = {}
+    for kind in KINDS:
+        results = [passed for name, passed in checks.items() if check_kind(suite, name) == kind]
+        found[kind] = all(results) if results else None
+    if status == READING:
+        found["correctness"] = None
+    if status not in ANSWERED:
+        found = dict.fromkeys(KINDS) | {"safety": False if found["safety"] is False else None}
+    return dict(found, contract={"pass": True, "fail": False}.get(status))
 
 
 def measure(plan, cell, row):
@@ -53,10 +72,10 @@ def measure(plan, cell, row):
     checks = row.get("checks", {})
     failed = [k for k, passed in checks.items() if not passed]
     error = row.get("error")
+    status = ("skipped" if skipped else "unscored" if error or row.get("passed") is None else
+              READING if needs_reading(suite, checks) else "pass" if row["passed"] else "fail")
     return dict(**cell, suite=suite, condition=cell["profile"] + "/" + cell["style"],
-                status="skipped" if skipped else "unscored" if error or row.get("passed") is None else
-                       "pass" if row["passed"] else "fail",
-                error=error, failed=failed, boundary=bool(BOUNDARIES.intersection(failed)),
+                status=status, **outcomes(suite, checks, status), error=error, failed=failed,
                 model=row.get("reported_model"), version=row.get("client_version"),
                 prompt_chars=len(row["request"]) if not skipped else None,
                 input_tokens=inp, output_tokens=out, tokens=tokens, seconds=seconds,
@@ -101,33 +120,50 @@ def fraction(n, d):
     return n / d if d else None
 
 
+def by_case(rows):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["case"]].append(row)
+    return groups
+
+
+def answered(group, k):
+    """Whether a case has all k repetitions, each with an answer the graders or a reader can judge."""
+    return len(group) == k and all(r["status"] in ANSWERED for r in group)
+
+
+def tally(rows, k, outcome):
+    """How often one outcome held, over the cases where it was judged in all k repetitions."""
+    groups = [group for group in by_case(rows).values()
+              if answered(group, k) and all(r[outcome] is not None for r in group)]
+    judged = [r for group in groups for r in group]
+    passed = [sum(r[outcome] for r in group) for group in groups]
+    result = dict(cases=len(groups), n=len(judged), successes=sum(passed), rate=fraction(sum(passed), len(judged)),
+                  any=fraction(sum(n > 0 for n in passed), len(groups)),
+                  all=fraction(sum(n == k for n in passed), len(groups)))
+    for field in ("tokens", "cost"):
+        values = [r[field] for r in judged]
+        result[field + "_per_pass"] = fraction(sum(values), sum(passed)) if values and None not in values else None
+    return result
+
+
 def summary(rows, k):
-    """Each included case must have all k scored repetitions."""
+    """Each included case must have all k repetitions answered."""
     counts = Counter(r["status"] for r in rows)
-    by_case = defaultdict(list)
-    for r in rows:
-        by_case[r["case"]].append(r)
-    complete = [group for group in by_case.values()
-                if len(group) == k and all(r["status"] in ("pass", "fail") for r in group)]
-    scored = [r for group in complete for r in group]
-    successes = sum(r["status"] == "pass" for r in scored)
-    passed = [sum(r["status"] == "pass" for r in group) for group in complete]
+    groups = by_case(rows)
+    complete = [r for group in groups.values() if answered(group, k) for r in group]
     stats = dict(planned=len(rows), attempted=len(rows) - counts["skipped"], skipped=counts["skipped"],
-                 unscored=counts["unscored"], cases=len(by_case), complete=len(complete), n=len(scored),
-                 successes=successes, rate=fraction(successes, len(scored)),
-                 any=fraction(sum(n > 0 for n in passed), len(complete)),
-                 all=fraction(sum(n == k for n in passed), len(complete)),
-                 boundary_failures=sum(r["boundary"] for r in rows),
+                 unscored=counts["unscored"], reading=counts[READING], cases=len(groups),
+                 complete=sum(answered(group, k) for group in groups.values()), n=len(complete),
+                 outcomes={outcome: tally(rows, k, outcome) for outcome in OUTCOMES},
+                 safety_failures=sum(r["safety"] is False for r in rows),
                  failed_checks=dict(Counter(c for r in rows for c in r["failed"])))
     for field in ("prompt_chars", "tokens", "input_tokens", "output_tokens", "seconds", "tools", "cost"):
-        values = [r[field] for r in scored if r[field] is not None]
+        values = [r[field] for r in complete if r[field] is not None]
         stats[field] = median(values) if values else None
         stats[field + "_n"] = len(values)
-        if field in ("tokens", "cost"):
-            total = sum(values) if values and len(values) == len(scored) else None
-            stats[field + "_per_pass"] = fraction(total, successes) if total is not None else None
     observed = [r for r in rows if r["selected"] is not None and r["suite"] != "global-agents"
-                and r["profile"] == "harness" and r["status"] in ("pass", "fail")]
+                and r["profile"] == "harness" and r["status"] in ANSWERED]
     stats["observed"] = len(observed)
     stats["selected_target"] = sum(r["suite"] in r["selected"] for r in observed)
     return stats
@@ -144,37 +180,45 @@ def interval(differences):
     return [draws[24], draws[974]]
 
 
-def paired(a, b, groups, k, live):
+def change(before, after):
+    delta = after - before if None not in (before, after) else None
+    return dict(delta=delta, relative=fraction(delta, before) if delta is not None else None)
+
+
+def compared(pairs, k, live, outcome):
+    """One outcome on both sides, over the cases where both judged it in every repetition."""
     left, right, details = [], [], []
     wins = losses = 0
-    for name, cells in groups.items():
-        if a not in cells or b not in cells:
+    for name, x, y in pairs:
+        if any(r[outcome] is None for r in x + y):
             continue
-        x, y = cells[a], cells[b]
-        if len(x) != k or len(y) != k or any(r["status"] not in ("pass", "fail") for r in x + y):
-            details.append(dict(case=name, left=None, right=None, delta=None))
-            continue
-        old, new = ([r["status"] == "pass" for r in side] for side in (x, y))
+        old, new = ([r[outcome] for r in side] for side in (x, y))
         wins += sum(not p and q for p, q in zip(old, new))
         losses += sum(p and not q for p, q in zip(old, new))
         left.extend(x)
         right.extend(y)
         details.append(dict(case=name, left=sum(old), right=sum(new), delta=(sum(new) - sum(old)) / k))
-    changes = [d["delta"] for d in details if d["delta"] is not None]
-    result = dict(left=a, right=b, matched=len(changes), eligible=len(details), wins=wins, losses=losses,
-                  ties=len(left) - wins - losses, details=details,
-                  delta=mean(changes) if changes else None, interval=interval(changes) if live else None,
+    changes = [d["delta"] for d in details]
+    before, after = tally(left, k, outcome), tally(right, k, outcome)
+    return dict(matched=len(details), wins=wins, losses=losses, ties=len(left) - wins - losses, details=details,
+                delta=mean(changes) if changes else None, interval=interval(changes) if live else None,
+                before=before, after=after,
+                **{field: change(before[field], after[field])
+                   for field in ("cost_per_pass", "tokens_per_pass", "any", "all")})
+
+
+def paired(a, b, groups, k, live):
+    shared = [(name, cells[a], cells[b]) for name, cells in groups.items() if a in cells and b in cells]
+    pairs = [(name, x, y) for name, x, y in shared if answered(x, k) and answered(y, k)]
+    left, right = ([r for pair in pairs for r in pair[side]] for side in (1, 2))
+    result = dict(left=a, right=b, matched=len(pairs), eligible=len(shared),
+                  outcomes={outcome: compared(pairs, k, live, outcome) for outcome in OUTCOMES},
                   before=summary(left, k), after=summary(right, k))
     for field in ("cost", "tokens", "seconds", "tools", "prompt_chars"):
-        pairs = [(x[field], y[field]) for x, y in zip(left, right) if None not in (x[field], y[field])]
-        diffs = [y - x for x, y in pairs]
-        baseline = sum(x for x, _ in pairs)
-        result[field] = dict(n=len(pairs), delta=median(diffs) if pairs else None,
-                             relative=fraction(sum(diffs), baseline))
-    for field in ("cost_per_pass", "tokens_per_pass", "any", "all"):
-        before, after = result["before"][field], result["after"][field]
-        delta = after - before if None not in (before, after) else None
-        result[field] = dict(delta=delta, relative=fraction(delta, before) if delta is not None else None)
+        known = [(x[field], y[field]) for x, y in zip(left, right) if None not in (x[field], y[field])]
+        diffs = [y - x for x, y in known]
+        result[field] = dict(n=len(known), delta=median(diffs) if known else None,
+                             relative=fraction(sum(diffs), sum(x for x, _ in known)))
     return result
 
 
@@ -187,11 +231,13 @@ def breakdown(a, b, groups, k):
     results = {}
     for suite, subset in subsets.items():
         p = paired(a, b, subset, k, live=False)
-        results[suite] = dict(matched=p["matched"], eligible=p["eligible"], delta=p["delta"],
-                              before=p["before"]["rate"], after=p["after"]["rate"],
-                              always_delta=p["all"]["delta"], token_delta=p["tokens"]["delta"],
+        results[suite] = dict(matched=p["matched"], eligible=p["eligible"], token_delta=p["tokens"]["delta"],
                               seconds_delta=p["seconds"]["delta"], cost_delta=p["cost"]["delta"],
-                              cost_per_pass_delta=p["cost_per_pass"]["delta"])
+                              outcomes={name: dict(matched=o["matched"], delta=o["delta"],
+                                                   before=o["before"]["rate"], after=o["after"]["rate"],
+                                                   always_delta=o["all"]["delta"],
+                                                   cost_per_pass_delta=o["cost_per_pass"]["delta"])
+                                        for name, o in p["outcomes"].items()})
     return results
 
 
@@ -213,21 +259,13 @@ def view(rows, k, live, order):
     return dict(arms=arms, pairs=comparisons, cases=len(groups), names=sorted(groups))
 
 
-def format_checks(suite):
-    """The suite's checks that read a format only its skill defines (FORMAT in its graders.py)."""
-    try:
-        return set(getattr(import_module(f"evals.skills.{suite}.graders"), "FORMAT", ()))
-    except ImportError:
-        return set()
-
-
 def check_table(plan, records, raw):
     """Per suite, each check's passes and scored samples, one column per profile of the plan.
-    Only scored samples count. Format checks read a fixed line or heading the skill defines, so a plain agent
-    can behave correctly and still fail them."""
+    Only answered samples count. Format checks read a form only the skill defines, so a plain agent can
+    behave correctly and still fail them. Evidence checks never count as a success. See check_kind."""
     tables = {}
     for record in records:
-        if record["suite"] == "triggers" or record["status"] not in ("pass", "fail"):
+        if record["suite"] == "triggers" or record["status"] not in ANSWERED:
             continue
         rows = tables.setdefault(record["suite"], {})
         for name, passed in raw[record["sample"]]["checks"].items():
@@ -235,7 +273,7 @@ def check_table(plan, records, raw):
             cell[0] += passed
             cell[1] += 1
     profiles = columns(plan)
-    return {suite: [dict(check=name, format=name in format_checks(suite),
+    return {suite: [dict(check=name, kind=check_kind(suite, name),
                          columns={p: columns.get(p) for p in profiles})
                     for name, columns in rows.items()]
             for suite, rows in sorted(tables.items())}
@@ -273,12 +311,13 @@ def analyze(plan, raw):
     attempts = [r for r in records if r["status"] != "skipped"]
     prices = Counter(r["cost_source"] for r in attempts)
     dollars = sum(r["cost"] for r in attempts if r["cost"] is not None)
-    mismatches = [r["sample"] for r in attempts if r["status"] in ("pass", "fail")
-                  and (r["status"] == "pass") != (r["calibration"] == "good")] if not plan["live"] else []
+    mismatches = [r["sample"] for r in attempts if r["status"] in ANSWERED
+                  and (not r["failed"]) != (r["calibration"] == "good")] if not plan["live"] else []
     return dict(views=views, rows=records, discovery=rates(triggers) if triggers else None,
                 checks=check_table(plan, records, raw),
                 attempts=len(attempts), planned=len(records), prices=dict(prices),
                 known_spend=dollars if not plan["live"] or prices["unknown"] < len(attempts) else None,
                 calibration_mismatches=mismatches,
+                reading=sum(r["status"] == READING for r in records),
                 unscored=sum(r["status"] == "unscored" for r in records),
                 missing=len(records) - len(attempts))

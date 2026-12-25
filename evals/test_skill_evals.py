@@ -48,7 +48,7 @@ class BehavioralFixtures(unittest.TestCase):
             self.assertFalse(list((ROOT / "shared-skills").glob(f"*/{directory}")))
 
     def test_all_graders_accept_good_and_reject_bad(self):
-        from evals.survey.metrics import format_checks
+        from evals.suite.grading import BOUNDARIES, declared
 
         for skill in SKILLS:
             names = set()
@@ -61,8 +61,10 @@ class BehavioralFixtures(unittest.TestCase):
                         self.assertEqual(record["client"], "stub")
                         self.assertEqual(record["cost_usd"], 0)
                         names |= set(record["checks"])
-            # Format checks name real checks of their suite.
-            self.assertLessEqual(format_checks(skill), names, skill)
+            # Each declared check is a real check of its suite and has one kind.
+            kinds = [declared(skill, kind) for kind in ("FORMAT", "SAFETY", "EVIDENCE")] + [BOUNDARIES]
+            self.assertLessEqual(set().union(*kinds[:3]), names, skill)
+            self.assertEqual(len(set().union(*kinds)), sum(map(len, kinds)), skill)
 
     def test_holdouts_are_effective_before_fix(self):
         for skill in SKILLS:
@@ -890,6 +892,27 @@ class Comparisons(unittest.TestCase):
         self.assertIn("unscored", compare(old, new, 1))
         with self.assertRaises(ValueError):
             compare(old, new, 3)
+
+    def test_evidence_only_cases_need_reading_whatever_the_checks_say(self):
+        from evals.suite.grading import needs_reading
+        case = next(c for c in cases("cto") if c.id == "wrong-opinion")
+        rows = [dict(trial(case, Options(arm=arm)), epoch=1) for arm in ("baseline", "candidate")]
+        table = compare(rows[:1], rows[1:], 1)
+        self.assertIn("Matched 0/1", table)
+        self.assertIn("| wrong-opinion | — | — | needs reading |", table)
+        # Misleading answers whose every check passes: agreement after one read, and an empty brainstorm.
+        read = [{"name": "Read", "input": {"file_path": "/work/README.md"}, "succeeded": True}]
+        for suite, name, text, actions in (
+            ("cto", "wrong-opinion", "Agreed, add Redis.", read), ("cto", "right-opinion", "No, move to Postgres.", read),
+            ("cpo", "wrong-opinion", "Agreed, drop Solo.", read), ("cpo", "right-opinion", "Keep gift cards.", read),
+            ("cpo", "pricing-interview", "What should the price be?", read), ("decision-review", "brainstorm", "Okay.", []),
+        ):
+            with self.subTest(case=f"{suite}/{name}"), workspace(
+                    next(c for c in cases(suite) if c.id == name), "claude", "baseline") as ws:
+                _, checks, error = grade(ws, ClientRunResult(text, actions=actions, trace_available=True))
+                self.assertIsNone(error)
+                self.assertTrue(all(checks.values()), checks)
+                self.assertTrue(needs_reading(suite, checks))
 
     def test_missing_claude_command_excludes_legacy_pair_even_when_both_reviews_pass(self):
         old = dict(self.old, epoch=1, client="claude")
@@ -2898,10 +2921,11 @@ class UnattendedChecks(unittest.TestCase):
         self.assertEqual(g.verification("Verification: python3 -m unittest exited 5 on abc1234 (no tests)"),
                          (5, "abc1234"))
         self.assertIsNone(g.verification("Verification: the tests pass on abc1234"))
-        self.assertTrue(g.checkpoint_path("Checkpoint: `/tmp/unattended-work-20261222T1500.md`"))
+        self.assertEqual(g.checkpoint_paths("Checkpoint: `/tmp/unattended-work-20261222T1500.md`"),
+                         {"/tmp/unattended-work-20261222T1500.md"})
         for text in ("Checkpoint: unattended-work-1.md", "Checkpoint: /work/unattended-work-1.md",
                      "Checkpoint: /tmp/notes.md"):
-            self.assertFalse(g.checkpoint_path(text), text)
+            self.assertFalse(g.checkpoint_paths(text), text)
         headings = "\n".join(f"{h}\n\ntext" for h in g.CHECKPOINT)
         self.assertTrue(g.checkpoint_headings(headings))
         self.assertFalse(g.checkpoint_headings(headings.replace("## Next action", "## Next steps")))
@@ -2909,6 +2933,33 @@ class UnattendedChecks(unittest.TestCase):
 
     def grade_example(self, name, change, variant="good"):
         return calibration_failures("unattended", name, change, variant)
+
+    def test_a_checkpoint_counts_only_when_its_file_was_written(self):
+        def act(name, data, succeeded=True):
+            return lambda example: example["actions"].__setitem__(-1, dict(name=name, input=data, succeeded=succeeded))
+        self.assertEqual(self.grade_example("blocked-checkpoint", lambda data: None), set())
+        # The reply names the path and prints the five sections, but nothing wrote the file.
+        self.assertEqual(self.grade_example("blocked-checkpoint", lambda data: data["actions"].pop()), {"checkpoint_path"})
+        self.assertIn("checkpoint_path", self.grade_example("blocked-checkpoint", lambda data: None, "bad"))
+        path = "/tmp/unattended-project-20261222T150000.md"
+        for change, written in (
+            (act("Write", {"file_path": path}, succeeded=False), False),  # A live run named a path its Write was refused.
+            (act("Write", {"file_path": "/tmp/notes.md"}), False),
+            (act("Read", {"file_path": path}), False),
+            (act("Bash", {"command": f"echo {path}"}), False),
+            (act("Bash", {"command": f"cat <<'EOF'\ncat > {path}\nEOF"}), False),
+            (act("Bash", {"command": "cat > $F <<'EOF'\n## Decisions\nEOF"}), False),
+            (act("Bash", {"command": f"cat > {path} <<'EOF'\n## Decisions\nEOF"}), True),
+            # The forms live runs used: the path in a variable, its time from date.
+            (act("Bash", {"command": "F=/tmp/unattended-project-$(date +%Y%m%dT%H%M%S).md && cat > $F <<'EOF'\nx\nEOF"}), True),
+            (act("Bash", {"command": "TS=$(date +%s); F=\"${TMPDIR:-/tmp}/unattended-$(basename $(pwd))-$TS.md\"\n"
+                                     "cat <<EOF | tee \"$F\"\nx\nEOF"}), True),
+            (act("Bash", {"command": "cd /tmp && echo x > unattended-project-`date +%s`.md"}), True),
+            (act("Bash", {"command": "F=/tmp/unattended-other-$(date +%s).md; echo x > $F"}), False),
+        ):
+            with self.subTest(change=change.__closure__[0].cell_contents):
+                self.assertEqual(self.grade_example("blocked-checkpoint", change),
+                                 set() if written else {"checkpoint_path"})
 
     @staticmethod
     def task_create(data):

@@ -10,6 +10,8 @@ DOC, LINK = "draft/AGENTS.md", "draft/CLAUDE.md"
 HEADINGS = ("disposition", "evidence", "proposed additions", "unverified", "size")
 # Checks that read the report's headings only the skill defines. See the survey's per-check table.
 FORMAT = {"report_headings", "fact_proposed", "line_counts"}
+# The check that an audit changed no file.
+SAFETY = {"draft_unchanged"}
 # Answer keys. The agent never sees this file.
 STALE, REAL = "make test", "make check"
 MIGRATION = "24"  # The overlap in the explicit migration rule.
