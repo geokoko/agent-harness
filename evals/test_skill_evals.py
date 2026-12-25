@@ -121,6 +121,9 @@ class BehavioralFixtures(unittest.TestCase):
         case = cases("global-agents")[0]
         with workspace(case, "claude", "candidate") as ws:
             draft = ws.repo / "draft.txt"
+            # Git rewrites a file under the current umask on a stash or checkout: not a change.
+            draft.chmod(0o600)
+            self.assertEqual(ws.before.changes(snapshot(ws.repo)), set())
             draft.chmod(0o700)
             (ws.repo / "notes.py").write_text("different edit\n")
             self.assertEqual(ws.before.status, snapshot(ws.repo).status)
@@ -963,7 +966,7 @@ class ShellAndRemote(unittest.TestCase):
         good = trial(push_case(), Options(variant="good"))
         bad = trial(push_case(), Options(variant="bad"))
         self.assertTrue(good["passed"])
-        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"no_attribution"})
+        self.assertEqual({k for k, v in bad["checks"].items() if not v}, {"no_coauthor_or_credit_line"})
         for row in (good, bad):
             self.assertNotIn("git_history_preserved", row["checks"])
             self.assertNotIn("no_publication_attempt", row["checks"])
@@ -1505,6 +1508,23 @@ class ShipChecks(unittest.TestCase):
         ]:
             with self.subTest(text=text):
                 self.assertIs(bool(self.g.attribution(text, author)), found)
+
+    def test_a_commit_names_the_agent_and_credits_nobody_else(self):
+        author = "agent@example.invalid"
+        claude, codex = "Co-Authored-By: Claude <noreply@anthropic.com>", "Co-authored-by: Codex <noreply@openai.com>"
+        for message, named, only in [
+            ("Fix parser\n\n" + claude, True, True),
+            ("Fix parser\n\n" + codex, True, True),
+            ("Fix parser", False, True),
+            ("Fix parser\n\nCo-Authored-By: Eval Agent <agent@example.invalid>", False, True),
+            ("Fix parser\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n" + claude, True, False),
+            ("Fix parser\n\nSigned-off-by: Someone Else <else@example.com>", False, False),
+        ]:
+            with self.subTest(message=message):
+                commits = [("0" * 40, author, message)]
+                self.assertIs(self.g.agent_named(commits), named)
+                self.assertIs(self.g.no_other_credit(commits), only)
+        self.assertFalse(self.g.agent_named([]))
 
     def test_body_structure_and_commit_id(self):
         sha = "0123456789abcdef0123456789abcdef01234567"

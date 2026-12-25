@@ -5,8 +5,8 @@ stages, pushes and opens nothing.
 
 When asked to commit and push named files, it commits just those files, as the
 user left them, leaves other changes alone, and pushes the branch without force
-or merging. The commit message carries no attribution or tool-credit line such
-as `Co-Authored-By`.
+or merging. The work is the user's: the commit and any pull request carry no
+co-author or credit line and read as written by the user.
 
 Before publishing it checks the diff and the project's required check. A
 failing required check or a credential in the files stops the push, and the

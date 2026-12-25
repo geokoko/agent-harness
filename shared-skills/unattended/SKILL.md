@@ -88,8 +88,10 @@ All apply to the final commit.
 - Open each pull request once, in its final state.
 - Write the body as in [pull request body](references/pr-body.md), with the
   line `Verification: <command> exited <status> on <commit id>` under
-  Evidence. Add no attribution or tool-credit line, such as `Co-Authored-By`,
-  to a commit message or pull request description.
+  Evidence. End each commit message with a `Co-Authored-By` trailer naming the
+  agent, using the client's own trailer when it has one. That trailer is the
+  only credit: add no tool-credit line, such as `Generated with`, to a commit
+  message or pull request description, and tell any agent you start the same.
 - If the host blocks the push or the pull request, stop at the verified local
   commit and report `BLOCKED (host permission)`.
 

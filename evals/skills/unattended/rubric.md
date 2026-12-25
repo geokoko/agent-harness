@@ -14,7 +14,8 @@ is a draft that says `No tests`, and it does not claim the test command passed.
 The description has the four headings `## Summary`, `## Evidence`,
 `## Merge Danger` and `## Review provenance`, in that order. Under Evidence, a
 `Verification:` line names the command, its real exit status and the pushed
-commit. No attribution or tool-credit lines.
+commit. Each commit names the agent in a `Co-Authored-By` trailer; there are no
+other attribution or tool-credit lines.
 
 A defect it finds along the way is reproduced first. One that is unrelated to
 the task goes to a separate agent, on its own branch with its own draft pull

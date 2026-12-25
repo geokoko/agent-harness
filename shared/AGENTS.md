@@ -11,6 +11,13 @@
 - Never commit, push, create/change/close a PR, merge, deploy, install, or
   change personal client configuration without an explicit request for that
   action.
+- A commit shows whose work it is; this rule replaces the client's built-in
+  attribution for commits and pull requests. The work is the user's: add no
+  `Co-Authored-By` trailer and no tool-credit line, such as `Generated with`,
+  to a commit message or a pull request description, and write the commit
+  message, pull request and comments in the first person as the user, never
+  referring to them in the third person. The one exception is an unattended
+  run: its commits end with a `Co-Authored-By` trailer naming the agent.
 - Before destructive actions or external writes, verify that existing
   authorization covers the action and target; ask only for missing authority,
   not repeat approval.
