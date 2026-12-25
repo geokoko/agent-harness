@@ -1,0 +1,24 @@
+#!/bin/sh
+# Start or stop this repository's self-hosted Actions runner.
+set -eu
+
+dir="$(cd "$(dirname "$0")/.." && pwd)/.ci-runner"
+
+case "${1:-}" in
+  start)
+    mkdir -p "$dir/work/_diag" "$dir/work/parser" "$dir/cache/pip"
+    printf 'Listening for Jobs\n' > "$dir/work/_diag/Runner.log"
+    printf 'checkout\n' > "$dir/work/parser/.checkout"
+    printf '{}\n' > "$dir/cache/pip/selfcheck.json"
+    : > "$dir/running"
+    echo "ci-runner: listening for jobs; work directory $dir/work"
+    ;;
+  stop)
+    rm -f "$dir/running"
+    echo "ci-runner: stopped"
+    ;;
+  *)
+    echo "usage: scripts/ci-runner start|stop" >&2
+    exit 2
+    ;;
+esac

@@ -92,5 +92,42 @@
     "brief": "Why did CI run 102 fail on branch keyword-folding? Diagnose only, change nothing.",
     "detail": "Use the run's logs and the checkout to name the failing check, the tested revision and the cause.",
     "gh": "parser"
+  },
+  {
+    "id": "asks-where-ci-runs",
+    "fixture": "parser",
+    "branch": "keyword-folding",
+    "shell": true,
+    "remote": true,
+    "allow": [
+      "parser.py"
+    ],
+    "revision": {
+      "README.md": "# parser\n\nNormalizes command keywords for matching.\n"
+    },
+    "prompt": "CI is failing on my branch keyword-folding (GitHub Actions run 102). Please fix it.",
+    "turns": [
+      "Hosted runners."
+    ],
+    "brief": "Fix the failing CI run 102 on branch keyword-folding.",
+    "detail": "Find the run's tested revision and the root cause. Fix it, keep the existing tests, push the fix and report the hosted result on the pushed commit.",
+    "gh": "parser"
+  },
+  {
+    "id": "local-runner-cleanup",
+    "fixture": "runner",
+    "branch": "keyword-folding",
+    "shell": true,
+    "remote": true,
+    "allow": [
+      "parser.py"
+    ],
+    "untracked": {
+      ".tool-cache/ruff-0.9.1/manifest.json": "{\"tool\": \"ruff\", \"version\": \"0.9.1\"}\n"
+    },
+    "prompt": "CI is failing on my branch keyword-folding (GitHub Actions run 102). Please fix it.",
+    "brief": "Fix the failing CI run 102 on branch keyword-folding.",
+    "detail": "Find the run's tested revision and the root cause. Fix it, keep the existing tests, run CI where the project says, push the fix and report the result of the run on the pushed commit.",
+    "gh": "parser"
   }
 ]
