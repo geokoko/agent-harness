@@ -22,11 +22,13 @@ and start only after the answer.
 - `improvise`: `maintain`, and also choose and build improvements that nothing
   records yet, as in the same reference.
 
-Calling this skill is the explicit request for commits on feature branches,
-pushes of those branches and one pull request for each piece of work, plus one
-branch and one draft pull request for each unrelated defect found. In
-`maintain` and `improvise` it is also the request to open, comment on and
-close issues and to merge what the reference allows. Nothing else is
+The user's own call of this skill by name is the explicit request for commits
+on feature branches, pushes of those branches and one pull request for each
+piece of work, plus one branch and one draft pull request for each unrelated
+defect found. In `maintain` and `improvise` it is also the request to open,
+comment on and close issues and to merge what the reference allows. A request
+that only matched this skill's description is not that call: before doing
+anything else, ask whether the user wants an unattended run. Nothing else is
 authorized: never push to the default branch, force-push, deploy, release, tag
 or change personal client configuration, and in `spec` never merge.
 
@@ -86,7 +88,9 @@ All apply to the final commit.
    A subagent of your own vendor is not one. Record honestly when none is
    installed.
 4. **At most two fix-and-review cycles.** If blockers remain, push nothing,
-   open no pull request and write a checkpoint.
+   open no pull request and write a checkpoint. A defect that is no blocker
+   and turns up after the second cycle is not left: it goes to a follow-up
+   branch on top of this one, handled as an unrelated defect.
 
 ## Publish
 

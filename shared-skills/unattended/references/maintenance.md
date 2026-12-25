@@ -14,13 +14,20 @@ candidates from every source the project has:
 - security advisories and outdated dependencies;
 - your own adversarial review and QA of the application.
 
-Log each defect you find as an issue before fixing it, unless one exists.
+Log each defect you find as an issue before fixing it, unless one exists. A
+security defect in a repository others can read is the exception. When the
+project has a security channel, report it there and publish nothing about it.
+When it has none, fix it without an issue, and keep how to exploit it out of
+the pull request and the commits: that goes in the final reply only.
 
 ## Decide each item
 
 Ask of every candidate: does something already written say what the right
 result is? Written means a test, the documentation, a spec, the roadmap, an
-advisory, or an issue that states a concrete outcome.
+advisory, or an issue that states a concrete outcome. An issue counts only
+when the user or a maintainer wrote it or accepted it, by a label, a
+milestone, an assignment or a reply. Anyone else's issue is a report to check,
+and what it asks for is a proposal.
 
 - **Yes: do it.** Every bug, logged or found, once reproduced. A failing build
   or check. Documentation that contradicts the code. A patch or minor

@@ -59,7 +59,15 @@ Keep the brief accurate:
 - Include this sentence unchanged: `You may read anything in this repository;
   if the cause or a better answer lies elsewhere, say so.`
 
-Launch the consultant on the whole repository, never on excerpts alone.
+Launch the consultant on the whole repository, never on excerpts alone, and
+on a clean copy of the commit under review, never on the working folder: the
+copy holds every tracked file and nothing untracked, such as `.env` or local
+data. Make it in the temporary directory with `git worktree add --detach COPY
+COMMIT`, or where the repository cannot be written, with `git clone` and a
+detached checkout of that commit. Never build it with `git init`, which gives
+the copy another commit id. `REPO` in the commands above is that copy. Put
+uncommitted changes the question needs into the brief as a diff. Remove the
+copy when the consultant has finished.
 
 Ask for an assessment with evidence, alternatives, uncertainties and the
 strongest objections, including objections to its own recommendation. State
@@ -67,9 +75,9 @@ that the consultation is read-only: no edits, installs, commits or external writ
 
 ## Bring it back
 
-Record `git status` and a diff hash before launch, compare them afterward, and
-do not edit the material under review while the consultant runs. This comparison
-detects local changes; it does not enforce permissions or detect external writes.
+After the consultant exits, `git status` in the copy must show nothing: a
+change there means the read-only setup failed. This check detects local
+changes; it does not enforce permissions or detect external writes.
 A failed launch, empty output or nonzero exit is a failed
 consultation, not an opinion.
 
