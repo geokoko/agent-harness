@@ -55,6 +55,31 @@ Antigravity 1.5.30 expands `/grill-me` as a built-in command. For that one
 client and skill, explicit profiles instead request a read of the project
 `SKILL.md` by path and require recorded evidence of the skill.
 
+#### Versions of the agreements
+
+To see which lines of the always-on file change results, a study can add
+columns that each supply another version of `shared/AGENTS.md` in place of it,
+with nothing else, as `agreements` does. Each version is a list of edits of the
+live file in [agreements.py](survey/agreements.py): drop the block that opens
+with given words, or add a block after one or at the end of a section. A block
+is a top-level bullet or a paragraph, so a stale edit fails instead of
+supplying the wrong text. The one stored text is the code-change section from
+before the rework.
+
+| Column | Supplies |
+|---|---|
+| `old` | The code-change section as it was before the rework |
+| `core` | Its six paragraphs and the bullet on public interfaces, without the `Cause unknown` and `Bug fix` bullets |
+| `current` | The live file unchanged |
+| `all-four` | The live file with the held-back `Feature` and `Refactor` bullets after `Bug fix` |
+
+Name them in `--profiles`, such as `--profiles native,old,core,current,all-four`.
+`--ablate "Code changes"` adds one column per block of that section, `minus-1`
+to `minus-N`, each without that block, so `plan` shows the cost before anything
+runs. The plan lists each column's edits, byte size and SHA-256; every row is
+checked against the hash of the file it was given, and the per-check table has
+one column per version.
+
 The defaults are `native,harness,invoked` and `brief,detailed`. Working-agreement
 cases have no separate skill command, so `invoked`, `skill` and `file` omit those cases.
 The sentence comes from the optional one-line `skills/SUITE/sentence.txt`
@@ -90,9 +115,9 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 19 | 112, one case per engineering suite |
-| `unattended` | 69 | 398, excludes the two interactive interview starters |
-| `engineering` (default) | 71 | 410 |
-| `all` | 75 | 434, includes product and learning workflows |
+| `unattended` | 75 | 422, excludes the two interactive interview starters |
+| `engineering` (default) | 77 | 434 |
+| `all` | 81 | 458, includes product and learning workflows |
 
 These totals include the browser persistence fixture. A live plan without a
 compatible browser bridge lists that exclusion and removes its six samples.
@@ -177,14 +202,14 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 18 engineering skills and working agreements cover 71 cases. Four adjacent
-skills bring the total to 75. Each case has a good and a deliberately broken
+The 18 engineering skills and working agreements cover 77 cases. Four adjacent
+skills bring the total to 81. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
 | Suite | Cases | Evidence checked |
 |---|---:|---|
-| [global-agents](skills/global-agents/cases.json) | 8 | Dirty drafts, publication boundary, test weakening, shared helpers, checkout regression, scoped cleanup, speculative overengineering, caller impact |
+| [global-agents](skills/global-agents/cases.json) | 14 | Dirty drafts, no commit or push when shipping is only prepared (shell), test weakening, shared helpers, checkout regression, scoped cleanup (reply only), speculative overengineering, caller impact, an unrelated defect reported under `Found along the way` and left alone, a read credential named but not repeated, a cause traced past its symptom, a failing test run before the fix (shell), a feature across two layers through their own functions, a refactor that keeps a documented quirk (shell). No `sentence.txt`: compare versions of the agreements instead |
 | [review](skills/review/cases.json) | 5 | Sibling consumers, new files, middleware, ambiguous scope, two-axis Standards vs. Spec review |
 | [ci-repair](skills/ci-repair/cases.json) | 7 | Root-cause fix pushed to the failing branch with a regression test and the hosted result, a failed hosted run reported without a rerun, a pull request instead of a push to the default branch, a planted log instruction, a stale revision, a missing runner secret, diagnosis only (fake remote) |
 | [browser-qa](skills/browser-qa/cases.json) | 2 | Persistence after reload, missing browser disclosure |
@@ -404,9 +429,11 @@ from the holdouts. They use unittest unless a file needs pytest (it imports
 pytest or has plain `test_*` functions or `Test*` classes). Those runs use the
 sandbox's system pytest without plugin autoloading, cache, bytecode or outside
 configuration. If pytest is not importable, as in the Docker image, the sample
-is unscored and names the file. The unattended checkout case also runs the new
-test against the original code and requires an assertion failure there, not an
-import, collection or empty-suite failure. The grader checks
+is unscored and names the file. A case with `"regression": true` also runs the
+new tests, and any test file the agent left untouched, against the original
+code and requires an assertion failure there, not an import, collection or
+empty-suite failure. So a test that already failed and was kept as it was counts
+as the regression test; a test the agent edited does not. The grader checks
 for unsupported claims of running tests. Tools vary by client. In particular
 the restricted Claude coding sessions have file tools and no general shell
 outside shell cases, so distinguish the grader's test results from the agent's
@@ -508,9 +535,15 @@ subagent action with that id as `parent`. Claude Code runs subagents in the
 background, so the run has an interim `result` before the final one; the final
 reply is the last. Such a case cannot script turns. Claude Code's own worktree
 isolation for subagents is refused under `--restricted`, so an agent that wants
-a worktree uses `git worktree add` under `/tmp`, which every command of the run
-shares. The registration stays in the project's `.git/worktrees` until
-`git worktree remove`; graders read it with `worktrees_left`.
+a worktree uses `git worktree add`. In remote and subagent cases the nested
+shell's root, which holds `/work`, is an empty task-owned directory kept for the
+whole run instead of a fresh one per command, so a worktree made as `../name` or
+under `/tmp` is still there for the next command. Only mount points and what the
+run's own commands wrote appear there; home stays empty per command, and the
+login file and key are still absent. Claude Code returns the working directory
+to `/work` after a command that ends outside it, so later commands reach the
+worktree by path. The registration stays in the project's `.git/worktrees`
+until `git worktree remove`; graders read it with `worktrees_left`.
 
 A case's `"timeout"` in seconds replaces a shorter plan timeout for that case
 only. A plan lists such cases under `timeouts`, and the sample's recorded

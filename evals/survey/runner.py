@@ -17,7 +17,7 @@ from evals.suite.scorers import outcome
 from evals.suite.solvers import record_output
 from evals.suite.trials import Options, trial
 from evals.suite.workspace import cases, digest, fingerprint
-from .design import PROFILES, authorize, calibration_variant, case_timeout, key
+from .design import arm, authorize, calibration_variant, case_timeout, key
 
 
 class Survey:
@@ -50,7 +50,8 @@ class Survey:
                         checks={}, changed=[], artifacts={}, test_output={})
         options = Options(
             client=plan["client"] if plan["live"] else "stub", as_client=plan["client"],
-            live=plan["live"], arm=PROFILES[cell["profile"]], variant=calibration_variant(plan, cell),
+            live=plan["live"], arm=arm(plan, cell["profile"]), variant=calibration_variant(plan, cell),
+            agreements=plan.get("agreements", {}).get(cell["profile"], {}).get("text"),
             client_model=plan["model"], effort=plan["effort"], max_cost_usd=plan["max_cost_usd"] or 1,
             timeout=case_timeout(plan, cell), browser_mcp=self.browser_mcp,
         )

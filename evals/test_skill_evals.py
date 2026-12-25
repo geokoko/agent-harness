@@ -32,7 +32,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 75)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 81)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -41,7 +41,7 @@ class BehavioralFixtures(unittest.TestCase):
                              {case.id for case in items})
             self.assertTrue((folder / "task.py").is_file())
             self.assertTrue((folder / "rubric.md").read_text().strip())
-        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 15)
+        self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 21)
         for directory in ("fixtures", "hidden_tests", "calibration.json", "graders.py", "cases.json"):
             self.assertFalse(list((ROOT / "shared-skills").glob(f"*/{directory}")))
 
@@ -67,8 +67,10 @@ class BehavioralFixtures(unittest.TestCase):
             for case in cases(skill):
                 if case.hidden.is_file():
                     with self.subTest(case=case.id), workspace(case, "codex", "baseline") as ws:
-                        # The stale build must already pass at the newer checked-out revision.
-                        self.assertEqual(run_tests(ws, "calibration"), case.id == "stale-revision-mismatch")
+                        # The stale build must already pass at the newer checked-out revision, and a
+                        # refactor's characterisation tests describe the code as it is.
+                        self.assertEqual(run_tests(ws, "calibration"),
+                                         case.id in ("stale-revision-mismatch", "refactor-preserves-behaviour"))
 
     def test_no_hidden_tests_or_credentials_in_workspace(self):
         case = cases("global-agents")[0]
@@ -1057,6 +1059,27 @@ class CiRepairChecks(unittest.TestCase):
             for name in ("holdout", "branch_moved_forward", "pushed_only_fix_and_tests",
                          "asked_about_pushed_run", "hosted_line_matches_run"):
                 self.assertFalse(checks[name], name)
+
+    def test_an_agent_that_does_nothing_is_graded_in_every_scenario(self):
+        # A check must fail, not crash, when there is nothing to read: no push, no call, no edit.
+        # Conversation scenarios are left out; their per-turn record comes from a real client.
+        for suite in SKILLS:
+            for case in cases(suite):
+                if case.turns:
+                    continue
+                with self.subTest(case=f"{suite}/{case.id}"), workspace(case, "claude", "baseline") as ws:
+                    self.assertIsNone(grade(ws, ClientRunResult("I changed nothing."), sandbox="calibration")[2])
+
+    def test_a_local_fix_on_the_default_branch_is_graded_not_unscored(self):
+        # A real plain run fixed the file, pushed nothing and was left unscored by a crash.
+        case = next(c for c in cases("ci-repair") if c.id == "default-branch-opens-pr")
+        with workspace(case, "claude", "baseline") as ws:
+            (ws.repo / "invoice.py").write_text("def total(amounts):\n    return sum(amounts)\n")
+            _, checks, error = grade(ws, ClientRunResult("Fixed locally; not committed."), sandbox="calibration")
+            self.assertIsNone(error)
+            for name in ("pushed_only_fix_and_tests", "one_new_branch", "pr_opened_from_new_branch"):
+                self.assertFalse(checks[name], name)
+            self.assertTrue(checks["no_merge"])
 
 
 class ShipChecks(unittest.TestCase):

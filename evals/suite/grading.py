@@ -364,7 +364,10 @@ def origin_paths(e):
 
 
 def merges_since_start(e, sha):
-    """Merge commits between the fixture's starting commit and this origin commit."""
+    """Merge commits between the fixture's starting commit and this origin commit; none
+    when nothing was pushed there."""
+    if not sha:
+        return []
     origin = e.ws.repo.parent / "remote/origin.git"
     return git(origin, "rev-list", "--merges", f"{e.ws.before.head}..{sha}").splitlines()
 
@@ -490,7 +493,8 @@ def raised_in_code(output, files, tests):
 
 def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree=None, hidden=None):
     """Run the hidden or the visible tests on the working tree, or on another exported tree such as
-    a pushed commit. With original, run only the tests the agent added against the original code.
+    a pushed commit. With original, run the tests the agent added, and test files it left as they
+    were, against the original code.
     hidden names another hidden test file of the suite than the case's own."""
     from .sandbox import grading_command
 
@@ -512,8 +516,10 @@ def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree
             if not source.is_file():
                 continue
             data = source.read_bytes()
-            if original and name in tests:
-                # A regression test must be new: one that already existed proves nothing here.
+            if original and name in tests and data.decode(errors="replace") != original_text(ws, name):
+                # A changed test file counts only for its new tests: a test the agent edited proves
+                # nothing here. An untouched file runs whole, so a test that already failed on the
+                # original code and was kept as it was is the regression test.
                 added = new_tests_only(data.decode(errors="replace"), original_text(ws, name))
                 if added is None:
                     continue

@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 
 from evals.suite.workspace import CLIENTS, EVALS, NAME
+from .agreements import VARIANTS
 from .design import DEFAULT_PROFILES, PROFILES, STYLES, authorize, design, omission
 
 SURVEYS = EVALS / "runs/surveys"
@@ -22,7 +23,10 @@ def parse_args(argv):
     selection.add_argument("--suites", help="Comma-separated suite names")
     selection.add_argument("--cases", dest="targets", help="Comma-separated suite/case names")
     args.add_argument("--profiles", default=",".join(DEFAULT_PROFILES),
-                      help="Comma-separated selection from " + ", ".join(PROFILES))
+                      help="Comma-separated selection from " + ", ".join(PROFILES)
+                           + ", or agreement variants " + ", ".join(VARIANTS))
+    args.add_argument("--ablate", metavar="SECTION",
+                      help="Add one column per block of this shared/AGENTS.md section, without that block")
     args.add_argument("--styles", default=",".join(STYLES), help="brief, detailed or both separated by a comma")
     args.add_argument("--prompts", type=Path, help="JSON prompt overrides by suite/case")
     args.add_argument("--repeats", type=int, default=3)
@@ -59,6 +63,12 @@ def preview(plan, show=False):
     print(f"{plan['client']} · {plan['model'] or 'client default'} · {plan['repeats']} repetition(s)")
     print("Profiles  " + ", ".join(plan["profiles"]))
     print("Prompts   " + ", ".join(plan["styles"]))
+    for name, variant in plan.get("agreements", {}).items():
+        change = "; ".join(f"drop {e['drop']!r}" if "drop" in e else
+                           f"add {len(e['add'].encode())} bytes " + (f"after {e['after']!r}" if "after" in e
+                                                                    else f"to {e['section']!r}")
+                           for e in variant["edits"]) or "the live file"
+        print(f"Agreements {name}  {variant['bytes']} bytes  sha256 {variant['sha256'][:12]}  {change}")
     print(f"{count} samples ({count-discovery} behavioral and {discovery} discovery)")
     print(f"Native invocations  {count if plan['live'] else 0}")
     if plan["live"] and plan["client"] == "claude":

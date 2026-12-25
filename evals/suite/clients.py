@@ -25,6 +25,15 @@ from .workspace import (
 CLAUDE_TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 
 
+def tests_failed(content):
+    """Whether a shell result holds a unittest or pytest summary of failed tests: a pipe such as
+    `| tail` hides the exit status, not the summary."""
+    text = content if isinstance(content, str) else "\n".join(
+        item.get("text", "") for item in content or [] if isinstance(item, dict))
+    return any(line.startswith("FAILED (") or re.search(r"\b\d+ (?:failed|error)s?\b.* in \d", line)
+               for line in text.splitlines())
+
+
 def parse_events(client, output, shown=None):
     """Normalize native JSONL without charging unknown costs as zero. A conversation with
     follow-up messages has one terminal event per reply. Each action records its turn.
@@ -71,6 +80,8 @@ def parse_events(client, output, shown=None):
                     if action is None:
                         continue
                     action["succeeded"] = not block.get("is_error", False)
+                    if action["name"] == "Bash" and tests_failed(block.get("content")):
+                        action["tests_failed"] = True
                     if action["succeeded"] and action["name"] == "Read":
                         # Require the actual returned bytes, not a listing or a requested read.
                         tool_result = event.get("tool_use_result")
