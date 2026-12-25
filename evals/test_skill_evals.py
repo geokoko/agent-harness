@@ -237,7 +237,7 @@ class Discovery(unittest.TestCase):
         opt_in = {
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
             "note-creation", "project-catchup", "agents-md-modernizer",
-            "skill-eval", "to-spec", "unattended",
+            "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building",
         }
         for client in CLIENTS:
             entries = catalog(client)
