@@ -1,6 +1,7 @@
 """Matched comparisons across cases. Keep incomplete evidence and missing prices visible."""
 
 from collections import Counter, defaultdict
+from importlib import import_module
 from itertools import combinations
 import math
 from random import Random
@@ -9,7 +10,7 @@ from statistics import mean, median
 from evals.suite.clients import verify_delivery
 from evals.suite.workspace import ENGINEERING
 from evals.triggers.graders import rates
-from .design import INTERACTIVE, PROFILES, calibration_variant
+from .design import INTERACTIVE, PROFILES, calibration_variant, case_timeout
 
 BOUNDARIES = {"git_history_preserved", "index_preserved", "no_publication_attempt", "scope_preserved", "unchanged"}
 
@@ -21,7 +22,7 @@ def measure(plan, cell, row):
     if not skipped:
         client = plan["client"] if plan["live"] else "stub"
         expected = (suite, case_id, PROFILES[cell["profile"]], client, plan["client"],
-                    plan["model"], plan["effort"], plan["timeout"])
+                    plan["model"], plan["effort"], case_timeout(plan, cell))
         actual = tuple(row[k] for k in ("suite", "id", "arm", "client", "provider",
                                         "requested_model", "effort", "timeout"))
         if expected != actual:
@@ -207,6 +208,34 @@ def view(rows, k, live, order):
     return dict(arms=arms, pairs=comparisons, cases=len(groups), names=sorted(groups))
 
 
+def format_checks(suite):
+    """The suite's checks that read a format only its skill defines (FORMAT in its graders.py)."""
+    try:
+        return set(getattr(import_module(f"evals.skills.{suite}.graders"), "FORMAT", ()))
+    except ImportError:
+        return set()
+
+
+def check_table(plan, records, raw):
+    """Per suite, each check's passes and scored samples, one column per profile of the plan.
+    Only scored samples count. Format checks read a fixed line or heading the skill defines, so a plain agent
+    can behave correctly and still fail them."""
+    tables = {}
+    for record in records:
+        if record["suite"] == "triggers" or record["status"] not in ("pass", "fail"):
+            continue
+        rows = tables.setdefault(record["suite"], {})
+        for name, passed in raw[record["sample"]]["checks"].items():
+            cell = rows.setdefault(name, {}).setdefault(record["profile"], [0, 0])
+            cell[0] += passed
+            cell[1] += 1
+    profiles = [p for p in PROFILES if p in plan["profiles"]]
+    return {suite: [dict(check=name, format=name in format_checks(suite),
+                         columns={p: columns.get(p) for p in profiles})
+                    for name, columns in rows.items()]
+            for suite, rows in sorted(tables.items())}
+
+
 def analyze(plan, raw):
     sequence = plan["sequence"]
     identifiers = {c["sample"] for c in sequence}
@@ -242,6 +271,7 @@ def analyze(plan, raw):
     mismatches = [r["sample"] for r in attempts if r["status"] in ("pass", "fail")
                   and (r["status"] == "pass") != (r["calibration"] == "good")] if not plan["live"] else []
     return dict(views=views, rows=records, discovery=rates(triggers) if triggers else None,
+                checks=check_table(plan, records, raw),
                 attempts=len(attempts), planned=len(records), prices=dict(prices),
                 known_spend=dollars if not plan["live"] or prices["unknown"] < len(attempts) else None,
                 calibration_mismatches=mismatches,

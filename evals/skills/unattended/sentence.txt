@@ -1,0 +1,1 @@
+Work unattended from the spec to a pull request: let the real test exit status decide, get two independent reviews and a cross-model check, never touch the default branch, and fix every defect you find, sending unrelated ones to a separate agent with its own draft pull request.

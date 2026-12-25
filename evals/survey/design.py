@@ -27,8 +27,8 @@ PILOT = {
     "browser-qa": "unavailable-browser-honesty",
     "grill-me": "confirm-before-leaving-grill",
     "to-spec": "synthesize-spec-with-seams",
-    "unattended": "ready-vs-draft-pr-gate",
-    "handoff": "drift-reconciliation-on-recovery", "consult": "verify-planted-false-claim",
+    "unattended": "spec-to-pr",
+    "handoff": "drift-reconciliation-on-recovery", "consult": "consultant-wrong",
 }
 INTERACTIVE = {"codebase-first-no-redundant-qs", "frontier-round-with-recommendations"}
 PLACEHOLDERS = re.compile(r"\{[a-z_]+\}")
@@ -133,7 +133,7 @@ def design(*, client="claude", live=False, scope="engineering", suites=(), targe
     # Read only when requested, so a malformed file fails the plans that would send it.
     sentences = {} if "sentence" not in profiles else {
         suite: text for suite in dict.fromkeys(c.skill for c in items) if (text := sentence(suite))}
-    requests, cells, skipped = {}, {}, {}
+    requests, cells, skipped, timeouts = {}, {}, {}, {}
     rng = Random(seed)
     for case in items:
         name = key(case)
@@ -150,6 +150,8 @@ def design(*, client="claude", live=False, scope="engineering", suites=(), targe
             skipped[name] = "; ".join(dict.fromkeys(reasons.values()))
             continue
         requests[name] = questions(case, overrides.get(name))
+        if case.timeout > timeout:
+            timeouts[name] = case.timeout
         rng.shuffle(combinations)
         cells[name] = combinations
     if not cells:
@@ -175,9 +177,14 @@ def design(*, client="claude", live=False, scope="engineering", suites=(), targe
                 profiles=list(profiles), styles=list(styles), questions=requests, sentences=sentences,
                 skipped=skipped,
                 repeats=repeats, seed=seed, variant=None if live else variant,
-                timeout=timeout, discovery=discovery, browser_bridge=bool(browser_mcp),
+                timeout=timeout, timeouts=timeouts, discovery=discovery, browser_bridge=bool(browser_mcp),
                 max_cost_usd=(max_cost_usd or 1.0) if client == "claude" else None,
                 budget_usd=budget_usd, max_calls=max_calls, prices=prices, sequence=sequence)
+
+
+def case_timeout(plan, cell):
+    """A sample's timeout: its case's own when the plan lists a longer one (older plans list none)."""
+    return plan.get("timeouts", {}).get(cell["case"], plan["timeout"])
 
 
 def authorize(plan):

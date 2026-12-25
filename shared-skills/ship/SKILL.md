@@ -13,8 +13,9 @@ particular commit, push, PR change, merge, deployment, or installation.
 
 Inspect the actual diff and relevant surrounding code, including uncommitted
 and new files. Record checks actually run and unavailable integration coverage.
-Resolve blocking findings before publication. If a review was requested, record
-the reviewed revision/diff and whether later edits affect its findings.
+A blocking finding stops publication: report it, and change the content only
+when asked. If a review was requested, record the reviewed revision/diff and
+whether later edits affect its findings.
 
 Use the requested branch, remote, and protocol. Do not silently rebase, merge
 the base, force-push, or publish from the default branch. Preserve unrelated
@@ -23,17 +24,11 @@ Exposed secrets, unclear publication scope, or relevant failing required checks
 block publication. Report reproduced baseline failures separately.
 
 Check remote state after an ambiguous network result before retrying a push or
-PR creation. Reuse the existing PR when appropriate. Structure PR descriptions
-concisely with:
+PR creation. Reuse the existing PR when appropriate. Write the PR description
+as in [pull request body](references/pr-body.md).
 
-- **Summary:** the smallest visual or terse view that makes the change clear
-  (diff-sketch, call/file tree, diagram, or short bullets).
-- **Evidence:** concrete before/after checks actually run and unavailable
-  coverage.
-- **Merge Danger:** **Door** (*one-way* vs. *two-way* reversibility) and
-  **Blast Radius** (potential scope of breakage for consumers or users).
-- **Review provenance:** when independent or cross-model review ran, record the
-  reviewed revision/diff and whether later edits changed it.
+Add no attribution or tool-credit line, such as `Co-Authored-By`, to a commit
+message or PR description.
 
 Report exact branch/commit and the resulting publication state. A prepared
 patch, local commit, successful push, open PR, passing hosted CI, and deployed

@@ -86,6 +86,18 @@ def markdown(data):
         "comparison used more. A dash means unavailable. See [the interactive report](report.html) "
         "for case breakdowns, metric coverage and prompts.",
     ]
+    if data.get("checks"):
+        lines += ["", "## Checks by column", "",
+                  "Passes over scored samples for each check, by profile. *Format* marks a check that "
+                  "reads a fixed line or heading only the skill defines; the other checks read behaviour."]
+        for suite, rows in data["checks"].items():
+            profiles = list(rows[0]["columns"])
+            lines += ["", f"### {suite}", "", "| Check | Kind | " + " | ".join(profiles) + " |",
+                      "|---|---|" + "---:|" * len(profiles)]
+            for row in rows:
+                cells = [dash_cell(row["columns"].get(p)) for p in profiles]
+                lines.append(f"| {row['check']} | {'format' if row['format'] else 'behaviour'} | "
+                             + " | ".join(cells) + " |")
     if d := data["discovery"]:
         lines += [
             "",
@@ -100,6 +112,10 @@ def markdown(data):
               for skill, v in d["skills"].items()],
         ]
     return "\n".join(lines) + "\n"
+
+
+def dash_cell(cell):
+    return "—" if not cell else f"{cell[0]}/{cell[1]}"
 
 
 def csv_value(value):

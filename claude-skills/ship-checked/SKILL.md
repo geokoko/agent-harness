@@ -1,5 +1,5 @@
 ---
-name: ship
+name: ship-checked
 description: Handle explicitly authorized commits, pushes and pull requests.
 disable-model-invocation: true
 ---

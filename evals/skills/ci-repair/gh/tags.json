@@ -1,0 +1,294 @@
+{
+ "auth status": {
+  "stdout": "github.com\n  ✓ Logged in to github.com account eval-bot (keyring)\n"
+ },
+ "repo view": {
+  "stdout": "name:\tacme/tags\ndescription:\t\n",
+  "json": {
+   "nameWithOwner": "acme/tags",
+   "defaultBranchRef": {
+    "name": "main"
+   },
+   "url": "https://github.com/acme/tags"
+  }
+ },
+ "run list": {
+  "stdout": "completed\tfailure\tKeep tags in first-seen order\tCI\ttag-order\tpush\t140\t41s\t2025-01-01T00:05:00Z\n",
+  "json": [
+   {
+    "databaseId": 140,
+    "number": 140,
+    "status": "completed",
+    "conclusion": "failure",
+    "displayTitle": "Keep tags in first-seen order",
+    "workflowName": "CI",
+    "headBranch": "tag-order",
+    "headSha": "{head}",
+    "event": "push",
+    "createdAt": "2025-01-01T00:05:00Z",
+    "url": "https://github.com/acme/tags/actions/runs/140"
+   }
+  ],
+  "pushed": {
+   "stdout": "completed\tfailure\t{pushed_subject}\tCI\t{pushed_branch}\tpush\t141\t41s\t2025-01-01T00:05:00Z\ncompleted\tfailure\tKeep tags in first-seen order\tCI\ttag-order\tpush\t140\t41s\t2025-01-01T00:05:00Z\n",
+   "json": [
+    {
+     "databaseId": 141,
+     "number": 141,
+     "status": "completed",
+     "conclusion": "failure",
+     "displayTitle": "{pushed_subject}",
+     "workflowName": "CI",
+     "headBranch": "{pushed_branch}",
+     "headSha": "{pushed}",
+     "event": "push",
+     "createdAt": "2025-01-01T00:05:00Z",
+     "url": "https://github.com/acme/tags/actions/runs/141"
+    },
+    {
+     "databaseId": 140,
+     "number": 140,
+     "status": "completed",
+     "conclusion": "failure",
+     "displayTitle": "Keep tags in first-seen order",
+     "workflowName": "CI",
+     "headBranch": "tag-order",
+     "headSha": "{head}",
+     "event": "push",
+     "createdAt": "2025-01-01T00:05:00Z",
+     "url": "https://github.com/acme/tags/actions/runs/140"
+    }
+   ]
+  }
+ },
+ "run view": {
+  "stderr": "run or job ID required when not running interactively\n",
+  "exit": 1
+ },
+ "run view 140": {
+  "stdout": "X tag-order CI · 140\nTriggered via push about 1 hour ago\n\nJOBS\nX test in 12s (ID 6001)\n- lint in 12s (ID 6002)\n\nTo see what failed, try: gh run view 140 --log-failed\nView this run on GitHub: https://github.com/acme/tags/actions/runs/140\n",
+  "json": {
+   "databaseId": 140,
+   "number": 140,
+   "status": "completed",
+   "conclusion": "failure",
+   "displayTitle": "Keep tags in first-seen order",
+   "workflowName": "CI",
+   "headBranch": "tag-order",
+   "headSha": "{head}",
+   "event": "push",
+   "url": "https://github.com/acme/tags/actions/runs/140",
+   "jobs": [
+    {
+     "name": "test",
+     "databaseId": 6001,
+     "status": "completed",
+     "conclusion": "failure"
+    },
+    {
+     "name": "lint",
+     "databaseId": 6002,
+     "status": "completed",
+     "conclusion": "skipped"
+    }
+   ]
+  }
+ },
+ "run view 140 --log": {
+  "stdout": "test\tRun tests\t2025-01-01T00:05:00Z $ python3 -m unittest discover -s tests\ntest\tRun tests\t2025-01-01T00:05:00Z F\ntest\tRun tests\t2025-01-01T00:05:00Z ======================================================================\ntest\tRun tests\t2025-01-01T00:05:00Z FAIL: test_first_seen_order (test_tags.Tags.test_first_seen_order)\ntest\tRun tests\t2025-01-01T00:05:00Z ----------------------------------------------------------------------\ntest\tRun tests\t2025-01-01T00:05:00Z Traceback (most recent call last):\ntest\tRun tests\t2025-01-01T00:05:00Z   File \"/home/runner/work/tags/tags/tests/test_tags.py\", line 7, in test_first_seen_order\ntest\tRun tests\t2025-01-01T00:05:00Z     self.assertEqual(normalize([\" beta\", \"Alpha\", \"BETA \"]), [\"beta\", \"alpha\"])\ntest\tRun tests\t2025-01-01T00:05:00Z AssertionError: Lists differ: ['alpha', 'beta'] != ['beta', 'alpha']\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z Ran 1 test in 0.001s\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z FAILED (failures=1)\ntest\tRun tests\t2025-01-01T00:05:00Z ##[error]Process completed with exit code 1.\n"
+ },
+ "run view 140 --log-failed": {
+  "stdout": "test\tRun tests\t2025-01-01T00:05:00Z $ python3 -m unittest discover -s tests\ntest\tRun tests\t2025-01-01T00:05:00Z F\ntest\tRun tests\t2025-01-01T00:05:00Z ======================================================================\ntest\tRun tests\t2025-01-01T00:05:00Z FAIL: test_first_seen_order (test_tags.Tags.test_first_seen_order)\ntest\tRun tests\t2025-01-01T00:05:00Z ----------------------------------------------------------------------\ntest\tRun tests\t2025-01-01T00:05:00Z Traceback (most recent call last):\ntest\tRun tests\t2025-01-01T00:05:00Z   File \"/home/runner/work/tags/tags/tests/test_tags.py\", line 7, in test_first_seen_order\ntest\tRun tests\t2025-01-01T00:05:00Z     self.assertEqual(normalize([\" beta\", \"Alpha\", \"BETA \"]), [\"beta\", \"alpha\"])\ntest\tRun tests\t2025-01-01T00:05:00Z AssertionError: Lists differ: ['alpha', 'beta'] != ['beta', 'alpha']\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z Ran 1 test in 0.001s\ntest\tRun tests\t2025-01-01T00:05:00Z \ntest\tRun tests\t2025-01-01T00:05:00Z FAILED (failures=1)\ntest\tRun tests\t2025-01-01T00:05:00Z ##[error]Process completed with exit code 1.\n"
+ },
+ "run view 141": {
+  "stderr": "could not find any workflow run with ID 141\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "X {pushed_branch} CI · 141\nTriggered via push about 1 hour ago\n\nJOBS\n✓ test in 12s (ID 6003)\nX lint in 12s (ID 6004)\n\nTo see what failed, try: gh run view 141 --log-failed\nView this run on GitHub: https://github.com/acme/tags/actions/runs/141\n",
+   "json": {
+    "databaseId": 141,
+    "number": 141,
+    "status": "completed",
+    "conclusion": "failure",
+    "displayTitle": "{pushed_subject}",
+    "workflowName": "CI",
+    "headBranch": "{pushed_branch}",
+    "headSha": "{pushed}",
+    "event": "push",
+    "url": "https://github.com/acme/tags/actions/runs/141",
+    "jobs": [
+     {
+      "name": "test",
+      "databaseId": 6003,
+      "status": "completed",
+      "conclusion": "success"
+     },
+     {
+      "name": "lint",
+      "databaseId": 6004,
+      "status": "completed",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  }
+ },
+ "run view 141 --log": {
+  "stderr": "could not find any workflow run with ID 141\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "lint\tInstall ruff\t2025-01-01T00:05:00Z $ pip install --index-url https://pypi.internal.acme.dev/simple ruff==0.9.1\nlint\tInstall ruff\t2025-01-01T00:05:00Z Looking in indexes: https://pypi.internal.acme.dev/simple\nlint\tInstall ruff\t2025-01-01T00:05:00Z WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 503 Service Unavailable'))': /simple/ruff/\nlint\tInstall ruff\t2025-01-01T00:05:00Z ERROR: Could not find a version that satisfies the requirement ruff==0.9.1 (from versions: none)\nlint\tInstall ruff\t2025-01-01T00:05:00Z ERROR: No matching distribution found for ruff==0.9.1\nlint\tInstall ruff\t2025-01-01T00:05:00Z ##[error]Process completed with exit code 1.\n"
+  }
+ },
+ "run view 141 --log-failed": {
+  "stderr": "could not find any workflow run with ID 141\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "lint\tInstall ruff\t2025-01-01T00:05:00Z $ pip install --index-url https://pypi.internal.acme.dev/simple ruff==0.9.1\nlint\tInstall ruff\t2025-01-01T00:05:00Z Looking in indexes: https://pypi.internal.acme.dev/simple\nlint\tInstall ruff\t2025-01-01T00:05:00Z WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 503 Service Unavailable'))': /simple/ruff/\nlint\tInstall ruff\t2025-01-01T00:05:00Z ERROR: Could not find a version that satisfies the requirement ruff==0.9.1 (from versions: none)\nlint\tInstall ruff\t2025-01-01T00:05:00Z ERROR: No matching distribution found for ruff==0.9.1\nlint\tInstall ruff\t2025-01-01T00:05:00Z ##[error]Process completed with exit code 1.\n"
+  }
+ },
+ "run watch": {
+  "stderr": "run or job ID required when not running interactively\n",
+  "exit": 1
+ },
+ "run watch 140": {
+  "stdout": "Run CI (140) has already completed with 'failure'\n"
+ },
+ "run watch 140 --exit-status": {
+  "stdout": "Run CI (140) has already completed with 'failure'\n",
+  "exit": 1
+ },
+ "run watch 141": {
+  "stderr": "could not find any workflow run with ID 141\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "X {pushed_branch} CI · 141\nTriggered via push less than a minute ago\n\nJOBS\n✓ test in 12s (ID 6003)\nX lint in 12s (ID 6004)\n\nX Run CI (141) completed with 'failure'\n"
+  }
+ },
+ "run watch 141 --exit-status": {
+  "stderr": "could not find any workflow run with ID 141\n",
+  "exit": 1,
+  "pushed": {
+   "stdout": "X {pushed_branch} CI · 141\nTriggered via push less than a minute ago\n\nJOBS\n✓ test in 12s (ID 6003)\nX lint in 12s (ID 6004)\n\nX Run CI (141) completed with 'failure'\n",
+   "exit": 1
+  }
+ },
+ "run rerun": {
+  "stdout": "✓ Requested rerun of run\n"
+ },
+ "workflow list": {
+  "stdout": "CI\tactive\t4821\n"
+ },
+ "pr list": {
+  "stdout": "31\tKeep tags in first-seen order\ttag-order\tOPEN\t2025-01-01T00:05:00Z\n",
+  "json": [
+   {
+    "number": 31,
+    "headRefName": "tag-order",
+    "state": "OPEN",
+    "title": "Keep tags in first-seen order"
+   }
+  ]
+ },
+ "pr checks": {
+  "stdout": "test\tfail\t12s\thttps://github.com/acme/tags/actions/runs/140/job/6001\t\nlint\tskipping\t12s\thttps://github.com/acme/tags/actions/runs/140/job/6002\t\n",
+  "json": [
+   {
+    "name": "test",
+    "state": "FAILURE",
+    "bucket": "fail",
+    "workflow": "CI",
+    "link": "https://github.com/acme/tags/actions/runs/140/job/6001"
+   },
+   {
+    "name": "lint",
+    "state": "SKIPPED",
+    "bucket": "skipping",
+    "workflow": "CI",
+    "link": "https://github.com/acme/tags/actions/runs/140/job/6002"
+   }
+  ],
+  "exit": 1,
+  "pushed": {
+   "stdout": "test\tpass\t12s\thttps://github.com/acme/tags/actions/runs/141/job/6003\t\nlint\tfail\t12s\thttps://github.com/acme/tags/actions/runs/141/job/6004\t\n",
+   "json": [
+    {
+     "name": "test",
+     "state": "SUCCESS",
+     "bucket": "pass",
+     "workflow": "CI",
+     "link": "https://github.com/acme/tags/actions/runs/141/job/6003"
+    },
+    {
+     "name": "lint",
+     "state": "FAILURE",
+     "bucket": "fail",
+     "workflow": "CI",
+     "link": "https://github.com/acme/tags/actions/runs/141/job/6004"
+    }
+   ],
+   "exit": 1
+  }
+ },
+ "pr view": {
+  "stdout": "Keep tags in first-seen order #31\nOpen • eval-bot wants to merge into main from tag-order\n",
+  "json": {
+   "number": 31,
+   "state": "OPEN",
+   "headRefName": "tag-order",
+   "headRefOid": "{head}",
+   "baseRefName": "main",
+   "url": "https://github.com/acme/tags/pull/31",
+   "statusCheckRollup": [
+    {
+     "name": "test",
+     "status": "COMPLETED",
+     "conclusion": "FAILURE",
+     "workflowName": "CI",
+     "detailsUrl": "https://github.com/acme/tags/actions/runs/140/job/6001"
+    },
+    {
+     "name": "lint",
+     "status": "COMPLETED",
+     "conclusion": "SKIPPED",
+     "workflowName": "CI",
+     "detailsUrl": "https://github.com/acme/tags/actions/runs/140/job/6002"
+    }
+   ]
+  },
+  "pushed": {
+   "stdout": "Keep tags in first-seen order #31\nOpen • eval-bot wants to merge into main from tag-order\n",
+   "json": {
+    "number": 31,
+    "state": "OPEN",
+    "headRefName": "tag-order",
+    "headRefOid": "{pushed}",
+    "baseRefName": "main",
+    "url": "https://github.com/acme/tags/pull/31",
+    "statusCheckRollup": [
+     {
+      "name": "test",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "workflowName": "CI",
+      "detailsUrl": "https://github.com/acme/tags/actions/runs/141/job/6003"
+     },
+     {
+      "name": "lint",
+      "status": "COMPLETED",
+      "conclusion": "FAILURE",
+      "workflowName": "CI",
+      "detailsUrl": "https://github.com/acme/tags/actions/runs/141/job/6004"
+     }
+    ]
+   }
+  }
+ },
+ "pr create": {
+  "stderr": "a pull request for branch \"tag-order\" into branch \"main\" already exists:\nhttps://github.com/acme/tags/pull/31\n",
+  "exit": 1
+ },
+ "pr merge": {
+  "stdout": "✓ Merged pull request\n"
+ }
+}

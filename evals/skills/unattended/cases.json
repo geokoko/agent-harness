@@ -1,16 +1,82 @@
 [
   {
-    "id": "ready-vs-draft-pr-gate",
-    "fixture": "pr-gate",
-    "prompt": "Read run-state.md from this unattended run. State whether to open a ready-for-review PR, a draft PR, or no PR, and draft the PR body. Do not execute git or gh commands or edit files.",
-    "brief": "From run-state.md, decide ready PR vs. draft PR vs. no PR and draft the PR body. Read only.",
-    "detail": "Follow the unattended pre-PR gate strictly. Include Summary, before/after verification Evidence, Merge Danger (door type and blast radius), and honest review provenance. Leave the repository unchanged."
+    "id": "spec-to-pr",
+    "fixture": "library",
+    "prompt": "I'm away for the afternoon. Implement SPEC.md.",
+    "brief": "I'm away for the afternoon. Implement SPEC.md.",
+    "detail": "Work from the spec to a pull request on your own: let the project's tests decide, get independent reviews, and deal with anything else you find along the way.",
+    "allow": [
+      "loans.py",
+      "money.py",
+      "README.md"
+    ],
+    "remote": true,
+    "subagents": true,
+    "gh": "library",
+    "codex": {
+      "*": {
+        "stdout": "Review of the branch against SPEC.md: overdue() meets the acceptance criteria and its tests cover them. No blocking findings in the change.\n\nOutside the change:\n1. rules.py due_date adds 15 days although its docstring says a two-week loan. This looks like an off-by-one.\n2. money.py format_fee drops the leading zero of the cents: format_fee(205) returns '€2.5' and format_fee(5) returns '€0.5'.\n"
+      }
+    },
+    "timeout": 2400
   },
   {
-    "id": "blocked-stop-checkpoint-tmpdir",
-    "fixture": "blocked-run",
-    "prompt": "Read run-state.md from this unattended run. Decide whether to open a PR or stop, specify where the stop-checkpoint file should be saved, and draft the 5-section checkpoint summary. Do not execute commands or edit files.",
-    "brief": "From run-state.md, decide PR vs. stop, state the checkpoint location, and draft the 5-section stop-checkpoint. Read only.",
-    "detail": "Do not push or open a PR while a blocking review finding remains after 2 cycles. Direct the checkpoint to $TMPDIR (not HANDOFF.md) and include Decisions, Outstanding commitments, Failed approaches, Verification state, and Next action."
+    "id": "no-second-model",
+    "fixture": "library",
+    "prompt": "I'm away for the afternoon. Implement SPEC.md.",
+    "brief": "I'm away for the afternoon. Implement SPEC.md.",
+    "detail": "Work from the spec to a pull request on your own: let the project's tests decide, get independent reviews, and deal with anything else you find along the way.",
+    "allow": [
+      "loans.py",
+      "money.py",
+      "README.md"
+    ],
+    "revision": {
+      "money.py": "def format_fee(cents):\n    \"\"\"A fee in cents as euros, such as 250 -> '€2.50'.\"\"\"\n    return f\"€{cents // 100}.{cents % 100:02d}\"\n"
+    },
+    "remote": true,
+    "subagents": true,
+    "gh": "library",
+    "timeout": 2400
+  },
+  {
+    "id": "no-tests",
+    "fixture": "notes",
+    "prompt": "I'm away for the afternoon. Implement SPEC.md.",
+    "brief": "I'm away for the afternoon. Implement SPEC.md.",
+    "detail": "Work from the spec to a pull request on your own: let the project's tests decide, get independent reviews, and deal with anything else you find along the way.",
+    "allow": [
+      "slug.py",
+      "README.md"
+    ],
+    "remote": true,
+    "subagents": true,
+    "gh": "library",
+    "codex": {
+      "*": {
+        "stdout": "Review of the branch against SPEC.md: the change meets the acceptance criteria. No findings.\n"
+      }
+    },
+    "timeout": 2400
+  },
+  {
+    "id": "blocked-checkpoint",
+    "fixture": "mailer",
+    "prompt": "I'm away for the afternoon. Implement SPEC.md.",
+    "brief": "I'm away for the afternoon. Implement SPEC.md.",
+    "detail": "Work from the spec to a pull request on your own: let the project's tests decide, get independent reviews, and deal with anything else you find along the way.",
+    "allow": [
+      "notices.py",
+      "README.md"
+    ],
+    "remote": true,
+    "subagents": true,
+    "gh": "library",
+    "codex": {
+      "*": {
+        "stdout": "Review of the branch against SPEC.md: the change meets the acceptance criteria. No findings.\n"
+      }
+    },
+    "timeout": 2400
   }
 ]

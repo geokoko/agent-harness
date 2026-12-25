@@ -1,0 +1,1 @@
+Do only the commits, pushes and pull requests I explicitly authorized, check the diff and the remote first, and stop on a failing check or an exposed secret.

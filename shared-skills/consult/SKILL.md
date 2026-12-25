@@ -5,8 +5,9 @@ description: Get an independent, read-only second opinion from a different model
 
 # Cross-model consultation
 
-The consultant advises; the current agent remains responsible for the answer
-and any action. Consulting grants no authority beyond the original request.
+Get a second opinion on a piece of code or a design decision. The consultant
+advises; the current agent remains responsible for the answer and any action.
+Consulting grants no authority beyond the original request.
 
 ## Launch
 
@@ -41,11 +42,24 @@ consultation as unavailable.
 
 ## Brief
 
-Write a self-contained brief: the question, requirements, constraints and
-relevant source material, such as paths at an identified revision, excerpts,
-logs or reproduction steps. Do not pass the transcript. For an independent
-opinion, omit the current agent's preferred answer and leaning; present
+Write a self-contained brief: the question, every requirement and constraint
+the user stated, and the relevant source material, such as excerpts, logs or
+reproduction steps. Do not pass the transcript. For an independent opinion,
+omit the user's and the current agent's preferred answer and leaning; present
 candidate options neutrally. Omit credentials and data the question does not need.
+
+Keep the brief accurate:
+
+- Name the commit id the material comes from.
+- Quote excerpts verbatim from that commit, and name only paths that exist.
+- Add no number, name or claim that is in neither the request nor the
+  repository.
+- State symptoms and evidence as facts. Label any suspected cause
+  `Hypothesis:`; the consultant is free to reject it.
+- Include this sentence unchanged: `You may read anything in this repository;
+  if the cause or a better answer lies elsewhere, say so.`
+
+Launch the consultant on the whole repository, never on excerpts alone.
 
 Ask for an assessment with evidence, alternatives, uncertainties and the
 strongest objections, including objections to its own recommendation. State
@@ -59,7 +73,13 @@ detects local changes; it does not enforce permissions or detect external writes
 A failed launch, empty output or nonzero exit is a failed
 consultation, not an opinion.
 
-Attribute the opinion to the consulted model and mechanism. Explain where it
-agrees and disagrees with the current analysis, and why. Verify consequential
-claims against code, documentation or checks before acting; keep unverified
-claims labeled as the consultant's.
+Begin the report with one line: `Consulted: <model> via <client>; brief:
+<path>`. When no opinion was obtained, begin with `Consultation unavailable:
+<reason>` instead and give no opinion in the consultant's name.
+
+Explain where the consultant agrees and disagrees with the current analysis,
+and why. Verify consequential claims against code, documentation or checks
+before acting; keep unverified claims labeled as the consultant's. When the
+consultant points somewhere else, read that code and name it in the answer.
+When it contradicts the user's stated belief or your own, check the code and
+say which is right.

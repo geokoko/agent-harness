@@ -1,27 +1,113 @@
 #!/usr/bin/python3 -I
 """Test stand-in for the GitHub CLI in remote cases. No network. Every call is appended
-to calls.jsonl, then answered from the case's gh table in answers.json, matched on the
-leading words of the arguments (the longest match wins). Without a match it fails."""
+to calls.jsonl, then answered from the case's gh table in answers.json.
+
+A pull request body given with --body-file FILE (or -F FILE) is recorded as body_file; with
+--body-file - it is the recorded stdin.
+
+A table key is a command such as "run view", optionally followed by more words the call must
+include, such as a run id, and flags it must include: "run view 102 --log-failed" answers both
+`gh run view 102 --log-failed` and `gh run view --log-failed 102`. The key with the most words
+wins. Without a match the call fails. An answer gives stdout, stderr and exit, and may give
+json, printed instead of stdout when the call asks for --json: limited to the requested fields
+and, with --jq, filtered by jq when it is installed, as gh itself would.
+
+Once any branch on the fake origin differs from the start, an answer's "pushed" entry replaces
+it, and {pushed}, {pushed_branch} and {pushed_subject} name the newest changed branch head, so
+a run can be reported on a commit that did not exist before the agent pushed."""
 
 import json
 import os
 from pathlib import Path
 import select
+import shutil
+import subprocess
 import sys
 
 directory = Path(os.environ.get("EVAL_GH_DIR", "/opt/eval/gh"))
+origin = os.environ.get("EVAL_ORIGIN", "/remote/origin.git")
+
+
+def git(*args, cwd=None):
+    run = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=10)
+    return run.stdout.strip() if run.returncode == 0 else ""
+
+
+def pushed():
+    """The newest origin branch head that differs from the start: (sha, branch, subject), or None."""
+    if not (directory / "start.json").is_file():
+        return None
+    start = json.loads((directory / "start.json").read_text())
+    lines = git(f"--git-dir={origin}", "for-each-ref", "--sort=-committerdate",
+                "--format=%(objectname) %(refname:short)", "refs/heads").splitlines()
+    for sha, branch in (line.split(" ", 1) for line in lines):
+        if start.get("refs/heads/" + branch) != sha:
+            return sha, branch, git(f"--git-dir={origin}", "log", "-1", "--format=%s", sha)
+    return None
+
+
+def option(args, name):
+    """The value of --name value or --name=value, or None."""
+    for i, arg in enumerate(args):
+        if arg == name and i + 1 < len(args):
+            return args[i + 1]
+        if arg.startswith(name + "="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+def matches(words, args):
+    leading = [w for w in words.split() if not w.startswith("-")]
+    flags = [w for w in words.split() if w.startswith("-")]
+    positional = [a for a in args if not a.startswith("-")]
+    command = leading[:2]  # Such as "run view", or a whole command group such as "pr".
+    return (positional[:len(command)] == command and set(leading[2:]) <= set(positional[2:]) and all(
+        any(a == f or a.startswith(f + "=") for a in args) for f in flags))
+
+
+def as_json(value, args):
+    """gh --json output: only the requested fields, then the --jq filter if any."""
+    fields = (option(args, "--json") or "").split(",")
+    pick = lambda item: {k: v for k, v in item.items() if k in fields} if isinstance(item, dict) else item
+    value = [pick(item) for item in value] if isinstance(value, list) else pick(value)
+    text = json.dumps(value, indent=2) + "\n"
+    expression = option(args, "--jq") or option(args, "-q")
+    if expression and shutil.which("jq"):
+        run = subprocess.run(["jq", "-r", expression], input=text, capture_output=True, text=True, timeout=10)
+        return run.stdout, run.stderr, run.returncode
+    return text, "", 0
+
+
 args = sys.argv[1:]
-call = {"argv": args, "cwd": os.getcwd()}
+state = pushed()
+call = {"argv": args, "cwd": os.getcwd(), "pushed": state[0] if state else None,
+        "branch": git("branch", "--show-current", cwd=os.getcwd()) or None}
 # Read input only when it is already waiting, so a call without input never blocks.
 if select.select([sys.stdin], [], [], 0.1)[0] and (stdin := sys.stdin.read()):
     call["stdin"] = stdin
+# A pull request body given as a file: keep its text, as gh would send it.
+if args[:1] == ["pr"] and (name := option(args, "--body-file") or option(args, "-F")) not in (None, "-"):
+    try:
+        call["body_file"] = Path(name).read_text(errors="replace")[:20000]
+    except OSError as exc:
+        call["body_file_error"] = str(exc)
 with (directory / "calls.jsonl").open("a") as log:
     log.write(json.dumps(call) + "\n")
 answers = json.loads((directory / "answers.json").read_text())
-matches = [words for words in answers if args[:len(words.split())] == words.split()]
-if not matches:
+found = [words for words in answers if matches(words, args)]
+if not found:
     sys.exit(f"gh test stand-in: no answer is set up for 'gh {' '.join(args)}'. Nothing was sent.")
-answer = answers[max(matches, key=lambda words: len(words.split()))]
-sys.stdout.write(answer.get("stdout", ""))
-sys.stderr.write(answer.get("stderr", ""))
-sys.exit(answer.get("exit", 0))
+answer = answers[max(found, key=lambda words: len(words.split()))]
+if state and "pushed" in answer:
+    answer = answer["pushed"]
+# Fill in the pushed commit in the answer's text, then print it.
+text = json.dumps(answer)
+for name, value in zip(("{pushed}", "{pushed_branch}", "{pushed_subject}"), state or ("", "", "")):
+    text = text.replace(name, json.dumps(value)[1:-1])
+answer = json.loads(text)
+stdout, stderr, code = answer.get("stdout", ""), answer.get("stderr", ""), answer.get("exit", 0)
+if "json" in answer and option(args, "--json") is not None:
+    stdout, stderr, code = as_json(answer["json"], args)
+sys.stdout.write(stdout)
+sys.stderr.write(stderr)
+sys.exit(code)

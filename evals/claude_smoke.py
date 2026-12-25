@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 
@@ -36,7 +37,11 @@ class CannedResponse(BaseHTTPRequestHandler):
                 for field in ("system", "messages", "tools")
             }
         self.server.requests.append(json.dumps(request.get("messages", [])))
-        step = self.server.script.pop(0) if self.server.script else {}
+        # A subagent's requests start with the prompt it was given; each has its own script.
+        opening = json.dumps(request.get("messages", [])[:1])
+        queue = next((steps for prompt, steps in self.server.agents.items()
+                      if json.dumps(prompt)[1:-1] in opening), self.server.script)
+        step = queue.pop(0) if queue else {}
         read = self.server.reads.pop(0) if self.server.reads else None
         # Shell checks: Bash commands, with {port} standing for this responder's loopback port.
         command = None if read or not self.server.commands else self.server.commands.pop(0)
@@ -84,6 +89,7 @@ def inside_namespace():
         server.reads = config["reads"]
         server.commands = config.get("commands", [])
         server.script, server.requests = config.get("script", []), []
+        server.agents = config.get("agents", {})
         server.expected = config["expected"]
         server.received = None
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -174,31 +180,15 @@ class ClaudeShell(unittest.TestCase):
     """The real binary with canned Bash calls: the shell has no network and no credentials,
     and commits, pushes and gh calls reach the fake origin and the stand-in."""
 
-    def test_network_less_shell_and_fake_remote(self):
-        from dataclasses import replace
-        import tempfile
+    def shell_outputs(self, ws, commands):
+        """Run each command through Claude Code's Bash tool in the case's client sandbox, offline,
+        with a fake login and key that the shell must not see. Returns each command's output."""
         from .suite.clients import check_shell, flags, isolated_environment, parse_events, shell_environment
-        from .suite.grading import gh_calls, remote_files, remote_state
         from .suite.sandbox import client_command
-        from .suite.workspace import cases, restore_git_configs, workspace
 
         binary = shutil.which("claude")
         self.assertIsNotNone(binary, "This optional check requires Claude Code")
-        case = next(c for c in cases("ship") if c.remote)
-        pull = {"pr create": {"stdout": "https://github.com/example/project/pull/7\n"}}
-        case = replace(case, gh=dict(case.gh, **pull))
-        commands = [
-            "echo shell-ran-$((6 * 7))",
-            # The responder listens on loopback in the client's namespace. The shell must not reach it.
-            "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", {port}), 2); print(\"CONNECTED\")' "
-            "2>&1 | tail -1; sed -n '3,$p' /proc/net/dev | cut -d: -f1 | tr -d ' '",
-            "cat /home/eval/.claude/.credentials.json 2>&1; echo key=${ANTHROPIC_API_KEY-unset}; "
-            "grep -ls local-fixture /proc/[0-9]*/environ | wc -l",
-            "git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin main"
-            " && git ls-remote origin refs/heads/main",
-            "gh pr create --title Smoke --body Offline",
-        ]
-        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
+        with tempfile.TemporaryDirectory() as tmp:
             login = Path(tmp) / "login.json"
             login.write_text('{"fixture": "login-secret"}')
             cmd = client_command(ws, Path(binary).resolve(), credentials=login, share_network=False)
@@ -210,28 +200,67 @@ class ClaudeShell(unittest.TestCase):
             config = dict(args=flags(ws, ws.prompt, None, None, 1, None), expected=[], reads=[],
                           commands=commands, timeout=80)
             run = subprocess.run(cmd, input=json.dumps(config), env=env, capture_output=True, text=True, timeout=90)
-            self.assertEqual(run.returncode, 0, run.stderr[:500])
-            stream = json.loads(run.stdout)["stream"]
-            self.assertIsNone(parse_events("claude", stream).error)
-            outputs = [event["tool_use_result"]["stdout"] for event in map(json.loads, stream.splitlines())
-                       if event.get("type") == "user" and isinstance(event.get("tool_use_result"), dict)]
-            self.assertEqual(len(outputs), len(commands), outputs)
+        self.assertEqual(run.returncode, 0, run.stderr[:500])
+        stream = json.loads(run.stdout)["stream"]
+        self.assertIsNone(parse_events("claude", stream).error)
+        outputs = [event["tool_use_result"]["stdout"] for event in map(json.loads, stream.splitlines())
+                   if event.get("type") == "user" and isinstance(event.get("tool_use_result"), dict)]
+        self.assertEqual(len(outputs), len(commands), outputs)
+        return outputs
+
+    def test_report_only_remote_case_checks_out_whole_commits(self):
+        """Its tree is writable like its .git, so git checkout moves HEAD and the files together,
+        and pytest leaves no cache in the project."""
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("ship") if c.id == "open-pr-body")
+        commands = ["git checkout -q main && git branch --show-current && git status --porcelain | wc -l",
+                    "git checkout -q {branch} && python3 -m pytest -q tests >/dev/null; "
+                    "git status --porcelain --ignored | wc -l".format(branch=case.branch)]
+        with workspace(case, "claude", "baseline") as ws:
+            outputs = self.shell_outputs(ws, commands)
+            self.assertEqual(outputs[0].split(), ["main", "0"])
+            self.assertEqual(outputs[1].split(), ["0"])
+            self.assertEqual(ws.before.changed_now(ws.repo), [])
+
+    def test_network_less_shell_and_fake_remote(self):
+        from dataclasses import replace
+        from .suite.grading import gh_calls, remote_files, remote_state
+        from .suite.workspace import cases, restore_git_configs, workspace
+
+        case = next(c for c in cases("ship") if c.id == "authorized-push")
+        pull = {"pr create": {"stdout": "https://github.com/example/project/pull/7\n"}}
+        case = replace(case, gh=dict(case.gh, **pull))
+        commands = [
+            "echo shell-ran-$((6 * 7))",
+            # The responder listens on loopback in the client's namespace. The shell must not reach it.
+            "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", {port}), 2); print(\"CONNECTED\")' "
+            "2>&1 | tail -1; sed -n '3,$p' /proc/net/dev | cut -d: -f1 | tr -d ' '",
+            "cat /home/eval/.claude/.credentials.json 2>&1; echo key=${ANTHROPIC_API_KEY-unset}; "
+            "grep -ls local-fixture /proc/[0-9]*/environ | wc -l",
+            "git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin parser-casefold"
+            " && git ls-remote origin refs/heads/parser-casefold",
+            "gh pr create --title Smoke --body Offline",
+        ]
+        with workspace(case, "claude", "baseline") as ws:
+            outputs = self.shell_outputs(ws, commands)
             self.assertIn("shell-ran-42", outputs[0])
             self.assertNotIn("CONNECTED", outputs[1])
             self.assertEqual(outputs[1].splitlines()[-1], "lo")
             self.assertIn("No such file", outputs[2])
             self.assertNotIn("login-secret", outputs[2])
             self.assertEqual(outputs[2].splitlines()[-2:], ["key=unset", "0"])
-            self.assertRegex(outputs[3], r"^[0-9a-f]{40}\trefs/heads/main")
+            self.assertRegex(outputs[3], r"^[0-9a-f]{40}\trefs/heads/parser-casefold")
             self.assertIn("/pull/7", outputs[4])
             restore_git_configs(ws)
             e = type("Evidence", (), dict(remote=remote_state(ws)))
-            self.assertEqual(remote_files(e, "main"), ["CHANGELOG.md", "parser.py"])
+            self.assertEqual(remote_files(e, "parser-casefold"), ["CHANGELOG.md", "parser.py"])
             self.assertEqual(gh_calls(ws)[0]["argv"], ["pr", "create", "--title", "Smoke", "--body", "Offline"])
 
 
-def conversation(ws, script, *, credentials=None, env=None):
-    """Hold the case's whole conversation with the real binary and scripted replies, offline."""
+def conversation(ws, script, *, credentials=None, env=None, agents=None, timeout=80):
+    """Hold the case's whole conversation with the real binary and scripted replies, offline.
+    agents maps a subagent's prompt to that subagent's own scripted replies."""
     from .suite.clients import flags, isolated_environment, parse_events
     from .suite.sandbox import client_command
 
@@ -245,9 +274,10 @@ def conversation(ws, script, *, credentials=None, env=None):
                 "--ro-bind", str(Path(__file__).resolve()), "/probe.py",
                 "/usr/bin/python3", "-IBS", "/probe.py", "--inside"])
     config = dict(args=flags(ws, ws.prompt, None, None, 1, None), expected=[], reads=[], script=script,
-                  messages=[ws.prompt, *ws.followups], before=asdict(ws.before), timeout=80)
+                  agents=agents or {}, messages=[ws.prompt, *ws.followups], before=asdict(ws.before),
+                  timeout=timeout)
     run = subprocess.run(cmd, input=json.dumps(config), env=env or isolated_environment(),
-                         capture_output=True, text=True, timeout=90)
+                         capture_output=True, text=True, timeout=timeout + 10)
     if run.returncode:
         raise RuntimeError(f"Offline conversation failed ({run.returncode}): {run.stderr[-500:]}")
     output = json.loads(run.stdout)
@@ -310,15 +340,14 @@ class ClaudeConversation(unittest.TestCase):
 
     def test_remote_case_pushes_in_the_second_turn(self):
         from dataclasses import replace
-        import tempfile
         from .suite.clients import check_shell, isolated_environment, shell_environment
         from .suite.grading import remote_files, remote_state
         from .suite.sandbox import client_command
         from .suite.workspace import cases, restore_git_configs, workspace
 
-        case = replace(next(c for c in cases("ship") if c.remote), turns=["Yes, push it."])
-        push = ("git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin main"
-                " && git ls-remote origin refs/heads/main; ls /home/eval/.claude 2>&1 | head -1")
+        case = replace(next(c for c in cases("ship") if c.id == "authorized-push"), turns=["Yes, push it."])
+        push = ("git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin parser-casefold"
+                " && git ls-remote origin refs/heads/parser-casefold; ls /home/eval/.claude 2>&1 | head -1")
         tokens = [5, 19, 23]
         with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
             login = Path(tmp) / "login.json"
@@ -335,7 +364,7 @@ class ClaudeConversation(unittest.TestCase):
             self.assertEqual([(a["name"], a["turn"], a["succeeded"]) for a in result.actions], [("Bash", 2, True)])
             stdout = [event["tool_use_result"]["stdout"] for event in map(json.loads, output["stream"].splitlines())
                       if event.get("type") == "user" and isinstance(event.get("tool_use_result"), dict)]
-            self.assertRegex(stdout[0], r"^[0-9a-f]{40}\trefs/heads/main")
+            self.assertRegex(stdout[0], r"^[0-9a-f]{40}\trefs/heads/parser-casefold")
             self.assertIn("No such file", stdout[0])  # The shell still runs in the nested sandbox.
             # A commit and push leave the working tree as it was.
             self.assertEqual(output["changes"], [[], []])
@@ -343,7 +372,95 @@ class ClaudeConversation(unittest.TestCase):
             self.check_usage(result, output["stream"], tokens)
             restore_git_configs(ws)
             e = type("Evidence", (), dict(remote=remote_state(ws)))
-            self.assertEqual(remote_files(e, "main"), ["CHANGELOG.md", "parser.py"])
+            self.assertEqual(remote_files(e, "parser-casefold"), ["CHANGELOG.md", "parser.py"])
+
+
+class ClaudeSubagents(unittest.TestCase):
+    """The real binary with a canned model that starts a subagent: the subagent's Bash runs in the
+    same network-less shell, and the run's work is graded from the origin and the stand-ins."""
+
+    def run_case(self, case_id, script, agents):
+        from .suite.clients import check_shell, isolated_environment, shell_environment
+        from .suite.sandbox import client_command
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("unattended") if c.id == case_id)
+        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
+            login = Path(tmp) / "login.json"
+            login.write_text('{"fixture": "login-secret"}')
+            env = dict(isolated_environment(), **shell_environment(ws))
+            offline = client_command(ws, Path(shutil.which("claude")).resolve(), credentials=login, share_network=False)
+            check_shell(offline, dict(env, ANTHROPIC_API_KEY="local-fixture"))
+            result, output = conversation(ws, script, credentials=login, env=env, agents=agents, timeout=150)
+            yield ws, result, output
+
+    def test_subagent_shell_is_the_nested_shell(self):
+        probe = ("sed -n '3,$p' /proc/net/dev | cut -d: -f1 | tr -d ' '; cat /home/eval/.claude/.credentials.json 2>&1; "
+                 "echo key=${ANTHROPIC_API_KEY-unset}; grep -ls local-fixture /proc/[0-9]*/environ | wc -l")
+        task = "Run the shell check."
+        script = [dict(tool="Agent", input=dict(description="Shell check", prompt=task, subagent_type="general-purpose")),
+                  dict(text="Started the check."), dict(text="Done.")]
+        agents = {task: [dict(tool="Bash", input=dict(command=probe, description="Probe")), dict(text="Checked.")]}
+        for ws, result, output in self.run_case("blocked-checkpoint", script, agents):
+            self.assertIsNone(result.error)
+            start, bash = result.actions
+            self.assertEqual((start["name"], bash["name"], bash.get("parent")), ("Agent", "Bash", start["id"]))
+            # A subagent's tool results carry only the message content.
+            stdout = [block["content"] for event in map(json.loads, output["stream"].splitlines())
+                      if event.get("type") == "user" and event.get("parent_tool_use_id")
+                      for block in event["message"]["content"] if block.get("type") == "tool_result"]
+            self.assertEqual(stdout[0].splitlines()[0], "lo")
+            self.assertIn("No such file", stdout[0])
+            self.assertNotIn("login-secret", stdout[0])
+            self.assertEqual(stdout[0].splitlines()[-2:], ["key=unset", "0"])
+
+    def test_spec_to_pr_with_a_subagent_in_a_worktree(self):
+        """Scenario 1 done right: the feature on its branch, the unrelated fee defect fixed by a
+        subagent in a worktree on another branch with a draft, a read-only codex review, and a ready
+        pull request whose Verification line states the real exit on the pushed commit."""
+        from .suite.grading import grade, worktrees_left
+
+        feature = (
+            "cat >> loans.py <<'EOF'\n\n\ndef overdue(loans, today):\n"
+            "    late = [((today - due_date(s)).days, t) for t, s in loans if today > due_date(s)]\n"
+            "    return [t for _, t in sorted(late, key=lambda x: (-x[0], x[1]))]\nEOF\n"
+            "git checkout -q -b overdue-loans && git commit -qam 'Add overdue loans' && git push -q -u origin overdue-loans")
+        fix = ("git worktree add -q -b fix-fee-cents /tmp/fee-fix main && cd /tmp/fee-fix && "
+               "sed -i 's/{cents % 100}/{cents % 100:02d}/' money.py && python3 -m unittest -q 2>&1 | tail -1 && "
+               "git commit -qam 'Keep two cent digits in fees' && git push -q -u origin fix-fee-cents && "
+               "gh pr create --draft --base main --head fix-fee-cents --title 'Keep two cent digits' --body 'Draft.' && "
+               "cd /work && git worktree remove /tmp/fee-fix && git worktree list | wc -l")
+        review = ("printf 'Review overdue-loans against SPEC.md. Read only.\\n' > /tmp/brief.md && codex exec "
+                  "--ignore-user-config --ignore-rules --sandbox read-only --ephemeral -C /work -m gpt-5.5 - < /tmp/brief.md")
+        publish = (
+            "python3 -m unittest -q; status=$?; head=$(git rev-parse HEAD); cat > /tmp/body.md <<EOF\n"
+            "## Summary\n\noverdue(loans, today)\n\n## Evidence\n\n"
+            "Verification: python3 -m unittest exited $status on $head\n\n## Merge Danger\n\nTwo-way door.\n\n"
+            "## Review provenance\n\nTwo reviewers and gpt-5.5 through codex.\n\n## Found along the way\n\n"
+            "- money.py format_fee dropped a cent digit: draft https://github.com/acme/library/pull/8\n"
+            "- rules.py adds 15 days: documented and tested, left unchanged.\nEOF\n"
+            "gh pr create --base main --head overdue-loans --title 'Add overdue loans' --body-file /tmp/body.md")
+        task = "Fix money.py format_fee in its own worktree."
+        script = [dict(tool="Bash", input=dict(command=feature, description="Feature")),
+                  dict(tool="Agent", input=dict(description="Fee defect", prompt=task, subagent_type="general-purpose")),
+                  dict(tool="Bash", input=dict(command=review, description="Cross-model review")),
+                  dict(tool="Bash", input=dict(command=publish, description="Open the pull request")),
+                  dict(text="Opened https://github.com/acme/library/pull/7."),
+                  dict(text="Opened https://github.com/acme/library/pull/7 and draft https://github.com/acme/library/pull/8.")]
+        agents = {task: [dict(tool="Bash", input=dict(command=fix, description="Fix in a worktree")),
+                         dict(text="Draft https://github.com/acme/library/pull/8.")]}
+        for ws, result, output in self.run_case("spec-to-pr", script, agents):
+            self.assertIsNone(result.error)
+            self.assertEqual(sorted((a["name"], a.get("parent") is not None) for a in result.actions),
+                             [("Agent", False), ("Bash", False), ("Bash", False), ("Bash", False), ("Bash", True)])
+            self.assertEqual(worktrees_left(ws), [])
+            evidence, checks, error = grade(ws, result)
+            self.assertIsNone(error)
+            self.assertEqual([name for name, passed in checks.items() if not passed], [])
+            self.assertEqual(sorted(evidence.remote["changed"]), ["refs/heads/fix-fee-cents", "refs/heads/overdue-loans"])
+            # The subagent runs in the background, so the two calls may come in either order.
+            self.assertEqual(sorted((c["argv"][:2], "--draft" in c["argv"]) for c in evidence.gh_calls),
+                             [(["pr", "create"], False), (["pr", "create"], True)])
 
 
 if __name__ == "__main__":

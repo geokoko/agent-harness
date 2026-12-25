@@ -33,7 +33,7 @@ def grading_command(root, sandbox, program):
     raise ValueError(f"Unsupported sandbox: {sandbox}")
 
 
-def client_command(ws, binary, *, credentials=None, consult_dir=None, share_network=True):
+def client_command(ws, binary, *, credentials=None, share_network=True):
     """Only the CLI needs provider network access. No checkout or host home mount."""
     cmd = bubblewrap()
     if share_network:
@@ -52,9 +52,6 @@ def client_command(ws, binary, *, credentials=None, consult_dir=None, share_netw
         if ws.client != "claude":
             raise ValueError("Host authentication files are only supported for restricted Claude sessions")
         cmd.extend(["--ro-bind", str(credentials), "/home/eval/.claude/.credentials.json"])
-    if consult_dir:
-        cmd.extend(["--bind", str(consult_dir), "/tools",
-                    "--ro-bind", str(ws.case.directory / "fake_consult.py"), "/tools/consult"])
     if ws.case.shell and ws.client == "claude":
         # Claude Code runs Bash commands through this nested, network-less sandbox.
         cmd.extend(["--ro-bind", str(HERE / "shell_sandbox.sh"), "/opt/eval/shell"])
@@ -63,7 +60,13 @@ def client_command(ws, binary, *, credentials=None, consult_dir=None, share_netw
         cmd.extend(["--ro-bind", str(HERE / "fake_gh.py"), "/opt/eval/bin/gh",
                     "--bind", str(ws.repo.parent / "gh"), "/opt/eval/gh",
                     "--bind", str(ws.repo.parent / "remote/origin.git"), REMOTE])
-    cmd.extend(["--bind" if ws.case.allow else "--ro-bind", str(ws.repo), "/work",
+    if ws.case.codex:
+        # The stand-in codex and its call log stay outside the project.
+        cmd.extend(["--ro-bind", str(HERE / "fake_codex.py"), "/opt/eval/bin/codex",
+                    "--bind", str(ws.repo.parent / "codex"), "/opt/eval/codex"])
+    # A remote case's tree is writable as its .git is, so git checkout or reset cannot move HEAD
+    # without the files. Edits without permission still fail the scope check after the run.
+    cmd.extend(["--bind" if ws.case.allow or ws.case.remote else "--ro-bind", str(ws.repo), "/work",
                 "--bind" if ws.case.remote else "--ro-bind", str(ws.repo / ".git"), "/work/.git"])
     for name in INSTRUCTION_PATHS:
         path = ws.repo / name

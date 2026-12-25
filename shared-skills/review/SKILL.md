@@ -52,16 +52,5 @@ request, follow [GitHub pull request reviews](references/github-pr.md).
 ## Two-axis branch or PR review
 
 When reviewing an implementation branch or PR against a spec or plan (including
-pre-ship review after unattended work), run two fresh-context read-only
-subagents in parallel on separate axes so neither masks the other:
-
-- **Standards & Correctness:** repository conventions, caller/behavioral
-  regressions, and judgment-call code smells (*Speculative Generality*,
-  *Duplicated Code*, *Shotgun Surgery*, *Feature Envy*). Documented repository
-  standards override heuristics; skip tool-enforced style.
-- **Spec & Scope Compliance:** missing or partial requirements, unrequested
-  scope creep, and behavior disagreeing with the spec (quoting exact spec
-  lines). Skip this axis and say so when no spec or plan exists.
-
-Report the two axes under separate headings (`## Standards & Correctness` and
-`## Spec & Scope`) without reranking findings across axes.
+pre-ship review after unattended work), follow
+[two-axis review](references/two-axis.md).

@@ -54,7 +54,7 @@ description and files. See the [third-party notices](THIRD_PARTY_NOTICES.md)
 for the pinned revision.
 
 Fourteen skills are user-invoked opt-in contracts: `review` (`evidence-review`
-in Claude Code), `handoff`, `ship`, `deploy-verify`, `cpo`, `cto`,
+in Claude Code), `handoff`, `ship` (`ship-checked` in Claude Code), `deploy-verify`, `cpo`, `cto`,
 `note-creation`, `project-catchup`, `agents-md-modernizer`, `skill-eval`,
 `to-spec`, `unattended`, `quiz`, and `learn-by-building`. The remaining eight
 skills in `shared-skills/` use native discovery. Each client enforces discovery with its own native mechanism:
@@ -65,8 +65,9 @@ skills in `shared-skills/` use native discovery. Each client enforces discovery 
 - **Claude Code (`claude-skills/`):** direct symlinks for the eight
   auto-discoverable skills, and fourteen thin adapter directories with
   `disable-model-invocation: true` linking `contract.md` and `references/` (when
-  present) to the shared source. The review adapter is named `/evidence-review`
-  to avoid colliding with Claude's bundled `/review` command.
+  present) to the shared source. The review and ship adapters are named
+  `/evidence-review` and `/ship-checked` to avoid colliding with Claude's bundled
+  `/review` and `/ship` commands.
 - **Antigravity (`agy`):** automatically discovers `~/.agents/skills/` (the same
   directory populated by `scripts/install-codex`), invoking skills as `/<name>`.
   Because Antigravity ignores Codex's `agents/openai.yaml`, user-invoked

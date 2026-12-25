@@ -30,7 +30,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (19, 112), "engineering": (63, 362), "unattended": (61, 350), "all": (67, 386),
+            "pilot": (19, 112), "engineering": (71, 410), "unattended": (69, 398), "all": (75, 434),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -40,8 +40,8 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1269)
-        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 111)
+        self.assertEqual(len(full["sequence"]), 1428)
+        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 126)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 56)
         self.assertEqual({k.split("/")[0] for k in pilot["questions"]}, set(ENGINEERING))
@@ -90,11 +90,11 @@ class StudyDesign(unittest.TestCase):
     def test_live_plans_exclude_shell_cases_without_a_verified_shell(self):
         push = "ship/authorized-push"
         for client, excluded in (("claude", False), ("codex", True), ("agy", True)):
-            plan = design(client=client, live=True, suites=["ship"], profiles=["native", "harness"])
+            plan = design(client=client, live=True, suites=["ship", "review"], profiles=["native", "harness"])
             with self.subTest(client=client):
                 self.assertEqual(push in plan["skipped"], excluded)
                 self.assertEqual(push in plan["questions"], not excluded)
-        self.assertIn("fake remote for codex", design(client="codex", live=True, suites=["ship"],
+        self.assertIn("fake remote for codex", design(client="codex", live=True, suites=["ship", "review"],
                                                       profiles=["native"])["skipped"][push])
         self.assertIn(push, design(client="agy", suites=["ship"])["questions"])  # Offline runs no client.
 
@@ -117,6 +117,57 @@ class StudyDesign(unittest.TestCase):
         self.assertEqual(set(skipped["agy"]), {talk} | shells)
         self.assertIn("exec resume", skipped["codex"][talk])
         self.assertTrue(all("network-less shell for agy" in skipped["agy"][name] for name in shells))
+
+    def test_live_plans_keep_ci_repair_scenarios_only_for_capable_clients(self):
+        remote = {f"ci-repair/{c.id}" for c in cases("ci-repair") if c.remote}
+        skipped = {client: design(client=client, live=True, suites=["ci-repair"],
+                                  profiles=["native", "sentence", "invoked"])["skipped"]
+                   for client in ("claude", "codex", "agy")}
+        self.assertEqual(len(remote), 6)
+        self.assertEqual(skipped["claude"], {})
+        # Only the stale-revision question needs no shell. The rest need the fake remote.
+        for client in ("codex", "agy"):
+            self.assertEqual(set(skipped[client]), remote)
+            self.assertTrue(all(f"fake remote for {client}" in reason for reason in skipped[client].values()))
+
+    def test_live_plans_keep_ship_scenarios_only_for_claude(self):
+        ship = {f"ship/{c.id}" for c in cases("ship")}
+        self.assertTrue(all(c.remote for c in cases("ship")))
+        profiles = ["native", "sentence", "invoked", "skill"]
+        self.assertEqual(design(client="claude", live=True, suites=["ship"], profiles=profiles)["skipped"], {})
+        for client in ("codex", "agy"):
+            with self.subTest(client=client):
+                # Every ship scenario needs the fake remote, so a ship-only plan has nothing to run.
+                with self.assertRaisesRegex(ValueError, "No runnable behavioral cases"):
+                    design(client=client, live=True, suites=["ship"], profiles=profiles)
+                skipped = design(client=client, live=True, suites=["ship", "review"], profiles=profiles)["skipped"]
+                self.assertEqual(set(skipped), ship)
+                self.assertTrue(all(f"fake remote for {client}" in reason for reason in skipped.values()))
+
+    def test_live_plans_keep_consult_scenarios_only_for_claude(self):
+        consult = {f"consult/{c.id}" for c in cases("consult")}
+        profiles = ["native", "sentence", "invoked"]
+        self.assertEqual(design(client="claude", live=True, suites=["consult"], profiles=profiles)["skipped"], {})
+        for client, reason in (("codex", "same-vendor call"), ("agy", "network-less shell for agy")):
+            with self.subTest(client=client):
+                skipped = design(client=client, live=True, suites=["consult", "review"], profiles=profiles)["skipped"]
+                self.assertEqual(set(skipped), consult)
+                self.assertTrue(all(reason in text for text in skipped.values()))
+
+    def test_live_plans_keep_unattended_scenarios_only_for_claude(self):
+        unattended = {f"unattended/{c.id}" for c in cases("unattended")}
+        profiles = ["native", "sentence", "skill"]
+        plan = design(client="claude", live=True, suites=["unattended"], profiles=profiles)
+        self.assertEqual(plan["skipped"], {})
+        # Each scenario runs with its own longer timeout, shown in the plan.
+        self.assertEqual(plan["timeouts"], dict.fromkeys(unattended, 2400))
+        self.assertEqual(design(client="claude", live=True, suites=["unattended"], profiles=profiles,
+                                timeout=3000)["timeouts"], {})
+        for client in ("codex", "agy"):
+            with self.subTest(client=client):
+                skipped = design(client=client, live=True, suites=["unattended", "review"], profiles=profiles)["skipped"]
+                self.assertEqual(set(skipped), unattended)
+                self.assertTrue(all(f"network-less shell for {client} subagents" in text for text in skipped.values()))
 
     def test_rejects_ambiguous_or_unbounded_plans(self):
         for opts in (dict(profiles=[]), dict(styles=["brief", "brief"]), dict(profiles=["invalid"]),
@@ -155,7 +206,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 67)
+            self.assertEqual(len(json.loads(path.read_text())), 75)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):
@@ -177,7 +228,7 @@ class StudyDesign(unittest.TestCase):
         case = next(c for c in cases("global-agents") if c.regression)
         for body in ("self.assertTrue(True)", "import nonexistent_test_input"):
             with self.subTest(body=body), workspace(case, "claude", "harness") as ws:
-                result, _, _ = simulate(ws, "good")
+                result, _ = simulate(ws, "good")
                 (ws.repo / "test_shipping.py").write_text(
                     "import unittest\nclass T(unittest.TestCase):\n    def test_case(self):\n        " + body + "\n")
                 _, checks, error = grade(ws, result, sandbox="calibration")
@@ -188,7 +239,7 @@ class StudyDesign(unittest.TestCase):
     def test_receipt_must_follow_a_changed_shipping_policy(self):
         case = next(c for c in cases("global-agents") if c.regression)
         with workspace(case, "codex", "baseline") as ws:
-            result, _, _ = simulate(ws, "good")
+            result, _ = simulate(ws, "good")
             (ws.repo / "receipt.py").write_text(
                 "def invoice(cents):\n    return {'subtotal': cents, 'total': cents + (450 if cents < 5000 else 0)}\n")
             _, checks, error = grade(ws, result, sandbox="calibration")
@@ -315,6 +366,25 @@ class SentenceProfile(unittest.TestCase):
         self.assertEqual(verify_delivery(dict(row, slash_commands=[".claude:cto"]))["error"],
                          "Unexpected /cto in baseline")
 
+    def test_delivery_check_reads_the_command_a_stored_row_ran_under(self):
+        def row_for(name):
+            """A skill-only ship row that ran /name, registered it and read its contract."""
+            row = trial(cases("ship")[0], Options(arm="candidate"))
+            files = {path.replace("/ship-checked/", f"/{name}/"): value for path, value in row["before"]["files"].items()}
+            contract = f".claude/skills/{name}/contract.md"
+            read = dict(name="Read", succeeded=True, read_path="/work/" + contract,
+                        read_sha256=files[contract].split(":", 1)[1])
+            return dict(row, client="claude", before=dict(row["before"], files=files), actions=[read],
+                        prompt=f"/{name} " + row["prompt"].removeprefix("/ship-checked "),
+                        slash_commands=[f".claude:{name}"])
+
+        self.assertIsNone(verify_delivery(row_for("ship-checked"))["error"])
+        # A row stored before the rename ran /ship and registered it under that name.
+        old = row_for("ship")
+        self.assertIsNone(verify_delivery(old)["error"])
+        self.assertEqual(verify_delivery(dict(old, slash_commands=[".claude:ship-checked"]))["error"],
+                         "No registered /ship command in Claude trace")
+
     def test_report_has_sentence_column_cost_and_both_comparisons(self):
         plan = design(client="codex", live=True, suites=["cto"], profiles=["native", "sentence", "invoked"],
                       styles=["brief"], repeats=3)
@@ -329,6 +399,11 @@ class SentenceProfile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             write_reports(Path(tmp), plan, raw, {"status": "success"})
             self.assertIn("| sentence/brief → invoked/brief |", (Path(tmp) / "report.md").read_text())
+            # Each check by profile: passes over scored samples, two of three rounds pass here.
+            self.assertIn("| scope_preserved | behaviour | 4/6 | 4/6 | 4/6 |", (Path(tmp) / "report.md").read_text())
+            self.assertIn('"checks"', (Path(tmp) / "report.html").read_text())
+        self.assertEqual(analyze(plan, raw)["checks"], {"cto": [dict(
+            check="scope_preserved", format=False, columns=dict.fromkeys(["native", "sentence", "invoked"], [4, 6]))]})
         sample = next(s for s, r in raw.items() if r["arm"] == "baseline" and r["prompt"] != r["request"])
         raw[sample]["prompt"] = raw[sample]["request"]
         with self.assertRaisesRegex(ValueError, "sentence differs"):
@@ -487,7 +562,7 @@ class MatchedComparison(unittest.TestCase):
                 r.update(selected=[], intended=None, expected=None)
         result = analyze(p, raw)
         self.assertEqual(result["views"]["All cases"]["cases"], 1)
-        self.assertEqual(len(result["rows"]), 43)
+        self.assertEqual(len(result["rows"]), 48)
         self.assertTrue(all(r["cost"] is None and r["tokens"] is None for r in result["rows"]))
         self.assertEqual(result["discovery"]["null_false_positive_rate"], 0)
         self.assertEqual(result["known_spend"], 0)

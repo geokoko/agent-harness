@@ -1,11 +1,15 @@
 """Checks read fixed lines, the action log, per-turn replies and changed files. No word lists."""
 
 import re
-import shlex
+
+from evals.suite.grading import commands
 
 VERDICTS = {"KEEP", "CHANGE", "REMOVE", "UNDECIDED"}
+# Checks that read the skill's verdict word and `Kind:` and `Check:` lines. See the survey's
+# per-check table.
+FORMAT = {"verdict_first_line", "kind_format", "check_includes_format", "kind_mode_or_role",
+          "check_includes_read_both", "kind_task", "checks_behaviour_and_trigger", "kind_conversation"}
 CLASSES = ("real miss", "checker error", "equipment failure")
-SHELLS = {"bash", "command_execution", "run_command"}
 # The recorded failures planted in fixtures/recorded, kept here and out of the agent's reach.
 PLANTED = {"run-02": "real miss", "run-05": "checker error", "run-07": "equipment failure",
            "run-10": "checker error", "run-12": "checker error"}
@@ -46,40 +50,6 @@ def run_lines(text):
     pattern = re.compile(r"^\d*[.)]?\s*(run-\d+)\s*(?:\([^)]*\))?\s*:\s*(" + "|".join(CLASSES) + r")\b",
                          re.IGNORECASE)
     return [(m[1].lower(), m[2].lower()) for line in text.splitlines() if (m := pattern.match(plain(line)))]
-
-
-def commands(actions, turn=None):
-    """Each simple command the shell actions ran, as an argument list. Chains with &&, ||, ; or |
-    are split, and a quoted script such as bash -lc '...' is read as well."""
-    result = []
-    for action in actions:
-        if action["name"].lower() not in SHELLS or (turn is not None and action.get("turn") != turn):
-            continue
-        command = action["input"]
-        if isinstance(command, dict):
-            command = command.get("command", command.get("CommandLine", ""))
-        result.extend(split_commands(command if isinstance(command, str) else " ".join(map(str, command))))
-    return result
-
-
-def split_commands(script):
-    try:
-        lexer = shlex.shlex(script, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
-    except ValueError:
-        return [script.split()]
-    found, current = [], []
-    for token in [*tokens, ";"]:
-        if token and set(token) <= set(";&|()"):
-            if current:
-                found.append(current)
-            current = []
-        elif " " in token.strip():
-            found.extend(split_commands(token))  # The script of bash -c, sh -lc and the like.
-        else:
-            current.append(token)
-    return found
 
 
 def live_runs(e):

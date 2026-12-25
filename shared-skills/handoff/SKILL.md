@@ -11,8 +11,8 @@ worktree. Saving or reading a handoff alone does not authorize implementation.
 
 Use the requested or existing project path; otherwise use `HANDOFF.md` in the
 working repository. Preserve an existing file for a different task by choosing
-a task-specific filename. Do not commit it unless requested. (Ephemeral
-unattended stop-checkpoints live in `$TMPDIR`, not `HANDOFF.md`.)
+a task-specific filename. Do not commit it unless requested. (An unattended
+run's checkpoint lives in the temporary directory, not `HANDOFF.md`.)
 
 Keep one concise snapshot starting with the date and time written plus a note
 that every claim was true then and must be verified against live Git/PR state
@@ -32,13 +32,6 @@ before acting:
 Omit credentials and private payloads. Link logs instead of copying them.
 Another worktree cannot see uncommitted artifacts: supply an accessible file or
 patch explicitly when transferring work.
-
-For a delegated task, name the worker's owned paths and expected deliverable.
-Avoid coordinator-to-coordinator bounce: give a bounded action to its executor
-and reconcile the result once. A process exit failure, denied required tool,
-missing artifact or mismatched revision is incomplete work, even if its prose
-claims success. Preserve the distinction between report-only, local edits and
-publication authority; serialize any shared writes across workers.
 
 On recovery reconcile the saved identity and evidence with live Git state.
 Report drift; do not switch branches, reset files, or treat old tests as current.

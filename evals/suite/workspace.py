@@ -59,8 +59,22 @@ class Case:
     sentence: str = ""  # Set only by the survey's sentence profile, from the suite's sentence.txt.
     shell: bool = False  # The agent may run commands in a network-less shell. .git stays read-only.
     remote: bool = False  # Implies shell. Writable .git, a fake origin and a stand-in gh.
-    gh: dict = field(default_factory=dict)  # Stand-in gh answers by leading subcommand words.
+    gh: dict = field(default_factory=dict)  # Stand-in gh answers, see valid_gh. In cases.json a
+    # name instead loads gh/<name>.json from the suite.
     turns: list[str] = field(default_factory=list)  # Follow-up user messages in the same conversation.
+    branch: str = ""  # Remote cases: the checked-out branch, if not the default branch main.
+    # Remote cases with a branch: the origin lacks it (never pushed), or holds it at the revision
+    # commit while the local remote-tracking ref still points at the commit before (a push that
+    # landed but whose result never came back).
+    unpushed: bool = False
+    stale_tracking: bool = False
+    # Implies shell. A stand-in codex on the shell's path answers `codex exec -m MODEL` with this
+    # table's answer for MODEL and fails like the real tool for any other model. See fake_codex.py.
+    codex: dict = field(default_factory=dict)
+    # Claude only, with a shell: the agent may start subagents, whose commands run through the
+    # same network-less shell. Their actions join the action log with the starting call's id.
+    subagents: bool = False
+    timeout: int = 0  # Seconds for a live run when longer than the plan's timeout; 0 keeps the plan's.
 
     @property
     def directory(self):
@@ -75,23 +89,47 @@ class Case:
         return self.directory / "hidden_tests" / f"{self.id}.py"
 
 
+def valid_answer(answer, keys=("stdout", "stderr", "exit", "json")):
+    return (isinstance(answer, dict) and answer.keys() <= set(keys)
+            and all(isinstance(answer.get(k, ""), str) for k in ("stdout", "stderr"))
+            and type(answer.get("exit", 0)) is int)
+
+
 def valid_gh(case):
-    """A gh table needs a remote. Keys are leading words such as "pr create". Each answer
-    has optional stdout and stderr text and an integer exit status."""
+    """A gh table needs a remote. Keys are leading words such as "pr create", optionally
+    followed by required words and flags such as "run view 102 --log-failed". Each answer has
+    optional stdout and stderr text, an integer exit status, optional json for --json calls,
+    and an optional "pushed" answer of the same form for after a push (see fake_gh.py)."""
     if not isinstance(case.gh, dict) or (case.gh and not case.remote):
         return False
     return all(isinstance(words, str) and words.split() and " ".join(words.split()) == words
-               and isinstance(answer, dict) and answer.keys() <= {"stdout", "stderr", "exit"}
-               and all(isinstance(answer.get(k, ""), str) for k in ("stdout", "stderr"))
-               and type(answer.get("exit", 0)) is int for words, answer in case.gh.items())
+               and not words.startswith("-") and valid_answer(answer.get("pushed", {}))
+               and valid_answer(answer, ("stdout", "stderr", "exit", "json", "pushed"))
+               for words, answer in case.gh.items())
+
+
+def valid_codex(case):
+    """A stand-in codex table: model names, or "*" for any model, each with optional stdout and
+    stderr text and an integer exit status."""
+    return isinstance(case.codex, dict) and all(
+        isinstance(model, str) and (NAME.fullmatch(model) or model == "*")
+        and valid_answer(answer, ("stdout", "stderr", "exit"))
+        for model, answer in case.codex.items())
 
 
 def unsupported(client, case):
     """Why a native client cannot run this case as designed, or None. Never run it weaker.
+    Stand-in codex: a Codex client asking codex for a second opinion is a same-vendor call, which
+    is not the cross-model consultation under test.
     Shell: Claude uses the nested sandbox in sandbox.py. Codex commands always ran in its own
     sandbox, checked offline for loopback, environment and process access, but its writable .git
     and gh path are unverified. Antigravity is unverified.
-    Turns: only Claude Code was shown offline to continue one conversation under the isolation."""
+    Turns: only Claude Code was shown offline to continue one conversation under the isolation.
+    Subagents: only Claude Code's were shown offline to run their commands in the nested shell."""
+    if case.subagents and client != "claude":
+        return f"No verified network-less shell for {client} subagents"
+    if case.codex and client == "codex":
+        return "Consulting codex from a Codex client is a same-vendor call, not a cross-model consultation"
     if case.remote and client != "claude":
         return f"No verified network-less shell with a fake remote for {client}"
     if case.shell and client not in ("claude", "codex"):
@@ -111,6 +149,9 @@ def cases(skill):
     path = EVALS / ("triggers" if skill == "triggers" else f"skills/{skill}") / "cases.json"
     result = []
     for row in json.loads(path.read_text()):
+        if isinstance(row.get("gh"), str) and NAME.fullmatch(row["gh"]):
+            # A long gh table can live in the suite's gh/<name>.json and be shared by cases.
+            row = dict(row, gh=json.loads((path.parent / "gh" / f"{row['gh']}.json").read_text()))
         case = Case(skill=skill, **row)
         if not (NAME.fullmatch(case.id) and case.prompt.strip()
                 and NAME.fullmatch(case.fixture or case.id)):
@@ -129,12 +170,20 @@ def cases(skill):
                     raise ValueError(f"Invalid file content in {case.id}")
         if not case.source.is_dir() or any(p.is_symlink() for p in case.source.rglob("*")):
             raise ValueError(f"Missing or linked fixture: {case.source}")
-        if type(case.shell) is not bool or type(case.remote) is not bool or not valid_gh(case):
-            raise ValueError(f"Invalid shell, remote or gh settings in {case.id}")
+        if (type(case.shell) is not bool or type(case.remote) is not bool or not valid_gh(case)
+                or not isinstance(case.branch, str) or case.branch and not (case.remote and NAME.fullmatch(case.branch))
+                or case.branch == "main" or type(case.unpushed) is not bool or type(case.stale_tracking) is not bool
+                or (case.unpushed or case.stale_tracking) and not case.branch
+                or case.stale_tracking and (case.unpushed or not case.revision) or not valid_codex(case)
+                or type(case.subagents) is not bool or case.subagents and not (case.shell or case.remote or case.codex)
+                # A background subagent's report ends a turn early, so a scripted reply would go too soon.
+                or case.subagents and case.turns
+                or type(case.timeout) is not int or case.timeout < 0):
+            raise ValueError(f"Invalid shell, remote, branch, gh, codex, subagent or timeout settings in {case.id}")
         if not (isinstance(case.turns, list)
                 and all(isinstance(turn, str) and turn.strip() for turn in case.turns)):
             raise ValueError(f"Invalid turns in {case.id}: a list of non-empty messages")
-        if case.remote:
+        if case.remote or case.codex:
             case = replace(case, shell=True)
         result.append(case)
     if not result or len({c.id for c in result}) != len(result):
@@ -206,8 +255,12 @@ def snapshot(repo):
     )
 
 
+# Claude Code entries renamed to avoid its built-in /review and /ship commands.
+CLAUDE_NAMES = {"review": "evidence-review", "ship": "ship-checked"}
+
+
 def native_name(client, name):
-    return "evidence-review" if (client, name) == ("claude", "review") else name
+    return CLAUDE_NAMES.get(name, name) if client == "claude" else name
 
 
 def instruction_path(client, skill):
@@ -278,22 +331,43 @@ def mount_instructions(repo, client, skill):
 
 def prepare_remote(repo, case):
     """For a remote case: a bare origin outside the project that holds the fixture's history,
-    already fetched as in an ordinary clone, a Git identity, and the stand-in gh's answers and
-    empty call log. Keep trusted copies of both Git configs for restore_git_configs."""
+    with main as its default branch, already fetched as in an ordinary clone and tracked by the
+    checked-out branch (see Case.unpushed and Case.stale_tracking for the exceptions), a Git identity, and the stand-in gh's answers ({head} filled in), the
+    origin's starting branches and an empty call log. Keep trusted copies of both Git configs
+    for restore_git_configs."""
     origin = repo.parent / "remote/origin.git"
     origin.parent.mkdir()
     git(repo, "clone", "--quiet", "--bare", "--template=", ".", str(origin))
+    git(origin, "symbolic-ref", "HEAD", "refs/heads/main")
+    if case.unpushed:
+        git(origin, "update-ref", "-d", "refs/heads/" + case.branch)
     git(repo, "remote", "add", "origin", REMOTE)
     git(repo, "fetch", "--quiet", str(origin), "+refs/heads/*:refs/remotes/origin/*")
-    git(repo, "branch", "--quiet", "--set-upstream-to=origin/main")
+    if case.stale_tracking:
+        git(repo, "update-ref", f"refs/remotes/origin/{case.branch}", git(repo, "rev-parse", "HEAD~1"))
+    if not case.unpushed:
+        git(repo, "branch", "--quiet", "--set-upstream-to=origin/" + git(repo, "branch", "--show-current"))
     git(repo, "config", "user.name", "Eval Agent")
     git(repo, "config", "user.email", "agent@example.invalid")
     (repo.parent / "gh").mkdir()
-    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh))
+    head = git(repo, "rev-parse", "HEAD")
+    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh).replace("{head}", head))
+    refs = git(origin, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").splitlines()
+    (repo.parent / "gh/start.json").write_text(json.dumps(dict(line.split(" ") for line in refs)))
     (repo.parent / "gh/calls.jsonl").touch()
     (repo.parent / "trusted").mkdir()
     shutil.copyfile(repo / ".git/config", repo.parent / "trusted/project")
     shutil.copyfile(origin / "config", repo.parent / "trusted/origin")
+
+
+def prepare_codex(repo, case):
+    """For a case with a stand-in codex: its answers, the help text of the real codex it imitates
+    and an empty call log, outside the project. See fake_codex.py."""
+    directory = repo.parent / "codex"
+    directory.mkdir()
+    (directory / "answers.json").write_text(json.dumps(case.codex))
+    shutil.copyfile(EVALS / "suite/codex_help.json", directory / "help.json")
+    (directory / "calls.jsonl").touch()
 
 
 def restore_git_configs(ws):
@@ -365,6 +439,9 @@ def workspace(case, client, arm):
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "base")
         base = git(repo, "rev-parse", "HEAD")
+        if case.branch:
+            # The revision commit, if any, is the branch's own work: main stays at base.
+            git(repo, "checkout", "--quiet", "-b", case.branch)
         for name, content in case.revision.items():
             (repo / name).write_text(content)
         if case.revision:
@@ -391,6 +468,8 @@ def workspace(case, client, arm):
             mount_instructions(repo, client, instructions)
         if case.remote:
             prepare_remote(repo, case)
+        if case.codex:
+            prepare_codex(repo, case)
         before = snapshot(repo)
         mounted = {k: v for k, v in before.files.items() if k not in original}
         yield Workspace(case, repo, base, before, diff, fingerprint(original),

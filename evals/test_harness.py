@@ -55,10 +55,10 @@ class HarnessContracts(unittest.TestCase):
                                  ("claude-skills/install.sh", "claude-skills")):
             with self.subTest(registry=registry), tempfile.TemporaryDirectory() as directory:
                 skills = Path(directory) / "skills"
-                # mkdir must not create a real ship directory that obstructs
+                # mkdir must not create a real handoff directory that obstructs
                 # its planned skill link.
                 command = ["bash", str(ROOT / script), "--skills-dir"]
-                original_path = str(skills / "ship/..")
+                original_path = str(skills / "handoff/..")
                 result = run([*command, original_path, "--dry-run"])
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse(skills.exists())
@@ -70,7 +70,7 @@ class HarnessContracts(unittest.TestCase):
                     for name, source in expected.items():
                         self.assertTrue((skills / name).is_symlink(), name)
                         self.assertEqual((skills / name).resolve(), source.resolve())
-                # ship is now a symlink, so the original spelling resolves into
+                # handoff is now a symlink, so the original spelling resolves into
                 # the source tree and must be rejected before writing there.
                 result = run([*command, original_path, "--apply"])
                 self.assertNotEqual(result.returncode, 0)
@@ -228,7 +228,7 @@ class HarnessContracts(unittest.TestCase):
                 "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building",
             },
             "claude-skills": {
-                "evidence-review", "handoff", "ship", "deploy-verify", "cpo", "cto",
+                "evidence-review", "handoff", "ship-checked", "deploy-verify", "cpo", "cto",
                 "note-creation", "project-catchup", "agents-md-modernizer",
                 "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building",
             },
