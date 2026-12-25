@@ -56,6 +56,9 @@ Run smallest sufficient proof. Report material changes, proof, unresolved risks,
   mechanism. Change narrowest layer that owns incorrect behavior. Avoid cleanup,
   renaming, and abstraction outside fix. Stop when failure is fixed and
   regression proof passes.
+- **Refactor:** Define behavior-preservation boundary and establish verification
+  before structural edits. Keep feature changes outside refactor. Stop when
+  behavior matches and requested structure is achieved.
 - Preserve public interfaces, failure behavior, ordering, and compatibility
   unless the task scopes a change. When changing a signature, return value, or
   behavior, inspect every caller.

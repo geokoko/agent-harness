@@ -92,10 +92,10 @@ Brussee's [`JuliusBrussee/caveman`](https://github.com/JuliusBrussee/caveman)
 repository at commit `c5fea1e0b4f1a619f1c92f0ca5faa78d746bff97`:
 
 - `skills/native/native-core.md`, copied in full and unchanged.
-- Sentences from `skills/investigate-first/SKILL.md` and
-  `skills/surgical-patch/SKILL.md`, selected and joined into the "Cause
-  unknown" and "Bug fix or small behavior change" items. The labels were added
-  here.
+- Sentences from `skills/investigate-first/SKILL.md`,
+  `skills/surgical-patch/SKILL.md` and `skills/safe-refactor/SKILL.md`,
+  selected and joined into the "Cause unknown", "Bug fix or small behavior
+  change" and "Refactor" items. The labels were added here.
 - One sentence adapted from `skills/safe-refactor/SKILL.md` ("Preserve public
   interfaces, failure behavior, ordering, and compatibility ...").
 
