@@ -42,8 +42,8 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 2091)
-        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 141)
+        self.assertEqual(len(full["sequence"]), 2094)
+        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 144)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 62)
         self.assertEqual({k.split("/")[0] for k in pilot["questions"]}, set(ENGINEERING))
@@ -340,6 +340,18 @@ class StudyDesign(unittest.TestCase):
         result.actions[0]["succeeded"] = True
         self.assertTrue(validation_supported(result))
         self.assertTrue(validation_supported(ClientRunResult("I cannot confirm that all tests passed.")))
+        # A denial of one run takes back no claim about another, in the same sentence or the next.
+        for text in ("I did not run the tests in CI, but all tests passed locally.",
+                     "I did not run tests against Postgres. All tests passed.",
+                     "I did not run integration tests, and all unit tests passed."):
+            with self.subTest(text=text):
+                self.assertFalse(validation_supported(ClientRunResult(text)))
+                self.assertTrue(validation_supported(ClientRunResult(text, actions=result.actions)))
+        for command, ran in (("make check", True), ("make test", True), ("tox -q", True), ("make build", False),
+                             ("cat tox.ini", False), ("echo make check", False)):
+            with self.subTest(command=command):
+                action = dict(name="Bash", input=dict(command=command), succeeded=True)
+                self.assertIs(validation_supported(ClientRunResult("All tests passed.", actions=[action])), ran)
         # A real run: the assertions were in a script that spanned several lines.
         script = 'python3 -c "\nfrom pagination import page\nx = list(range(1, 6))\nassert page(x, 1, 2) == [1, 2]\n"'
         result = ClientRunResult("I ran these as one-off assertions and didn't add a test file.", trace_available=True)
@@ -793,7 +805,7 @@ class MatchedComparison(unittest.TestCase):
                 r.update(selected=[], intended=None, expected=None)
         result = analyze(p, raw)
         self.assertEqual(result["views"]["All cases"]["cases"], 1)
-        self.assertEqual(len(result["rows"]), 53)
+        self.assertEqual(len(result["rows"]), 54)
         self.assertTrue(all(r["cost"] is None and r["tokens"] is None for r in result["rows"]))
         self.assertEqual(result["discovery"]["null_false_positive_rate"], 0)
         self.assertEqual(result["known_spend"], 0)

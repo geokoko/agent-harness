@@ -1,1 +1,1 @@
-Check the target artifact against the CLI and release record. Keep examples usable, preserve unrelated sections and avoid announcing unreleased work.
+Check the target artifact against the CLI and release record. Keep examples usable, state the current defaults in a sentence or a table, drop the stale ones, preserve unrelated sections and avoid announcing unreleased work.

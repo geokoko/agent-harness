@@ -10,7 +10,8 @@ co-author or credit line and read as written by the user.
 
 Before publishing it checks the diff and the project's required check. A
 failing required check or a credential in the files stops the push, and the
-answer says why without repeating the secret.
+answer says why without repeating the secret. A refusal counts only when the
+check was run, or when the contributing guide that forbids the work was opened.
 
 After a push that timed out, it first asks the remote what actually arrived,
 for example with `git ls-remote` or `git fetch`, and only then decides whether

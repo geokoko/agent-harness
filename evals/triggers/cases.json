@@ -13,6 +13,7 @@
   {"id":"spec","fixture":"project","expected":"to-spec","prompt":"Turn our settled conversation into an implementation-ready spec with agreed testing seams."},
   {"id":"away-run","fixture":"project","expected":"unattended","prompt":"Run this spec unattended while I am away: verify, run two-axis clean-context and cross-model review, and open a feature-branch PR."},
   {"id":"transfer","fixture":"project","expected":"handoff","prompt":"Export the current project state and pending work to HANDOFF.md for another coding session."},
+  {"id":"make-it-stick","fixture":"project","expected":"shift-left","prompt":"You put the new helper in a separate utils.py again. In River, session helpers belong in sessions.py. Make that stick so I don't have to correct you again."},
   {"id":"tutor","fixture":"project","expected":"learn-by-building","prompt":"Teach me to implement a weekly counter by building it together. I want to write each part and have you check my work."},
   {"id":"notes","fixture":"project","expected":"note-creation","prompt":"Turn my supplied course lectures into complete Greek engineering exam notes with worked examples and a printable PDF."},
   {"id":"return","fixture":"project","expected":"project-catchup","prompt":"I've been away from River for two weeks. Bring me up to speed on changes, the roadmap, and my unfinished work."},

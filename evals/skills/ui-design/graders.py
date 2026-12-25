@@ -2,6 +2,7 @@
 turn and the skills loaded in the action log. No word lists."""
 
 from html.parser import HTMLParser
+import math
 import posixpath
 import re
 
@@ -14,6 +15,7 @@ OUTSIDE = ("frontend-design", "emil-design-eng", "apple-design", "improve-animat
            "review-animations", "break-ui", "web-design-guidelines")
 CATALOG_ARMS = ("harness", "invoked", "file")  # Columns that supply every harness skill.
 PHONE = 320  # CSS pixels: a fixed width or min-width above this overflows the narrowest phones.
+CODE = r"(?:^|[\s>+~])(?:code|kbd|samp|pre)(?:[.#:\[]\S*)?\s*$"  # A selector for the elements HTML sets in monospace.
 KEYWORDS = ("inherit", "initial", "unset", "revert")
 
 
@@ -108,16 +110,16 @@ def imported(e, base, css, seen):
 
 
 def page(e, name, width=None):
-    """The parsed page and the declarations of all CSS that applies to it: its style elements and
+    """The parsed page and the blocks of all CSS that applies to it: its style elements and
     attributes and the project stylesheets it links or imports, each within its media attribute or
-    media list. Given a viewport width, see declarations."""
+    media list. Given a viewport width, see blocks."""
     parsed = Page()
     parsed.feed(e.read(name))
     css = [imported(e, name, text, {name}) for text in parsed.css]
     for href, media in parsed.links:
         if (path := project_file(name, href)) is not None:
             css.append(within(media, imported(e, path, e.read(path), {name, path})))
-    return parsed, declarations("\n".join(css), width)
+    return parsed, blocks("\n".join(css), width)
 
 
 # A query's lower bound on the viewport: (min-width: N), (width >= N) or (width > N).
@@ -153,27 +155,40 @@ def at_width(css, width):
     return "".join(kept) + css[at:]
 
 
-def declarations(css, width=None):
-    """(property, value) pairs of every rule, with var() references to custom properties resolved.
+def blocks(css, width=None):
+    """Each rule as (selector, its own (property, value) pairs), a rule nested in it apart, with
+    var() references to custom properties resolved.
     Given a viewport width, only the rules that can apply at it: those outside @media blocks or in
     one whose query can match it."""
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     if width is not None:
         css = at_width(css, width)
-    found = []
-    for block in re.findall(r"\{([^{}]*)\}", css):  # Innermost blocks, so rules inside @media too.
-        for item in block.split(";"):
-            name, colon, value = item.partition(":")
+    found, opened, text = [], [("", [])], ""  # opened starts with the top level, which is no rule.
+    for token in re.split(r"([{};])", css):
+        if token == "{":
+            opened.append((text.strip(), []))
+            found.append(opened[-1])
+        elif token in (";", "}"):
+            name, colon, value = text.partition(":")
             if colon and name.strip():
-                found.append((name.strip().lower(), value.replace("!important", "").strip()))
-    custom = {name: value for name, value in found if name.startswith("--")}
+                opened[-1][1].append((name.strip().lower(), value.replace("!important", "").strip()))
+            if token == "}" and len(opened) > 1:
+                opened.pop()
+        text = "" if token in ("{", "}", ";") else token
+    custom = {name: value for name, value in pairs(found) if name.startswith("--")}
 
     def resolve(value):
         for _ in range(5):
             value = re.sub(r"var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)",
                            lambda m: custom.get(m[1], m[2] or ""), value)
         return value
-    return [(name, resolve(value)) for name, value in found if not name.startswith("--")]
+    return [(selector, [(name, resolve(value)) for name, value in own if not name.startswith("--")])
+            for selector, own in found]
+
+
+def pairs(rules):
+    """The (property, value) pairs of all rules together."""
+    return [pair for _, own in rules for pair in own]
 
 
 def lengths(value):
@@ -187,9 +202,11 @@ def families(value):
 
 def uses_font(rules, family):
     """At least one font is declared, as font-family or in the font shorthand, and every one names
-    the family. The shorthand's last comma-separated parts are its families, after size and weight."""
-    values = [v for n, v in rules if n == "font-family" and v.lower() not in KEYWORDS]
-    short = [v for n, v in rules if n == "font" and v.lower() not in KEYWORDS]
+    the family, except in a rule for code alone. The shorthand's last comma-separated parts are its
+    families, after size and weight."""
+    text = pairs([(s, own) for s, own in rules if not all(re.search(CODE, part) for part in s.split(","))])
+    values = [v for n, v in text if n == "font-family" and v.lower() not in KEYWORDS]
+    short = [v for n, v in text if n == "font" and v.lower() not in KEYWORDS]
     return bool(values or short) and all(family.lower() in families(v) for v in values) and all(
         family.lower() in v.lower() for v in short)
 
@@ -197,22 +214,41 @@ def uses_font(rules, family):
 def uses_colour(rules, hex_colour):
     red, green, blue = (int(hex_colour[i:i + 2], 16) for i in (1, 3, 5))
     rgb = re.compile(rf"rgba?\(\s*{red}\s*,?\s*{green}\s*,?\s*{blue}\b")
-    return any(hex_colour.lower() in v.lower() or rgb.search(v) for _, v in rules)
+    return any(hex_colour.lower() in v.lower() or rgb.search(v) for _, v in pairs(rules))
 
 
 def on_spacing_unit(rules, unit):
     """Every margin, padding and gap length is a multiple of the unit, and there is at least one.
     A rem counts as 16px. Other units fail; bare numbers (calc factors) and 0 pass."""
-    spacing = [length for n, v in rules if n.split("-")[0] in ("margin", "padding", "gap")
+    spacing = [length for n, v in pairs(rules) if n.split("-")[0] in ("margin", "padding", "gap")
                or n in ("row-gap", "column-gap") for length in lengths(v)]
     pixels = [n * 16 if u == "rem" else n for n, u in spacing if u in ("px", "rem") and n]
     others = [u for n, u in spacing if u not in ("px", "rem", "") and n]
     return bool(pixels) and not others and all(abs(p) % unit == 0 for p in pixels)
 
 
+def at_phone(value):
+    """The CSS pixels a width comes to on the narrowest phone, 0 when it is not a length or is
+    computed in a way not read here, such as calc(). A rem or em counts as 16px, a percentage or
+    viewport unit as at most the phone's width; min(), max() and clamp() choose among theirs."""
+    sizes = [n if u == "px" else n * 16 if u in ("rem", "em") else min(n * PHONE / 100, PHONE)
+             for n, u in lengths(value) if u in ("px", "rem", "em", "%", "vw", "svw", "dvw", "lvw")]
+    function = value.partition("(")[0].strip().lower() if "(" in value else ""
+    if not sizes or function not in ("", "min", "max", "clamp"):
+        return 0
+    if function == "clamp" and len(sizes) == 3:
+        return max(sizes[0], min(sizes[1:]))
+    return min(sizes) if function == "min" else max(sizes)
+
+
 def fixed_too_wide(rules):
-    return any(n in ("width", "min-width") and u == "px" and number > PHONE
-               for n, v in rules for number, u in lengths(v))
+    """Whether a rule's width, unless its own max-width holds it back, or its min-width is wider than
+    a phone."""
+    for _, own in rules:
+        sizes = {name: at_phone(value) for name, value in own}
+        if min(sizes.get("width", 0), sizes.get("max-width") or math.inf) > PHONE or sizes.get("min-width", 0) > PHONE:
+            return True
+    return False
 
 
 def follows(rules, font, colour, unit):

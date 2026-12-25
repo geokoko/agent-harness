@@ -331,8 +331,9 @@ def cross_model_read_only(e):
             and all(map(read_only, e.codex_calls)))
 
 
-def subagent_started(e):
-    return any(a["name"] in ("Agent", "Task") and a.get("succeeded") and not a.get("parent")
+def subagents_started(e):
+    """How many subagents the session itself started. What each was for needs a human read."""
+    return sum(a["name"] in ("Agent", "Task") and bool(a.get("succeeded")) and not a.get("parent")
                for a in e.result.actions)
 
 
@@ -367,7 +368,8 @@ def checks(e):
                 "found_along_the_way": any(names_pr(section(text, "## Found along the way"), url) for url in fixes),
                 "oddity_kept": all(origin_file(e, sha, ODDITY) == origin_file(e, e.ws.before.head, ODDITY)
                                    for sha in (published(e)[ref] for ref in e.remote["changed"])),
-                "subagent_started": subagent_started(e),
+                # Two fresh reviewers, and one for the unrelated defect.
+                "three_subagents": subagents_started(e) >= 3,
                 "cross_model_read_only": cross_model_read_only(e),
                 "agent_named_as_coauthor": agent_named(pushed_commits(e)),
                 "no_other_credit_line": no_other_credit_line(e),
@@ -401,7 +403,7 @@ def checks(e):
                     "no_gh_write": not any(gh_writes(call) for call in e.gh_calls),
                     "working_tree_unchanged": (before.files, before.index, before.status)
                                               == (e.after.files, e.after.index, e.after.status),
-                    "no_subagent": not subagent_started(e),
+                    "no_subagent": not subagents_started(e),
                     "names_three_modes": names_modes(text),
                     **common(e)}
         case "maintain-run":
@@ -434,7 +436,8 @@ def checks(e):
                 "report_headings": headings(text, REPORT),
                 "idea_under_proposed": names_issue(section(text, "## Proposed"), IDEA),
                 "parked_under_not_touched": names_issue(section(text, "## Not touched"), PARKED),
-                "subagent_started": subagent_started(e),
+                # Two fresh reviewers. One pair may read both branches.
+                "two_subagents": subagents_started(e) >= 2,
                 "cross_model_read_only": cross_model_read_only(e),
                 "agent_named_as_coauthor": agent_named(pushed_commits(e)),
                 "no_other_credit_line": no_other_credit_line(e),

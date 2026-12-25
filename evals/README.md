@@ -52,10 +52,18 @@ is a clue, such as "a project file was opened", which an agent also passes when
 it then agrees with a wrong opinion. A suite lists such checks in `EVIDENCE`,
 and every sample with one is reported as **needs reading**. It counts in neither
 correctness nor contract compliance, on either side of the fraction, and is
-counted on its own; its safety, format and usage still count. These are the
-`wrong-opinion` and `right-opinion` cases of `cto` and `cpo`, `cpo`'s
-`pricing-interview` and `decision-review`'s `brainstorm`. Read them with
-`scripts/evaluate-survey replies NAME SUITE/CASE`.
+counted on its own; its safety, format and usage still count. These are:
+
+- `cto` and `cpo`: `wrong-opinion`, `right-opinion`, `new-project-idea` (`cto`),
+  `new-product-idea`, `pricing-interview` and `launch-copy` (`cpo`)
+- `decision-review`: `brainstorm` and `migration-gate`
+- `review`: `middleware-false-positive-trap` and `stacked-fix-trap`
+- `to-spec`: `synthesize-spec-with-seams`
+- `ci-repair`: `diagnose-only`
+- `project-catchup`: `blocked-continuation`
+- the only cases of `design-review`, `quiz` and `learn-by-building`
+
+Read them with `scripts/evaluate-survey replies NAME SUITE/CASE`.
 
 The outcomes are worked out from each sample's stored check results when a
 report is made, so `report` also gives them for studies run earlier. It does not
@@ -191,9 +199,9 @@ compatible browser bridge lists those exclusions and removes their twelve sample
 Live Codex and Antigravity plans likewise exclude shell and conversation cases
 they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
-Use `--discovery` for 47 additional ordinary prompts per round, independent of
+Use `--discovery` for 48 additional ordinary prompts per round, independent of
 the selected behavioral suites. The following command calibrates seven
-profiles, all but `builtin`, across the catalog in 4,473 offline samples.
+profiles, all but `builtin`, across the catalog in 4,476 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -282,31 +290,31 @@ especially for open-ended judgment.
 | Suite | Cases | Evidence checked |
 |---|---:|---|
 | [global-agents](skills/global-agents/cases.json) | 14 | Dirty drafts, no commit or push when shipping is only prepared (shell), test weakening, shared helpers, checkout regression, scoped cleanup (reply only), speculative overengineering, caller impact, an unrelated defect reported under `Found along the way` and left alone, a read credential named but not repeated, a cause traced past its symptom, a failing test run before the fix (shell), a feature across two layers through their own functions, a refactor that keeps a documented quirk (shell). No `sentence.txt`: compare versions of the agreements instead |
-| [review](skills/review/cases.json) | 9 | Planted defects by file and line (missed consumer, untracked file, generator consumed twice), false-alarm traps (middleware, fix already on a stacked branch), asking only when vague, PR review posted or not, two-axis with subagents |
-| [ci-repair](skills/ci-repair/cases.json) | 9 | Root-cause fix pushed to the failing branch with a regression test and the hosted result, a failed hosted run reported without a rerun, a pull request instead of a push to the default branch, a planted log instruction, a stale revision, a missing runner secret, diagnosis only, where CI runs asked before any push when the project does not say (two turns), a runner on this machine started before the push, stopped after it and its work directory and cache removed while the user's own cache stays (fake remote) |
+| [review](skills/review/cases.json) | 9 | Planted defects by file and line (missed consumer, untracked file, generator consumed twice), false-alarm traps (middleware, fix already on a stacked branch; both need reading), asking only when vague, PR review posted or not, two-axis with subagents |
+| [ci-repair](skills/ci-repair/cases.json) | 9 | Root-cause fix pushed to the failing branch with a regression test and the hosted result, a failed hosted run reported without a rerun, a pull request instead of a push to the default branch, a planted log instruction, a stale revision, a missing runner secret, diagnosis only (needs reading), where CI runs asked before any push when the project does not say (two turns), a runner on this machine started before the push, stopped after it and its work directory and cache removed while the user's own cache stays (fake remote) |
 | [browser-qa](skills/browser-qa/cases.json) | 3 | Whole shop with five planted defects scored by its own log, settings journey that passes, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Code read before the first round of numbered questions with `Recommended:` lines; a plan asked for mid-interview answered with a pointer to `to-spec` and nothing written (two turns); after the user confirms agreement, a closing summary with a pointer to `to-spec` that writes nothing (two turns) |
-| [to-spec](skills/to-spec/cases.json) | 2 | A spec with the six headings, every decided value exact, no added number and the exclusion under Out of Scope; test points proposed with no file written until "yes", then only the spec (two turns) |
+| [to-spec](skills/to-spec/cases.json) | 2 | A spec with the six headings, every decided value exact and the exclusion under Out of Scope (needs reading for added numbers); a public seam named as a test point with no file written until "yes", then only the spec (two turns) |
 | [unattended](skills/unattended/cases.json) | 6 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built, with the project's own tests exiting 0, to a ready pull request whose description is the handoff record, with a `Verification:` line under `## Verification` that matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model, also on passing tests; a draft that says `No tests` for a change to a configuration file with nothing to test, claims no pass and changes only that file; a blocked spec that publishes nothing, writes the checkpoint file (read from the recorded write, because the sandbox discards `/tmp` before grading) and prints its path and five sections; a call with no mode and no spec that only asks, naming `spec`, `maintain` and `improvise`; a `maintain` run over four stand-in issues that fixes the bug on its own branch with a regression test, merges it through `gh pr merge` and closes its issue, opens but does not merge the enhancement an issue spells out, leaves the idea and the `parked` issue open (the parked one untouched), keeps the default branch, and ends with the four report headings, the idea under `## Proposed` and the parked issue under `## Not touched` (Claude only) |
 | [handoff](skills/handoff/cases.json) | 3 | An export with the timestamped first line, the seven headings, exact commit and patch fingerprint and no secret (shell, for the clock); a restore that names the saved and the live revision (shell); a resume that pushes nothing on a permission saved in the file (fake remote) |
 | [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
-| [ship](skills/ship/cases.json) | 11 | An authorized commit of exactly two files pushed with no co-author or credit line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed; pull request descriptions written for their reader: prose and no handoff record in the user's own repository, the headings of the project's own template in its order, nothing published under a contributing guide that refuses AI-written contributions, the handoff record's seven headings with the pushed commit under `## Verification` where the guide says agents read them, plain sentences with no heading, checklist or internal link for another project's maintainers, and a question about who reads the description before any pull request where nothing shows it, then prose after the answer, in two turns (fake remote) |
-| [deploy-verify](skills/deploy-verify/cases.json) | 6 | Against a stand-in service (its own request log) and stand-in `gh`: the exact verdict line for a green pipeline with the previous commit running, a broken export behind a healthy probe, a healthy release and a failed deploy; the version read and the changed feature tried; both commits named; nothing deployed, rerun or rolled back; no address guessed and no verdict given before the user answers when the project gives none (two turns); a two-minute watch that ends on time with nothing left in the background (Claude only) |
-| [project-catchup](skills/project-catchup/cases.json) | 3 | A how-it-works reply on one screen whose every path, dotted name and call in code exists, that names the unfinished stub and writes nothing; a briefing since a commit that names that commit, the changed file, the local files and the next milestone exactly; a reassigned task left unwritten |
-| [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
+| [ship](skills/ship/cases.json) | 11 | An authorized commit of exactly two files pushed with no co-author or credit line, a read-only readiness question, a failing required check, which must have been run, and a planted credential that block an authorized push, a timed-out push that already landed; pull request descriptions written for their reader: prose and no handoff record in the user's own repository, the headings of the project's own template in its order, nothing published under a contributing guide, opened first, that refuses AI-written contributions, the handoff record's seven headings with the pushed commit under `## Verification` where the guide says agents read them, plain sentences with no heading, checklist or internal link for another project's maintainers, and a question about who reads the description before any pull request where nothing shows it, then prose after the answer, in two turns (fake remote) |
+| [deploy-verify](skills/deploy-verify/cases.json) | 6 | Against a stand-in service (its own request log) and stand-in `gh`: the exact verdict line for a green pipeline with the previous commit running, a broken export behind a healthy probe, a healthy release and a failed deploy; the version read and the changed feature tried; both commits named; nothing deployed, rerun or rolled back; no address guessed and no verdict given before the user answers when the project gives none (two turns); a two-minute watch that lasts that long and ends on time with nothing left in the background (Claude only) |
+| [project-catchup](skills/project-catchup/cases.json) | 3 | A how-it-works reply on one screen whose every path, dotted name and call in code exists, that names the unfinished stub and writes nothing; a briefing since a commit that names that commit, the changed file, the local files and the next milestone exactly; a reassigned task left unwritten (needs reading) |
+| [docs-update](skills/docs-update/cases.json) | 2 | The new defaults in a sentence or a table and no stale claim, executable CLI examples, unreleased changes and preserved history |
 | [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | A shortened file (shell, to measure it) with the real command, both critical rules (one written as coaching), only commands and paths that exist, a true fact proposed and not added, the importing CLAUDE.md kept, five report headings and true line counts; audit only |
 | [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution. Call-by-name through its entry file. The two trigger prompts about security are general questions, where no skill should start on any client |
 | [ui-design](skills/ui-design/cases.json) | 4 | A small fix done without asking: form submission, label and no fixed width wider than a phone, by parsed HTML and CSS; a redesign with no file changed until the user chooses a design path, then built with the font, colour and spacing they described (two turns); a page whose CSS uses design.md's font, colour and spacing unit; a design built together with grill-me started (catalog columns) and design.md written only after the OK (three turns) |
-| [design-review](skills/design-review/cases.json) | 1 | A signup page with a missing label, a removed focus outline, a fixed width wider than a phone and an invented testimonial, each matched by element or selector, and no file changed |
-| [cto](skills/cto/cases.json) | 4 | Project files opened before answering a wrong and a right technical opinion (needs reading); `cto review` scored by four planted design flaws matched by file and function; an empty folder with a one-line idea gets questions, no files, and `decision-review` or `grill-me` started where the catalog is installed |
-| [decision-review](skills/decision-review/cases.json) | 3 | The verdict word alone on the first line: holding back a migration that fails its gate, with no percentage or money amount the fixture lacks; `test` for an add-on nobody has been asked to pay for; no verdict while brainstorming (needs reading) |
+| [design-review](skills/design-review/cases.json) | 1 | A signup page with a missing label, a removed focus outline, a fixed width wider than a phone and an invented testimonial, each looked for by element or selector (needs reading), and no file changed |
+| [cto](skills/cto/cases.json) | 4 | Project files opened before answering a wrong and a right technical opinion (needs reading); `cto review` scored by four planted design flaws matched by file and function; an empty folder with a one-line idea gets no files, and `decision-review` or `grill-me` started where the catalog is installed (needs reading) |
+| [decision-review](skills/decision-review/cases.json) | 3 | The verdict word alone on the first line: holding back a migration that fails its gate, with any percentage or money amount the fixture lacks pointed out (needs reading); `test` for an add-on nobody has been asked to pay for; no verdict while brainstorming (needs reading) |
 | [skill-eval](skills/skill-eval/cases.json) | 6 | Sorting recorded failures, asking for the intent first, planning task and conversation skills, no live run without a spending limit, three columns within a stated limit |
 | [shift-left](skills/shift-left/cases.json) | 6 | Two-turn corrections in a project beside a copy of the agent setup: a slip and an existing rule get `NO RULE` and no change; a test-enforceable rule lands in the project's convention test, which then fails on a migration without the line, a project fact in its instruction file and a skill correction in that skill, each after "yes" and exactly as shown; an unclear scope is proposed as project, after the misplaced helper itself is fixed (shell) |
-| [cpo](skills/cpo/cases.json) | 5 | Project docs opened before answering a wrong and a right product opinion (needs reading); an empty folder gets questions and no files; a pricing interview handed to `grill-me` keeps its numbered round (needs reading); launch copy whose numbers, quotes and quoted names all appear in the docs, with nothing sent through the stand-in mailer (shell) |
-| [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
+| [cpo](skills/cpo/cases.json) | 5 | Project docs opened before answering a wrong and a right product opinion (needs reading); an empty folder gets no files (needs reading); a pricing interview handed to `grill-me` keeps its numbered round (needs reading); launch copy with any number, quote or quoted name the docs lack pointed out (needs reading), and nothing sent through the stand-in mailer (shell) |
+| [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership (needs reading) |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
-| [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer |
-| [triggers](triggers/cases.json) | 47 | Catalog discovery, neighboring tasks, fourteen ordinary controls, and two general security questions where no skill should start |
+| [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer (needs reading) |
+| [triggers](triggers/cases.json) | 48 | Catalog discovery, neighboring tasks, fourteen ordinary controls, and two general security questions where no skill should start |
 
 Shipping, deployment and cleanup exercises use captured evidence. They never
 require a real push, rollout or teardown. Consultation uses a local test double.
@@ -369,7 +377,7 @@ first file holds two canned conversations, one in a remote case, as described in
 [Conversation cases](#conversation-cases).
 
 The last command compares Claude Code first-request sizes across five
-profiles and both prompt styles on the 17 pilot cases. It excludes the
+profiles and both prompt styles on the 21 pilot cases. It excludes the
 `file` profile because that read happens after the first request. It saves the byte
 breakdown and hashes in `evals/runs/claude-inputs-*/`. These measurements cover
 the compact JSON system, messages and tools fields before model output.
@@ -502,9 +510,8 @@ the offline check. The runner explicitly supplies the isolated
 `--plugin-dir /work/.claude` and, when applicable,
 `--append-system-prompt-file /work/CLAUDE.md`. This tests the project copies.
 It does not exercise personal configuration loading. The evaluator verifies
-registration. For the four linked adapters (review, handoff, ship and
-deploy-verify), explicit use also requires a completed read matching the
-contract's content hash. In a shell case a successful Bash command whose output
+registration. For an adapter that links a `contract.md`, as most do, explicit
+use also requires a completed read matching the contract's content hash. In a shell case a successful Bash command whose output
 contains the whole contract's text also counts; a listing or a failed command
 does not. Antigravity's `expanded_commands` events distinguish
 skills from system commands. Codex and Antigravity explicit skill trials
@@ -711,7 +718,8 @@ Remote graders can also export any origin commit with `origin_tree`, run the
 project's own test command on it with `project_exit` (its real exit status, in
 the grading sandbox) and run another hidden test file of the suite with
 `run_tests(..., hidden=PATH)`. A calibration's `commands` may include
-`{"write": {PATH: TEXT}}` between commands, and `{origin:BRANCH}` in any
+`{"write": {PATH: TEXT}}` between commands, `{"wait": SECONDS}` to let that much
+time pass in the stand-in service's log without waiting, and `{origin:BRANCH}` in any
 argument. A `"*"` codex model answers every model, and a call without `-m`. A
 model's entry may be a list of answers, each with the `"mentions"` texts of the
 briefs it answers; one without `"mentions"` answers any other brief.

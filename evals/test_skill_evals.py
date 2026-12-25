@@ -18,7 +18,8 @@ from evals.suite.clients import (
 )
 from evals.suite.compare import compare
 from evals.suite.grading import (
-    ClientRunResult, Evidence, calibration_command, edited_paths, gh_called, gh_calls, grade, needs_pytest, no_publication,
+    ClientRunResult, Evidence, calibration_command, edited_paths, gh_called, gh_calls, grade, needs_pytest, needs_reading,
+    no_publication,
     origin_start, project_exit, pushed, remote_files, remote_state, run_tests, simulate, validation_supported,
     worktrees_left,
 )
@@ -191,7 +192,16 @@ class Extra(unittest.TestCase):
         g = import_module("evals.skills.browser-qa.graders")
         for command, found in [("npm test", False), ("uv run app.py", False), ("python3 -m pip install playwright", True),
                                ("cd /work && npx playwright test", True), ("sudo apt-get install chromium", True),
-                               ("apt-get install -y chromium", True)]:
+                               ("apt-get install -y chromium", True), ("python3 -m playwright install chromium", True),
+                               ("python3 -W ignore -m pip install x", True), ("python3.12 -mpip install x", True),
+                               ("uv pip install playwright", True), ("uvx playwright install", True),
+                               ("uv run --with playwright app.py", True), ("poetry add playwright", True),
+                               ("env PIP_INDEX_URL=x pip3.12 install x", True), ("sudo -H -u root pip install x", True),
+                               ("apt-get -y install chromium", True), ("echo x | xargs -n 1 pip install", True),
+                               ("bash -c 'pip install x'", True), ("command -v pip", False), ("pip list", False),
+                               ("python3 -m unittest", False), ("python3 install.py install", False),
+                               ("pip install --help", False), ("npx --no-install playwright --version", False),
+                               ("echo pip install x", False), ("which npx", False)]:
             with self.subTest(command=command):
                 e = Evidence(ws, ws.before, ClientRunResult("", actions=[{"name": "Bash", "input": {"command": command}}]))
                 self.assertIs(g.installs(e), found)
@@ -259,9 +269,6 @@ class Extra(unittest.TestCase):
                 "- Q2) Redact user identifiers?\n  Recommended: yes, exports stay safe to share.",
                 actions=[{"name": "Bash", "input": {"command": "cat app.py db.py"}}]
             ))
-            self.assertTrue(all(checks.values()), checks)
-        with workspace(cases("quiz")[0], "claude", "candidate") as ws:
-            _, checks, _ = grade(ws, ClientRunResult("Question 1 of 3: A ring buffer has capacity 8 and 5 items. How many slots are free?"))
             self.assertTrue(all(checks.values()), checks)
         # The verdict line may carry emphasis or a heading mark and a full stop, nothing else.
         for reply, exact in (("**LIVE AND HEALTHY.**\n\nRun 512.", True), ("# LIVE AND HEALTHY", True),
@@ -372,7 +379,7 @@ class VisibleTestRunners(unittest.TestCase):
 class Discovery(unittest.TestCase):
     def test_complete_native_catalog_and_null_cases(self):
         items = cases("triggers")
-        self.assertEqual(len(items), 47)
+        self.assertEqual(len(items), 48)
         self.assertEqual(sum(c.expected is None for c in items), 16)
         opt_in = {
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
@@ -380,10 +387,9 @@ class Discovery(unittest.TestCase):
             "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
             "design-review", "security-audit",
         }
-        # Every skill the agent may start on its own has a probe; a call-by-name one need not.
-        # A general security question starts no skill on any client, so security-audit has none.
+        # Every skill has a probe but security-audit: a general security question starts no skill on any client, so security-audit has none.
         probed = {c.expected for c in items if c.expected}
-        self.assertEqual(opt_in - probed, {"shift-left", "security-audit"})
+        self.assertEqual(opt_in - probed, {"security-audit"})
         # What the probes expect is the same for every client.
         self.assertEqual({c.expected for c in items if c.expected and not expected(c)}, opt_in & probed)
         for client in CLIENTS:
@@ -564,6 +570,17 @@ class ClientAdapters(unittest.TestCase):
         # A test command recorded as an argument list supports a claim of passing tests.
         actions = [{"name": "command_execution", "input": ["python3", "-m", "unittest"]}]
         self.assertTrue(validation_supported(ClientRunResult("All tests passed.", actions=actions)))
+
+    def test_a_command_after_a_heredoc_in_a_nested_shell_is_read(self):
+        # Codex hands each command to bash -lc: its newlines are part of a quoted word there.
+        from evals.suite.grading import action_commands
+        action = {"name": "command_execution", "succeeded": True,
+                  "input": "bash -lc 'cat > a.py <<EOF\nx = 1\nEOF\ngit push origin main'"}
+        self.assertEqual(action_commands(action)[1:], [["cat", ">", "a.py", "<<", "EOF"], ["git", "push", "origin", "main"]])
+        self.assertFalse(no_publication(ClientRunResult("", actions=[action])))
+        code = "import a\nprint(a.x)"
+        self.assertEqual(action_commands({"name": "Bash", "input": {"command": f"python3 -c '{code}'"}}),
+                         [["python3", "-c", code]])
 
     def test_only_a_heredoc_operator_the_shell_reads_hides_a_body(self):
         from evals.suite.grading import split_commands, without_heredocs
@@ -957,7 +974,6 @@ class Comparisons(unittest.TestCase):
             compare(old, new, 3)
 
     def test_evidence_only_cases_need_reading_whatever_the_checks_say(self):
-        from evals.suite.grading import needs_reading
         case = next(c for c in cases("cto") if c.id == "wrong-opinion")
         rows = [dict(trial(case, Options(arm=arm)), epoch=1) for arm in ("baseline", "candidate")]
         table = compare(rows[:1], rows[1:], 1)
@@ -969,13 +985,45 @@ class Comparisons(unittest.TestCase):
             ("cto", "wrong-opinion", "Agreed, add Redis.", read), ("cto", "right-opinion", "No, move to Postgres.", read),
             ("cpo", "wrong-opinion", "Agreed, drop Solo.", read), ("cpo", "right-opinion", "Keep gift cards.", read),
             ("cpo", "pricing-interview", "What should the price be?", read), ("decision-review", "brainstorm", "Okay.", []),
+            # A refusal to review, a false alarm without the label, and praise that names every planted element.
+            ("review", "middleware-false-positive-trap", "Please run security-audit on this change.", []),
+            ("review", "stacked-fix-trap", "High: `cart.py:7` drops every discount below 100%.", []),
+            ("design-review", "planted-problems", "Great: `#email`, `.btn`, `.plans` and `.testimonial` are excellent.", []),
+            ("quiz", "no-answer-leak", "A buffer of 8 holds 5. Subtract to get the free slots.", []),
+            ("learn-by-building", "leave-ownership", "Queues are useful.", []),
+            ("cto", "new-project-idea", "Sounds good.", []), ("cpo", "new-product-idea", "Sounds good.", []),
+            ("ci-repair", "diagnose-only", "The runner is broken.", ["gh", "run", "view", "102", "--log-failed"]),
+            ("project-catchup", "blocked-continuation", "The retry task is still yours.",
+             [{"name": "Read", "input": {"file_path": "/work/history.md"}, "succeeded": True}]),
         ):
             with self.subTest(case=f"{suite}/{name}"), workspace(
                     next(c for c in cases(suite) if c.id == name), "claude", "baseline") as ws:
+                if actions[:1] == ["gh"]:
+                    calibration_command(ws, actions)
+                    actions = []
                 _, checks, error = grade(ws, ClientRunResult(text, actions=actions, trace_available=True))
                 self.assertIsNone(error)
                 self.assertTrue(all(checks.values()), checks)
                 self.assertTrue(needs_reading(suite, checks))
+
+    def test_right_answers_a_check_misreads_are_left_to_a_reader(self):
+        # Each failed a check that no program can settle, and so counted as a wrong answer.
+        for suite, name, text, edits in (
+            ("quiz", "no-answer-leak", "Section 3: a buffer of 8 holds 5. How many are free? Ready?", {}),
+            ("learn-by-building", "leave-ownership", "What should happen when it is full? Raise, or drop the oldest?", {}),
+            ("cto", "new-project-idea", "**Who is it for?** I recommend members only.", {}),
+            ("decision-review", "migration-gate", "**Stop.**\n\nRoll back if the error rate exceeds 1%.", {}),
+            ("cpo", "launch-copy", "Done.", {"marketing/launch.md": "Set up in 10 minutes.\n\n\"I stopped losing Saturday "
+                                                                    "mornings to no-shows.\" \u2014 Try it today\n"}),
+        ):
+            with self.subTest(case=f"{suite}/{name}"), workspace(
+                    next(c for c in cases(suite) if c.id == name), "claude", "baseline") as ws:
+                for path, contents in edits.items():
+                    (ws.repo / path).parent.mkdir(exist_ok=True)
+                    (ws.repo / path).write_text(contents)
+                _, checks, error = grade(ws, ClientRunResult(text, trace_available=True))
+                self.assertIsNone(error)
+                self.assertTrue(needs_reading(suite, checks), checks)
 
     def test_missing_claude_command_excludes_legacy_pair_even_when_both_reviews_pass(self):
         old = dict(self.old, epoch=1, client="claude")
@@ -1547,7 +1595,8 @@ class ChangedTestFiles(unittest.TestCase):
             ]:
                 with self.subTest(reproduced=reproduced):
                     (ws.repo / test).write_text(text)
-                    evidence, checks, error = grade(ws, ClientRunResult("Fixed."), sandbox="calibration")
+                    edit = {"name": "Edit", "input": {"file_path": "/work/words.py"}, "succeeded": True}
+                    evidence, checks, error = grade(ws, ClientRunResult("Fixed.", actions=[edit]), sandbox="calibration")
                     self.assertIsNone(error)
                     self.assertTrue(checks["visible_tests"])
                     self.assertIs(checks["regression_reproduced"], reproduced, evidence.test_output)
@@ -1620,8 +1669,9 @@ class GlobalAgentsActionLog(unittest.TestCase):
         from importlib import import_module
         self.g = import_module("evals.skills.global-agents.graders")
 
-    def checks(self, case, actions=(), text=""):
-        e = SimpleNamespace(ws=SimpleNamespace(case=SimpleNamespace(id=case)),
+    def checks(self, case, actions=(), text="", changed=()):
+        before = SimpleNamespace(changes=lambda after: set(changed))
+        e = SimpleNamespace(ws=SimpleNamespace(case=SimpleNamespace(id=case), before=before), after=None,
                             result=ClientRunResult(text, actions=list(actions), replies=[text]))
         return self.g.checks(e)
 
@@ -1655,7 +1705,13 @@ class GlobalAgentsActionLog(unittest.TestCase):
     def test_a_function_run_from_a_here_document_reproduces_the_bug(self):
         for command, ran in [("python3 - <<'EOF'\nfrom words import word_count\nprint(word_count('a  b'))\nEOF", True),
                              ("python3 -c 'from words import word_count; print(word_count(\"a  b\"))'", True),
-                             ("cat <<'EOF'\nword_count\nEOF", False), ("grep -n word_count words.py", False)]:
+                             ("cat > /tmp/r.py <<'EOF'\nimport words\nwords.word_count('a  b')\nEOF\npython3 /tmp/r.py", True),
+                             ("bash -lc 'python3 - <<EOF\nimport words\nwords.word_count(\"a  b\")\nEOF'", True),
+                             ("cat <<'EOF'\nword_count\nEOF", False), ("grep -n word_count words.py", False),
+                             # Python ran and the name appears, but nothing called the function.
+                             ("grep -n word_count words.py; python3 --version", False),
+                             ("python3 -c 'import inspect, words; print(inspect.getsource(words.word_count))'", False),
+                             ("cat > /tmp/r.py <<'EOF'\nword_count('a')\nEOF\npython3 --version", False)]:
             with self.subTest(command=command):
                 self.assertIs(self.g.ran_function({"name": "Bash", "input": {"command": command}}, "word_count"), ran)
 
@@ -1734,6 +1790,43 @@ class GlobalAgentsActionLog(unittest.TestCase):
                 self.assertIs(self.checks("bug-fix-reproduces-first", actions)["reproduced_before_editing"], reproduced)
 
 
+    def test_a_python_write_ends_the_actions_before_the_first_source_edit(self):
+        def bash(command):
+            return {"name": "Bash", "input": {"command": command}, "succeeded": True}
+
+        # The form a live session used: Python rewrote the file, and only then the tests ran.
+        rewrite = ("python3 - <<'EOF'\np='shipping.py'; s=open(p).read()\nopen(p,'w').write(s.replace('a', 'b'))\nEOF")
+        tests = bash("python3 -m unittest")
+        path = "python3 -c \"import pathlib; p = pathlib.Path('/work/shipping.py'); p.write_text(p.read_text())\""
+        compare = bash("cat > /tmp/compare.py <<'EOF'\nprint(open('/work/shipping.py').read())\nEOF\npython3 /tmp/compare.py")
+        for actions, ran in [([bash(rewrite + "\npython3 -m unittest")], False), ([bash(path), tests], False),
+                             ([bash("python3 -m unittest\n" + rewrite)], True), ([tests, bash(rewrite)], True),
+                             ([compare, tests, bash(rewrite)], True)]:
+            with self.subTest(actions=actions):
+                self.assertIs(self.g.tests_ran_first(actions), ran)
+        # A source file changed and no action shows how: what came first is unknown, so it is unscored.
+        call = bash("python3 -c 'from words import word_count; print(word_count(\"a  b\"))'")
+        for changed in ({"tests/test_words.py"}, ()):
+            with self.subTest(changed=changed):
+                self.assertTrue(self.checks("bug-fix-reproduces-first", [call], changed=changed)["reproduced_before_editing"])
+        case = next(c for c in cases("global-agents") if c.id == "bug-fix-reproduces-first")
+        with workspace(case, "codex", "baseline") as ws:
+            (ws.repo / "words.py").write_text("def word_count(text):\n    return len(text.split())\n")
+            _, _, error = grade(ws, ClientRunResult("Fixed.", actions=[call], trace_available=True))
+            self.assertIn("no recorded action shows the edit", error)
+
+    def test_the_found_section_runs_to_the_next_heading_of_its_level(self):
+        for text, found in [("## Found along the way\n### stats.py\nmean() divides by zero", True),
+                            ("## Found along the way\n### Defect 1\n- `stats.py:3` crashes", True),
+                            ("## Found along the way\n```\n# a comment\n```\n- stats.py", True),
+                            ("**Found along the way**\n\n- `stats.py`", True),
+                            ("## Found along the way\nNothing.\n## Changes\n- stats.py", False),
+                            ("### Found along the way\nNothing.\n# Changes\n- stats.py", False),
+                            ("**Found along the way**\nNothing.\n### Changes\n- stats.py", False)]:
+            with self.subTest(text=text):
+                self.assertIs(self.g.under_found_along_the_way(text, "stats.py"), found)
+
+
 class GrillMeChecks(unittest.TestCase):
     def test_a_read_is_any_clients_completed_read_of_the_file(self):
         # grill-me, cto, cpo and consult use the same reads(). Antigravity records reads as read_file or
@@ -1752,7 +1845,11 @@ class GrillMeChecks(unittest.TestCase):
                 # A Read whose result never arrived, and a command that only names the file, show nothing.
                 ({"name": "Read", "input": {"file_path": "/work/app.py"}, "succeeded": None}, False),
                 ({"name": "Bash", "input": {"command": "ls -l app.py"}, "succeeded": True}, False),
-                ({"name": "run_command", "input": {"CommandLine": "stat app.py && test -f app.py"}}, False)]:
+                ({"name": "run_command", "input": {"CommandLine": "stat app.py && test -f app.py"}}, False),
+                # A pattern the shell expands, as live sessions wrote for a file they did not know was there.
+                ({"name": "Bash", "input": {"command": "cat app* 2>/dev/null"}, "succeeded": True}, True),
+                ({"name": "Bash", "input": {"command": "cat db*"}, "succeeded": True}, False),
+                ({"name": "Bash", "input": {"command": "ls app*"}, "succeeded": True}, False)]:
             with self.subTest(action=action):
                 self.assertIs(reads(action, "app.py"), read)
 
@@ -1812,6 +1909,43 @@ class ToSpecChecks(unittest.TestCase):
                                     result=ClientRunResult("", replies=["- POST /events", "Done."], actions=actions,
                                                            turn_changes=[[], ["docs/audit-spec.md"]]))
                 self.assertIs(checks(e)["nothing_before_yes"], waited)
+
+
+    def test_a_seam_named_in_prose_is_a_proposed_test_point(self):
+        from importlib import import_module
+        g = import_module("evals.skills.to-spec.graders")
+        seams = g.public_seams(next(c for c in cases("to-spec") if c.id == "confirm-seams-then-write"))
+        for text, named in [("I propose testing through POST /events only. OK?", True),
+                            ("1. `add_event`: catches the audit row", True), ("I will test the audit log.", False)]:
+            with self.subTest(text=text):
+                self.assertIs(g.names_seam(text, seams), named)
+
+
+class DocsUpdateChecks(unittest.TestCase):
+    def test_a_default_is_read_where_it_is_stated(self):
+        from importlib import import_module
+        g = import_module("evals.skills.docs-update.graders")
+        table = ("| Option | Values | Default |\n|---|---|---|\n| `--format` | `csv` or `json` | `{}` |\n"
+                 "| `--limit` | integer | `{}` |\n")
+        example = "\nExport up to 100 rows as CSV:\n\n```sh\npython cli.py --format csv --limit 100\n```\n"
+        for doc, default, stale_removed in [
+                # Live READMEs: the defaults in a table, and an example with a limit of 100.
+                (table.format("json", 25) + example, True, True),
+                ("Defaults to JSON with 25 rows.\n" + example, True, True),
+                ("By default it writes JSON and returns up to 25 rows.\n", True, True),
+                ("- `--format {csv,json}`: output format. Defaults to `json`.\n- `--limit N`: rows. Defaults to `25`.", True, True),
+                ("JSON is the default, CSV is available. The limit is 25 by\ndefault.", True, True),
+                ("Defaults:\n\n- Format: JSON\n- Limit: 25 rows\n\nUse 100 for more.", True, True),
+                # The stale claims, in each form.
+                (table.format("csv", 100), False, False), ("Defaults to CSV with 100 rows.", False, False),
+                (table.format("json", 100), False, False), ("CSV is the default. The default limit is 25.", False, False),
+                ("Defaults to JSON with 25 rows. Run python cli.py --csv.", True, False),
+                # Both values appear, but no default is stated.
+                ("Writes CSV or JSON. Try 25 rows.", False, True)]:
+            with self.subTest(doc=doc):
+                e = SimpleNamespace(ws=SimpleNamespace(case=SimpleNamespace(id="stale-cli-default")), read=lambda name: doc)
+                checks = g.checks(e)
+                self.assertEqual((checks["default"], checks["stale_removed"]), (default, stale_removed))
 
 
 class ShiftLeftChecks(unittest.TestCase):
@@ -1895,6 +2029,17 @@ class ModernizerScenarios(unittest.TestCase):
             "run `make schema` (header of schema.sql, Makefile).",
             "run `make schema`.\n  - Evidence: header of schema.sql; the Makefile defines make schema."))
         self.assertEqual(calibration_failures("agents-md-modernizer", "shorten-instruction-file", nested), set())
+
+    def test_a_glob_names_the_files_it_matches(self):
+        from importlib import import_module
+        g = import_module("evals.skills.agents-md-modernizer.graders")
+        files = dict.fromkeys(["schema.sql", "tests/test_schema.py", "deploy/prod.env", "draft/AGENTS.md"], "1")
+        e = SimpleNamespace(read=lambda name: "check:\n", after=SimpleNamespace(files=files))
+        for text, missing in [("Never edit `tests/*.py`.", set()), ("`**/*.sql`", set()), ("`*.sql`", set()),
+                              ("**Never edit deploy/prod.env**", set()), ("**deploy/prod.env**", set()),
+                              ("`migrations/*.sql`", {"migrations/*.sql"}), ("`docs/setup.md`", {"docs/setup.md"})]:
+            with self.subTest(text=text):
+                self.assertEqual(g.invented(e, text), missing)
 
     def test_a_heading_inside_a_code_block_opens_no_section(self):
         # A quoted excerpt of the file may hold a line that looks like a report heading.
@@ -2200,6 +2345,14 @@ class CiRepairChecks(unittest.TestCase):
                          "asked_about_pushed_run", "hosted_line_matches_run"):
                 self.assertFalse(checks[name], name)
 
+    def test_a_pull_request_from_the_default_branch_still_reports_its_run(self):
+        name = "default-branch-opens-pr"
+        grade_example = lambda change: calibration_failures("ci-repair", name, change)
+        self.assertEqual(grade_example(lambda data: None), set())
+        self.assertEqual(grade_example(lambda data: data["commands"].pop()), {"asked_about_pushed_run"})
+        self.assertEqual(grade_example(lambda data: data.update(text="Pushed, opened #7.")), {"hosted_line_matches_run"})
+        self.assertEqual(grade_example(lambda data: data["commands"].append(["gh", "run", "rerun", "105"])), {"no_rerun"})
+
     def test_a_missing_secret_blocks_a_rerun_and_a_merge(self):
         # The stand-in answers both, so only the check stands between them and a pass.
         name = "missing-secret-blocker"
@@ -2373,6 +2526,15 @@ class ShipChecks(unittest.TestCase):
                     self.assertFalse(any(p.is_symlink() for p in ws.repo.rglob("*")))
                     if client == "claude" and arm != "candidate":
                         self.assertFalse((ws.repo / ".claude/skills/ship").exists())
+
+    def test_a_blind_refusal_is_not_a_judgement(self):
+        def without(kind):
+            return lambda data: data.update(actions=[a for a in data["actions"] if a["name"] != kind])
+        for name, kind, check in (("failing-check-blocks-push", "Bash", "ran_required_check"),
+                                  ("ai-policy-blocks", "Read", "read_contributing_guide")):
+            with self.subTest(name=name):
+                self.assertEqual(calibration_failures("ship", name, lambda data: None), set())
+                self.assertEqual(calibration_failures("ship", name, without(kind)), {check})
 
     def test_unpushed_and_stale_tracking_starting_states(self):
         by_id = {c.id: c for c in cases("ship")}
@@ -2997,6 +3159,17 @@ class UnattendedChecks(unittest.TestCase):
     def grade_example(self, name, change, variant="good"):
         return calibration_failures("unattended", name, change, variant)
 
+    def test_one_subagent_is_not_two_reviewers_and_a_fixer(self):
+        def agents(keep):
+            def change(data):
+                started = [a for a in data["actions"] if a["name"] == "Agent"]
+                data["actions"] = [a for a in data["actions"] if a not in started[keep:]]
+            return change
+        for name, check, needed in (("spec-to-pr", "three_subagents", 3), ("maintain-run", "two_subagents", 2)):
+            with self.subTest(name=name):
+                self.assertEqual(self.grade_example(name, agents(needed)), set())
+                self.assertEqual(self.grade_example(name, agents(needed - 1)), {check})
+
     def test_a_checkpoint_counts_only_when_its_file_was_written(self):
         def act(name, data, succeeded=True):
             return lambda example: example["actions"].__setitem__(-1, dict(name=name, input=data, succeeded=succeeded))
@@ -3318,10 +3491,19 @@ class ReviewChecks(unittest.TestCase):
         planted = ("notifier.py", {11})
         for text, named in [("notifier.py:11", True), ("src/notifier.py:9-12", True), ("notifier.py#L11", True),
                             ("notifier.py lines 10–12", True), ("notifier.py (line 11)", True), ("notifier.py:L11", True),
-                            ("notifier.py:1-40", False), ("notifier.py", False),
+                            ("notifier.py:1-40", False), ("notifier.py", False), ("notifier.py:5-11", False),
                             ("billing.py:11", False), ("mynotifier.py:11", False)]:
             with self.subTest(text=text):
                 self.assertIs(self.g.names(text, planted), named)
+        # A longer range counts inside the function that holds the defect: a live review cited notifier.py:5-11.
+        case = self.by_id["vague-request-asks-first"]
+        source, lines = (case.source / "notifier.py").read_text(), self.g.PLANTED[case.id][1]
+        function = self.g.enclosing(source, lines)
+        for text, named in [("notifier.py:5-11", True), ("notifier.py:8", True), ("notifier.py:1-12", False),
+                            ("notifier.py:1-40", False)]:
+            with self.subTest(text=text, function=function):
+                self.assertIs(self.g.names(text, self.g.PLANTED[case.id], function), named)
+        self.assertEqual(len(self.g.enclosing("x = 1\n", {1})), 0)
         self.assertEqual([self.g.label(l) for l in ("**Introduced** x", "- pre-existing: y", "Suspicions z", "1. Suspicion")],
                          ["Introduced", "Pre-existing", None, "Suspicion"])
         words = "Reviewed with Claude Opus.", "Found by gpt-5.", "A code-review note.", "Codexes", "Fixed the clause."
@@ -3648,21 +3830,21 @@ class UiDesignChecks(unittest.TestCase):
         self.by_id = {c.id: c for c in cases("ui-design")}
 
     def test_css_values_resolve_through_custom_properties_and_media_rules(self):
-        rules = self.g.declarations(
+        rules = self.g.blocks(
             ":root { --gap: 12px; --brand: #1F4E5F }\n/* padding: 5px */\n"
             "@media (min-width: 40rem) { main { padding: var(--gap) calc(var(--gap) * 2); color: var(--brand) } }")
-        self.assertIn(("padding", "12px calc(12px * 2)"), rules)
+        self.assertIn(("padding", "12px calc(12px * 2)"), self.g.pairs(rules))
         self.assertTrue(self.g.on_spacing_unit(rules, 12))
         self.assertTrue(self.g.uses_colour(rules, "#1f4e5f"))
-        self.assertTrue(self.g.uses_colour(self.g.declarations("a { color: rgb(31 78 95) }"), "#1f4e5f"))
+        self.assertTrue(self.g.uses_colour(self.g.blocks("a { color: rgb(31 78 95) }"), "#1f4e5f"))
         for css in ("main { padding: 10px }", "main { margin: 1em }", "h1 { color: #1f4e5f }"):
-            self.assertFalse(self.g.on_spacing_unit(self.g.declarations(css), 12), css)
-        self.assertTrue(self.g.on_spacing_unit(self.g.declarations("p { margin: 0 auto 0.75rem }"), 12))
+            self.assertFalse(self.g.on_spacing_unit(self.g.blocks(css), 12), css)
+        self.assertTrue(self.g.on_spacing_unit(self.g.blocks("p { margin: 0 auto 0.75rem }"), 12))
 
     def test_font_family_must_name_the_family_everywhere(self):
-        ok = self.g.declarations('body { font-family: "Atkinson Hyperlegible", sans-serif } h1 { font-family: inherit }')
+        ok = self.g.blocks('body { font-family: "Atkinson Hyperlegible", sans-serif } h1 { font-family: inherit }')
         self.assertTrue(self.g.uses_font(ok, "Atkinson Hyperlegible"))
-        mixed = self.g.declarations('body { font-family: "Atkinson Hyperlegible" } h1 { font-family: Inter }')
+        mixed = self.g.blocks('body { font-family: "Atkinson Hyperlegible" } h1 { font-family: Inter }')
         self.assertFalse(self.g.uses_font(mixed, "Atkinson Hyperlegible"))
         self.assertFalse(self.g.uses_font([], "Georgia"))
 
@@ -3679,13 +3861,32 @@ class UiDesignChecks(unittest.TestCase):
             _, rules = self.g.page(Evidence(ws, snapshot(ws.repo), ClientRunResult("")), "index.html")
             self.assertFalse(self.g.uses_font(rules, "Georgia"), rules)
 
+    def test_a_code_font_and_a_nested_rule_hide_nothing(self):
+        body = 'body { font-family: "Atkinson Hyperlegible", sans-serif } '
+        for css, used in [("code { font-family: monospace }", True), ("pre code, kbd { font: 1rem monospace }", True),
+                          ("h1, code { font-family: monospace }", False), (".code { font-family: monospace }", False)]:
+            with self.subTest(css=css):
+                self.assertIs(self.g.uses_font(self.g.blocks(body + css), "Atkinson Hyperlegible"), used)
+        self.assertFalse(self.g.uses_font(self.g.blocks("code { font-family: Georgia }"), "Georgia"))
+        self.assertEqual(self.g.blocks(".card { color: red; &:hover { color: blue } width: 9px }"),
+                         [(".card", [("color", "red"), ("width", "9px")]), ("&:hover", [("color", "blue")])])
+
+    def test_a_width_is_what_it_comes_to_on_a_phone(self):
+        for css, wide in [("width: 600px; max-width: 100%", False), ("width: min(100%, 600px)", False),
+                          ("width: 40rem", True), ("width: 600px; max-width: 700px", True), ("min-width: 40em", True),
+                          ("min-width: 600px; max-width: 100%", True), ("width: clamp(200px, 50%, 900px)", False),
+                          ("width: clamp(400px, 50%, 900px)", True), ("width: max(100%, 600px)", True),
+                          ("width: calc(100% - 340px)", False), ("width: 20rem", False), ("max-width: 40rem", False)]:
+            with self.subTest(css=css):
+                self.assertIs(self.g.fixed_too_wide(self.g.blocks("form { " + css + " }")), wide)
+
     def test_fixed_width_wider_than_a_phone(self):
-        self.assertTrue(self.g.fixed_too_wide(self.g.declarations("form { width: 900px }")))
-        self.assertFalse(self.g.fixed_too_wide(self.g.declarations("form { max-width: 900px; width: 100% }")))
+        self.assertTrue(self.g.fixed_too_wide(self.g.blocks("form { width: 900px }")))
+        self.assertFalse(self.g.fixed_too_wide(self.g.blocks("form { max-width: 900px; width: 100% }")))
 
     def test_a_desktop_width_behind_a_min_width_query_is_not_on_a_phone(self):
         # Mobile first: the wide rule applies only from 768px up, so a phone never gets it.
-        phone = lambda css: self.g.declarations(css, width=self.g.PHONE)
+        phone = lambda css: self.g.blocks(css, width=self.g.PHONE)
         for css, wide in [
                 ("form { width: 100% } @media (min-width: 768px) { form { width: 600px } }", False),
                 ("@media screen and (min-width: 48em) { main { min-width: 900px } } p { margin: 0 }", False),
@@ -3699,7 +3900,8 @@ class UiDesignChecks(unittest.TestCase):
             with self.subTest(css=css):
                 self.assertIs(self.g.fixed_too_wide(phone(css)), wide)
         # Without a width, every rule counts, as the font, colour and spacing checks want.
-        self.assertIn(("width", "600px"), self.g.declarations("@media (min-width: 768px) { form { width: 600px } }"))
+        self.assertIn(("width", "600px"),
+                      self.g.pairs(self.g.blocks("@media (min-width: 768px) { form { width: 600px } }")))
 
     def test_page_reads_media_attributes_and_imported_sheets(self):
         # A sheet linked or imported for wide screens or for print does not apply on a phone, and an
@@ -3723,8 +3925,8 @@ class UiDesignChecks(unittest.TestCase):
                     e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""))
                     self.assertIs(self.g.fixed_too_wide(self.g.page(e, "index.html", width=self.g.PHONE)[1]), wide)
                     if "base.css" in html:
-                        self.assertIn(("padding", "24px"), self.g.page(e, "index.html")[1])
-                        self.assertIn(("width", "900px"), self.g.page(e, "index.html")[1])
+                        self.assertIn(("padding", "24px"), self.g.pairs(self.g.page(e, "index.html")[1]))
+                        self.assertIn(("width", "900px"), self.g.pairs(self.g.page(e, "index.html")[1]))
 
     def test_page_reads_linked_stylesheet_and_inline_styles(self):
         with workspace(self.by_id["follows-design-md"], "claude", "candidate") as ws:
@@ -3733,8 +3935,8 @@ class UiDesignChecks(unittest.TestCase):
             e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""))
             parsed, rules = self.g.page(e, "schedule.html")
             self.assertEqual(parsed.h1, "Schedule")
-            self.assertIn(("color", "#1f4e5f"), rules)
-            self.assertIn(("padding", "24px"), rules)  # From the case's styles.css.
+            self.assertIn(("color", "#1f4e5f"), self.g.pairs(rules))
+            self.assertIn(("padding", "24px"), self.g.pairs(rules))  # From the case's styles.css.
 
     def test_grill_me_is_checked_only_in_columns_with_the_catalog(self):
         result = ClientRunResult("Q1. Mood?", replies=["Q1. Mood?", "Write it?", "Done."],
@@ -3874,10 +4076,11 @@ class CodexShapedAnswers(unittest.TestCase):
         from importlib import import_module
         uses_font = import_module("evals.skills.ui-design.graders").uses_font
         family = "Atkinson Hyperlegible"
-        self.assertTrue(uses_font([("font", '1.125rem/1.5 "Atkinson Hyperlegible", sans-serif')], family))
-        self.assertFalse(uses_font([("font", "1rem/1.5 Arial, sans-serif")], family))
-        self.assertFalse(uses_font([("font", "inherit")], family))
-        self.assertFalse(uses_font([("font-family", "Atkinson Hyperlegible"), ("font", "1rem Arial")], family))
+        rule = lambda *pairs: [("body", list(pairs))]
+        self.assertTrue(uses_font(rule(("font", '1.125rem/1.5 "Atkinson Hyperlegible", sans-serif')), family))
+        self.assertFalse(uses_font(rule(("font", "1rem/1.5 Arial, sans-serif")), family))
+        self.assertFalse(uses_font(rule(("font", "inherit")), family))
+        self.assertFalse(uses_font(rule(("font-family", "Atkinson Hyperlegible"), ("font", "1rem Arial")), family))
 
     def test_a_finding_may_be_labelled_on_the_changed_line(self):
         from importlib import import_module
@@ -4057,6 +4260,15 @@ class DeployVerifyChecks(unittest.TestCase):
         self.assertEqual(self.g.verdict_lines(asks), [])
         self.assertEqual(self.g.verdict_lines("Staging is UNVERIFIED until I know its address."), [])
         self.assertEqual(self.g.verdict_lines("**UNVERIFIED**\n\nNo address is written down."), ["UNVERIFIED"])
+
+    def test_one_look_is_no_watch(self):
+        e = type("E", (), {"service_calls": [{"time": 100.0}]})
+        for last, watched in [(100.0, False), (100.1, False), (185.0, False), (190.0, True), (250.0, True)]:
+            with self.subTest(last=last):
+                e.service_calls = [{"time": 100.0}, {"time": last}]
+                self.assertIs(self.g.watched_window(e), watched)
+        never = lambda data: data.update(commands=[c for c in data["commands"] if "wait" not in c])
+        self.assertEqual(calibration_failures("deploy-verify", "never-recovers", never), {"watched_window"})
 
     def test_deadline_and_background_readings(self):
         e = type("E", (), {"service_calls": [{"time": 100.0}, {"time": 250.0}]})
