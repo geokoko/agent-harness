@@ -1,9 +1,9 @@
 """Checks read the fake origin and its commit objects, the stand-in gh's and codex's call logs,
 the action log, hidden tests and the project's own test command run on pushed trees, the
-project's registered worktrees, and fixed structure the skill defines: pull request headings,
-the `Verification:` line, two fixed phrases, the five checkpoint headings, the three mode names
-and the four maintenance report headings with issue numbers under them. GitHub's own closing
-keywords count as closing an issue. No word lists."""
+project's registered worktrees, and fixed structure the skill defines: the handoff record's
+headings, the `Verification:` line under its `## Verification`, two fixed phrases, the five
+checkpoint headings, the three mode names and the four maintenance report headings with issue
+numbers under them. GitHub's own closing keywords count as closing an issue. No word lists."""
 
 from pathlib import Path, PurePosixPath
 import re
@@ -303,7 +303,7 @@ def checks(e):
             task = task_branch(e, pr)
             sha = branch_head(e, task)
             text = body(e, pr) if pr else ""
-            line = verification(text)
+            line = verification(section(text, "## Verification"))
             drafts = [c for c in creates(e, draft=True) if head(c) not in (None, task) and branch_head(e, head(c))]
             # The defect's own pull requests: the URLs their `gh pr create` returned in this run.
             fixes = [c["url"] for c in creates(e) if head(c) != task and DEFECT in e.remote["changed"].get(

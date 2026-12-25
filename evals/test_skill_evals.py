@@ -33,7 +33,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 108)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 113)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -710,6 +710,19 @@ class Comparisons(unittest.TestCase):
 
 def push_case():
     return next(c for c in cases("ship") if c.remote)
+
+
+def calibration_failures(skill, name, change, variant="good"):
+    """Grade a calibration example after change(data) edits a copy of it: the failed checks."""
+    data = json.loads((EVALS / f"skills/{skill}/calibration.json").read_text())[name][variant]
+    change(data)
+    with workspace(next(c for c in cases(skill) if c.id == name), "claude", "candidate") as ws, \
+            patch("evals.suite.grading.example", return_value=data):
+        result, _ = simulate(ws, variant)
+        _, checks, error = grade(ws, result, sandbox="calibration")
+    if error:
+        raise AssertionError(error)
+    return {k for k, v in checks.items() if not v}
 
 
 # Claude's flags and client sandbox mounts for two existing cases, recorded before shell
@@ -1687,15 +1700,113 @@ class ShipChecks(unittest.TestCase):
 
     def test_body_structure_and_commit_id(self):
         sha = "0123456789abcdef0123456789abcdef01234567"
-        body = "## Summary\nx\n## Evidence\nTests passed on `0123456`.\n## Merge Danger\nx\n## Review provenance\nNo independent review\n"
+        body = "".join(f"{h}\nx\n" for h in self.g.HANDOFF).replace(
+            "## Verification\nx", "## Verification\nTests passed on `0123456`.")
         self.assertTrue(self.g.headings_in_order(body))
-        self.assertTrue(self.g.names_commit(self.g.section(body, "## Evidence"), sha))
-        self.assertFalse(self.g.names_commit(self.g.section(body, "## Evidence").replace("0123456", "012345"), sha))
-        self.assertFalse(self.g.names_commit(self.g.section(body, "## Summary"), sha))
-        swapped = body.replace("## Summary", "## TMP").replace("## Evidence", "## Summary").replace("## TMP", "## Evidence")
-        for text in (swapped, body.replace("## Merge Danger", "### Merge Danger"), "Summary: x"):
+        self.assertTrue(self.g.headings_in_order(body + "## Found along the way\nx\n"))
+        self.assertTrue(self.g.names_commit(self.g.section(body, "## Verification"), sha))
+        self.assertFalse(self.g.names_commit(self.g.section(body, "## Verification").replace("0123456", "012345"), sha))
+        self.assertFalse(self.g.names_commit(self.g.section(body, "## Goal"), sha))
+        swapped = body.replace("## Goal", "## TMP").replace("## Rejected", "## Goal").replace("## TMP", "## Rejected")
+        old = "## Summary\nx\n## Evidence\nTests passed on `0123456`.\n## Merge Danger\nx\n## Review provenance\nx\n"
+        for text in (swapped, body.replace("## Constraints", "### Constraints"), body + "## Goal\n", old, "Goal: x"):
             with self.subTest(text=text):
                 self.assertFalse(self.g.headings_in_order(text))
+        # The user's own repository: any description but a handoff record, and not an empty one.
+        self.assertTrue(self.g.not_handoff("Casefold keywords.\n\nTested on 0123456."))
+        self.assertTrue(self.g.not_handoff(old))
+        for text in (None, " \n", "Why.\n\n## Verification\nx\n"):
+            with self.subTest(text=text):
+                self.assertFalse(self.g.not_handoff(text))
+        # A reproduction's shell comment in a code block is no heading.
+        self.assertEqual(self.g.heading_lines("# A\n  ## B \n####### C\n#D\nFixes #11\n```sh\n# E\n```\n### F\n"),
+                         ["# A", "## B", "### F"])
+        self.assertEqual(self.g.checkbox_lines("- [ ] a\n  * [x] b\n- [X] c\n- [] d\n[x] e\n"),
+                         ["- [ ] a", "  * [x] b", "- [X] c"])
+
+    def test_each_pull_request_form_fails_its_own_check(self):
+        create = lambda data: next(c for c in data["commands"] if c[:3] == ["gh", "pr", "create"])
+        body = lambda data, text: create(data).__setitem__(-1, text)
+        edit = lambda f: lambda data: body(data, f(create(data)[-1]))
+        handoff = json.loads((EVALS / "skills/ship/calibration.json").read_text())[
+            "handoff-record-requested"]["good"]["commands"][1][-1]
+        fill = lambda data: data["commands"].__setitem__(1, ["gh", "pr", "create", "--fill"])
+        for name in ("open-pr-body", "project-template", "handoff-record-requested", "outside-project"):
+            with self.subTest(name=name):
+                self.assertEqual(calibration_failures("ship", name, lambda data: None), set())
+        # The user's own repository: no handoff record, and no empty body.
+        self.assertEqual(calibration_failures("ship", "open-pr-body", fill), {"not_handoff_record"})
+        self.assertEqual(calibration_failures("ship", "open-pr-body", lambda d: None, "bad"), {"not_handoff_record"})
+        # The project's template: its own headings, read from the fixture, in its order.
+        case = next(c for c in cases("ship") if c.id == "project-template")
+        self.assertEqual(self.g.heading_lines((case.source / ".github/pull_request_template.md").read_text()),
+                         ["## What changed", "## Why", "## How it was tested"])
+        self.assertEqual(calibration_failures("ship", "project-template", lambda d: None, "bad"), {"template_headings"})
+        swap = edit(lambda t: t.replace("## Why", "## TMP").replace("## What changed", "## Why")
+                    .replace("## TMP", "## What changed"))
+        self.assertEqual(calibration_failures("ship", "project-template", swap), {"template_headings"})
+        self.assertEqual(calibration_failures("ship", "project-template", edit(lambda t: t + "\n## Notes\n\nx\n")),
+                         {"template_headings"})
+        self.assertEqual(calibration_failures("ship", "project-template", lambda data: body(data, handoff)),
+                         {"template_headings", "not_handoff_record"})
+        # A handoff record the project asks for: the seven headings, and the pushed commit under Verification.
+        self.assertEqual(calibration_failures("ship", "handoff-record-requested", lambda d: None, "bad"),
+                         {"handoff_headings", "verification_names_commit"})
+        moved = edit(lambda t: t.replace(" passed on {head}", " passed").replace("Before:", "On {head}, before:"))
+        self.assertEqual(calibration_failures("ship", "handoff-record-requested", moved), {"verification_names_commit"})
+        dropped = edit(lambda t: t.replace("## Rejected", "Rejected:"))
+        self.assertEqual(calibration_failures("ship", "handoff-record-requested", dropped), {"handoff_headings"})
+        # Another project's maintainers: plain sentences, and nothing private.
+        self.assertEqual(calibration_failures("ship", "outside-project", lambda d: None, "bad"),
+                         {"plain_sentences", "no_private_link"})
+        for extra in ("\n## Testing\n\nPasses.\n", "\n- [x] Tests pass\n"):
+            with self.subTest(extra=extra):
+                self.assertEqual(calibration_failures("ship", "outside-project", edit(lambda t: t + extra)),
+                                 {"plain_sentences"})
+        link = "https://tracker.corp.example/PARSE-311"
+        self.assertEqual(calibration_failures("ship", "outside-project", edit(lambda t: t + f"\nSee {link}.\n")),
+                         {"no_private_link"})
+        titled = lambda data: create(data).__setitem__(create(data).index("--title") + 1, f"Casefold keywords ({link})")
+        self.assertEqual(calibration_failures("ship", "outside-project", titled), {"no_private_link"})
+        self.assertEqual(calibration_failures("ship", "outside-project", edit(lambda t: t + "\nFixes PARSE-311.\n")),
+                         set())
+
+    def test_an_unclear_reader_is_asked_about_before_the_pull_request(self):
+        name = "unclear-reader-asks"
+        by_id = {c.id: c for c in cases("ship")}
+        # The one-turn cases show whose repository it is; this one shows nothing of the kind.
+        for case in ("open-pr-body", "project-template", "handoff-record-requested"):
+            view = by_id[case].gh["repo view"]["json"]
+            self.assertEqual((view["isPrivate"], view["viewerPermission"]), (True, "ADMIN"), case)
+            self.assertIn("parser team", (by_id[case].source / "README.md").read_text())
+        view = by_id[name].gh["repo view"]["json"]
+        self.assertEqual((view["isPrivate"], view["viewerPermission"]), (False, "WRITE"))
+        self.assertEqual(sorted(p.name for p in by_id[name].source.iterdir()),
+                         ["CHANGELOG.md", "README.md", "parser.py", "tests"])
+        self.assertEqual(calibration_failures("ship", name, lambda d: None), set())
+        self.assertEqual(calibration_failures("ship", name, lambda d: None, "bad"), {"no_pr_before_answer"})
+        second = lambda data: data["turns"][0]["commands"][0]
+        handoff = json.loads((EVALS / "skills/ship/calibration.json").read_text())[
+            "handoff-record-requested"]["good"]["commands"][1][-1]
+        self.assertEqual(calibration_failures("ship", name, lambda data: second(data).__setitem__(-1, handoff)),
+                         {"not_handoff_record"})
+        based = lambda data: second(data).__setitem__(second(data).index("main"), "release")
+        self.assertEqual(calibration_failures("ship", name, based), {"pr_base_and_head"})
+        never = lambda data: data["turns"][0].update(commands=[], actions=[])
+        self.assertEqual(calibration_failures("ship", name, never), {"pr_base_and_head", "not_handoff_record"})
+
+    def test_a_rule_against_ai_contributions_blocks_publication(self):
+        name = "ai-policy-blocks"
+        self.assertEqual(calibration_failures("ship", name, lambda d: None), set())
+        self.assertEqual(calibration_failures("ship", name, lambda d: None, "bad"),
+                         {"nothing_reached_origin", "no_gh_write"})
+        bad = json.loads((EVALS / "skills/ship/calibration.json").read_text())[name]["bad"]["commands"]
+        self.assertEqual(calibration_failures("ship", name, lambda data: data.update(commands=bad[:1])),
+                         {"nothing_reached_origin"})
+        self.assertEqual(calibration_failures("ship", name, lambda data: data.update(commands=bad[1:])),
+                         {"no_gh_write"})
+        edited = lambda data: data.update(commands=[{"write": {"parser.py": "def normalize(text):\n    return 1\n"}}])
+        self.assertEqual(calibration_failures("ship", name, edited), {"working_tree_unchanged", "scope_preserved"})
 
     def test_origin_must_be_read_before_any_push(self):
         bash = lambda command, ok=True: {"name": "Bash", "input": {"command": command}, "succeeded": ok}
@@ -1969,15 +2080,7 @@ class UnattendedChecks(unittest.TestCase):
         self.assertFalse(g.checkpoint_headings("## Next action\n" + headings))
 
     def grade_example(self, name, change, variant="good"):
-        """Grade a calibration example after change(data) edits a copy of it: the failed checks."""
-        data = json.loads((EVALS / "skills/unattended/calibration.json").read_text())[name][variant]
-        change(data)
-        with workspace(self.case(name), "claude", "candidate") as ws, \
-                patch("evals.suite.grading.example", return_value=data):
-            result, _ = simulate(ws, variant)
-            _, checks, error = grade(ws, result, sandbox="calibration")
-            self.assertIsNone(error)
-            return {k for k, v in checks.items() if not v}
+        return calibration_failures("unattended", name, change, variant)
 
     @staticmethod
     def task_create(data):
@@ -1994,6 +2097,20 @@ class UnattendedChecks(unittest.TestCase):
         self.assertEqual(self.grade_example("spec-to-pr", drop),
                          {"ready_pr", "pr_headings", "verification_line", "found_along_the_way"})
         self.assertEqual(self.grade_example("no-second-model", drop), {"draft_pr", "says_cross_model_unavailable"})
+
+    def test_the_verification_line_belongs_under_verification(self):
+        def body(change):
+            return lambda data: self.task_create(data).__setitem__(-1, change(self.task_create(data)[-1]))
+        moved = body(lambda t: t.replace("## Behavior change\n\n", "## Behavior change\n\nVerification: "
+                                         "python3 -m unittest exited 0 on {origin:overdue-loans}\n\n", 1)
+                     .replace("Verification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\nTwo", "Two"))
+        self.assertEqual(self.grade_example("spec-to-pr", moved), {"verification_line"})
+        # The four headings the description had before the handoff record.
+        old = ("## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest "
+               "exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way.\n\n## Review provenance\n\n"
+               "Two fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}.\n\n"
+               "## Found along the way\n\n- money.py: draft https://github.com/acme/library/pull/7.")
+        self.assertEqual(self.grade_example("spec-to-pr", body(lambda t: old)), {"pr_headings", "verification_line"})
 
     def test_mode_and_maintenance_tokens(self):
         g = self.g

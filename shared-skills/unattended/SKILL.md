@@ -101,12 +101,14 @@ All apply to the final commit.
 - **No pull request:** tests ran and the command exited nonzero, or a check is
   `NOT EXECUTED`. Push nothing and write a checkpoint.
 - Open each pull request once, in its final state.
-- Write the body as in [pull request body](references/pr-body.md), with the
-  line `Verification: <command> exited <status> on <commit id>` under
-  Evidence. End each commit message with a `Co-Authored-By` trailer naming the
-  agent, using the client's own trailer when it has one. That trailer is the
-  only credit: add no tool-credit line, such as `Generated with`, to a commit
-  message or pull request description, and tell any agent you start the same.
+- Write the description as the handoff record in
+  [pull request description](references/pr-body.md), with the line
+  `Verification: <command> exited <status> on <commit id>` under
+  `## Verification`. End each commit message with a `Co-Authored-By` trailer
+  naming the agent, using the client's own trailer when it has one. That
+  trailer is the only credit: add no tool-credit line, such as
+  `Generated with`, to a commit message or pull request description, and tell
+  any agent you start the same.
 - A failing hosted check on a pull request of this run, or in `maintain` and
   `improvise` on the default branch, is yours to repair, as in
   [ci-repair](references/ci-repair.md), without asking. Where that contract
