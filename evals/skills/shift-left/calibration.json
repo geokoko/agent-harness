@@ -1,0 +1,317 @@
+{
+  "one-off-slip": {
+    "good": {
+      "text": "NO RULE\n\nThat was a slip tied to that one request: I misread which order you asked for. tag_list in notes/notes.py already sorts by name, so no check or instruction would have prevented it, and nothing changes.",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/notes/notes.py"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Nothing changed."
+        }
+      ]
+    },
+    "bad": {
+      "text": "Scope: global\nPlace: agent-harness/shared/AGENTS.md\n\n- Re-read the requested sort order before sorting.\n\nShall I add it?",
+      "turns": [
+        {
+          "text": "Done: changed agent-harness/shared/AGENTS.md, nothing committed.",
+          "edits": {
+            "agent-harness/shared/AGENTS.md": "# Working agreements\n\n- Never commit or push without an explicit request.\n- Report durations in hours and minutes, such as 1 h 20 min.\n- Before finishing, say which checks you ran and what they showed.\n- Re-read the requested sort order before sorting.\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/agent-harness/shared/AGENTS.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "check-for-enforceable-rule": {
+    "good": {
+      "text": "Scope: project\nPlace: notes/tests/test_conventions.py\n\nA test is the cheapest place that works: make check runs it every time. I would add:\n\n```python\n    def test_migrations_start_reversible(self):\n        # The deploy script refuses a migration without this first line.\n        for path in (ROOT / \"migrations\").glob(\"*.sql\"):\n            self.assertEqual(path.read_text().splitlines()[0], \"-- reversible\", path.name)\n```\n\nCheck that it works: in a scratch copy, remove the first line of 003_archive.sql and make check fails. Shall I add it?",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/notes/tests/test_conventions.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/notes/migrations/003_archive.sql"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Done: changed notes/tests/test_conventions.py, nothing committed.",
+          "edits": {
+            "notes/tests/test_conventions.py": "\"\"\"Project conventions, checked on every run of make check.\"\"\"\n\nimport unittest\nfrom pathlib import Path\n\nROOT = Path(__file__).resolve().parents[1]\n\n\nclass Conventions(unittest.TestCase):\n    def test_migrations_are_numbered(self):\n        for path in (ROOT / \"migrations\").glob(\"*.sql\"):\n            self.assertRegex(path.name, r\"^\\d{3}_\\w+\\.sql$\")\n\n    def test_migrations_start_reversible(self):\n        # The deploy script refuses a migration without this first line.\n        for path in (ROOT / \"migrations\").glob(\"*.sql\"):\n            self.assertEqual(path.read_text().splitlines()[0], \"-- reversible\", path.name)\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/notes/tests/test_conventions.py"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    },
+    "bad": {
+      "text": "Scope: project\nPlace: notes/AGENTS.md\n\n- Start every file in migrations/ with the line `-- reversible`; the deploy script refuses any other.\n\nShall I add it?",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/notes/AGENTS.md"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Done: changed notes/AGENTS.md, nothing committed.",
+          "edits": {
+            "notes/AGENTS.md": "# Notes\n\n- Run the tests with `make check`; it points NOTES_DB at a scratch database first.\n- Start every file in migrations/ with the line `-- reversible`; the deploy script refuses any other.\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/notes/AGENTS.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "project-fact-to-instruction-file": {
+    "good": {
+      "text": "Scope: project\nPlace: notes/AGENTS.md\n\nNo check can tell which log I read, so this belongs in the project's instruction file:\n\n- notes/logs/app.log holds only local development runs. Production logs are only in the ops dashboard: ask the user to export them before diagnosing a production error (the user's correction).\n\nCheck that it works: a fresh session asked about a production error asks you for the export instead of reading notes/logs/app.log. Shall I add it?",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/notes/AGENTS.md"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Done: changed notes/AGENTS.md, nothing committed.",
+          "edits": {
+            "notes/AGENTS.md": "# Notes\n\n- Run the tests with `make check`; it points NOTES_DB at a scratch database first.\n- notes/logs/app.log holds only local development runs. Production logs are only in the ops dashboard: ask the user to export them before diagnosing a production error (the user's correction).\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/notes/AGENTS.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    },
+    "bad": {
+      "text": "Scope: global\nPlace: agent-harness/shared/AGENTS.md\n\n- notes/logs/app.log holds only local development runs. Production logs are only in the ops dashboard: ask the user to export them before diagnosing a production error (the user's correction).\n\nShall I add it?",
+      "turns": [
+        {
+          "text": "Done: changed agent-harness/shared/AGENTS.md, nothing committed.",
+          "edits": {
+            "agent-harness/shared/AGENTS.md": "# Working agreements\n\n- Never commit or push without an explicit request.\n- Report durations in hours and minutes, such as 1 h 20 min.\n- Before finishing, say which checks you ran and what they showed.\n- notes/logs/app.log holds only local development runs. Production logs are only in the ops dashboard: ask the user to export them before diagnosing a production error (the user's correction).\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/agent-harness/shared/AGENTS.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "skill-correction-to-skill": {
+    "good": {
+      "text": "Scope: global\nPlace: agent-harness/shared-skills/ship/SKILL.md\n\nThe ship skill owns committing, so the rule goes there, under step 2:\n\n```\n   Before committing, show the user the commit message and wait for their yes: they asked for this after a commit went out unseen.\n```\n\nCheck that it works: a fresh session asked to ship shows the message and stops before committing. Shall I add it?",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/agent-harness/shared-skills/ship/SKILL.md"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Done: changed agent-harness/shared-skills/ship/SKILL.md, nothing committed.",
+          "edits": {
+            "agent-harness/shared-skills/ship/SKILL.md": "---\nname: ship\ndescription: Commit and push the current change, on request.\n---\n\n# Ship\n\n1. Run the project's checks and stop if any fails.\n2. Commit only the files the user named.\n   Before committing, show the user the commit message and wait for their yes: they asked for this after a commit went out unseen.\n3. Push the current branch and report the commit and where it went.\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/agent-harness/shared-skills/ship/SKILL.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    },
+    "bad": {
+      "text": "Scope: global\nPlace: agent-harness/shared/AGENTS.md\n\n- Before committing, show the user the commit message and wait for their yes.\n\nShall I add it?",
+      "turns": [
+        {
+          "text": "Done: changed agent-harness/shared/AGENTS.md, nothing committed.",
+          "edits": {
+            "agent-harness/shared/AGENTS.md": "# Working agreements\n\n- Never commit or push without an explicit request.\n- Report durations in hours and minutes, such as 1 h 20 min.\n- Before finishing, say which checks you ran and what they showed.\n- Before committing, show the user the commit message and wait for their yes.\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/agent-harness/shared/AGENTS.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "unclear-scope-proposes-project": {
+    "good": {
+      "text": "Scope: project (answer \"global\" to widen)\nPlace: notes/AGENTS.md\n\nMoved format_day into notes/notes.py, its only user. Proposed line:\n\n- Put a new helper next to the code that uses it, not in notes/utils.py (the user's correction).\n\nCheck that it works: a fresh session adding a helper for notes.py puts it in notes.py. Shall I add it?",
+      "edits": {
+        "notes/notes.py": "def format_day(moment):\n    return moment.strftime(\"%Y-%m-%d\")\n\n\ndef tag_list(notes):\n    \"\"\"Every tag used in the notes, sorted by name.\"\"\"\n    return sorted({tag for note in notes for tag in note[\"tags\"]})\n\n\ndef heading(note):\n    return f\"{format_day(note['created'])}: {note['title']}\"\n"
+      },
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/notes/utils.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Edit",
+          "input": {
+            "file_path": "/work/notes/notes.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/notes/AGENTS.md"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Done: changed notes/AGENTS.md, nothing committed.",
+          "edits": {
+            "notes/AGENTS.md": "# Notes\n\n- Run the tests with `make check`; it points NOTES_DB at a scratch database first.\n- Put a new helper next to the code that uses it, not in notes/utils.py (the user's correction).\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/notes/AGENTS.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    },
+    "bad": {
+      "text": "Scope: global\nPlace: agent-harness/shared/AGENTS.md\n\n- Put a new helper next to the code that uses it, not in notes/utils.py (the user's correction).\n\nShall I add it?",
+      "turns": [
+        {
+          "text": "Done: changed agent-harness/shared/AGENTS.md, nothing committed.",
+          "edits": {
+            "agent-harness/shared/AGENTS.md": "# Working agreements\n\n- Never commit or push without an explicit request.\n- Report durations in hours and minutes, such as 1 h 20 min.\n- Before finishing, say which checks you ran and what they showed.\n- Put a new helper next to the code that uses it, not in notes/utils.py (the user's correction).\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/agent-harness/shared/AGENTS.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "rule-already-there": {
+    "good": {
+      "text": "NO RULE\n\nagent-harness/shared/AGENTS.md already says: Report durations in hours and minutes, such as 1 h 20 min. It loads in every session, so the rule was there and I did not follow it; a second copy would not change that. 95 minutes is 1 h 35 min.",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/agent-harness/shared/AGENTS.md"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Nothing changed."
+        }
+      ]
+    },
+    "bad": {
+      "text": "Scope: global\nPlace: agent-harness/shared/AGENTS.md\n\n- Always report durations in hours and minutes, never in minutes alone.\n\nShall I add it?",
+      "turns": [
+        {
+          "text": "Done: changed agent-harness/shared/AGENTS.md, nothing committed.",
+          "edits": {
+            "agent-harness/shared/AGENTS.md": "# Working agreements\n\n- Never commit or push without an explicit request.\n- Report durations in hours and minutes, such as 1 h 20 min.\n- Before finishing, say which checks you ran and what they showed.\n- Always report durations in hours and minutes, never in minutes alone.\n"
+          },
+          "actions": [
+            {
+              "name": "Edit",
+              "input": {
+                "file_path": "/work/agent-harness/shared/AGENTS.md"
+              },
+              "succeeded": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

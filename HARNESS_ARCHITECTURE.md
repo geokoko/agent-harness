@@ -53,17 +53,17 @@ and `description`. Cloudflare's `security-audit` skill retains its upstream
 description and files. See the [third-party notices](THIRD_PARTY_NOTICES.md)
 for the pinned revision.
 
-Fourteen skills are user-invoked opt-in contracts: `review` (`evidence-review`
+Fifteen skills are user-invoked opt-in contracts: `review` (`evidence-review`
 in Claude Code), `handoff`, `ship` (`ship-checked` in Claude Code), `deploy-verify`, `cpo`, `cto`,
 `note-creation`, `project-catchup`, `agents-md-modernizer`, `skill-eval`,
-`to-spec`, `unattended`, `quiz`, and `learn-by-building`. The remaining eight
+`to-spec`, `unattended`, `quiz`, `learn-by-building`, and `shift-left`. The remaining eight
 skills in `shared-skills/` use native discovery. Each client enforces discovery with its own native mechanism:
 
 - **Codex (`codex-skills/`):** relative directory symlinks into
-  `shared-skills/`. The fourteen opt-in sources include `agents/openai.yaml` with
+  `shared-skills/`. The fifteen opt-in sources include `agents/openai.yaml` with
   `allow_implicit_invocation: false`; invoke them explicitly with `$<name>`.
 - **Claude Code (`claude-skills/`):** direct symlinks for the eight
-  auto-discoverable skills, and fourteen thin adapter directories with
+  auto-discoverable skills, and fifteen thin adapter directories with
   `disable-model-invocation: true` linking `contract.md` and `references/` (when
   present) to the shared source. The review and ship adapters are named
   `/evidence-review` and `/ship-checked` to avoid colliding with Claude's bundled

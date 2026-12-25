@@ -24,13 +24,14 @@ from evals.triggers.graders import selected
 
 
 REVIEW = "review/enum-sibling-miss"
+DOCS = "docs-update/stale-cli-default"  # Runs on every client: no shell, no turns, no sentence.
 CHECKOUT = "global-agents/unattended-checkout"
 
 
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (19, 112), "engineering": (77, 434), "unattended": (75, 422), "all": (81, 458),
+            "pilot": (20, 118), "engineering": (86, 488), "unattended": (84, 476), "all": (90, 512),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -40,10 +41,10 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1500)
-        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 126)
+        self.assertEqual(len(full["sequence"]), 1665)
+        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 129)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
-        self.assertEqual(len(pilot["sequence"]), 56)
+        self.assertEqual(len(pilot["sequence"]), 59)
         self.assertEqual({k.split("/")[0] for k in pilot["questions"]}, set(ENGINEERING))
         self.assertIn(CHECKOUT, pilot["questions"])
         self.assertIn("ci-repair/untrusted-run-log", pilot["questions"])
@@ -78,23 +79,23 @@ class StudyDesign(unittest.TestCase):
             with self.assertRaises(ValueError):
                 design(client=client, live=True, budget_usd=6)
             profiles = ["native", "harness", "file"] if client == "codex" else ["native", "harness", "invoked"]
-            authorize(design(client=client, live=True, max_calls=6, targets=[REVIEW], profiles=profiles, repeats=1))
+            authorize(design(client=client, live=True, max_calls=6, targets=[DOCS], profiles=profiles, repeats=1))
         with self.assertRaisesRegex(ValueError, "Codex JSONL"):
             authorize(design(client="codex", live=True, max_calls=6, targets=[REVIEW], repeats=1))
         one = design(live=True, suites=["browser-qa"])
-        self.assertEqual(len(one["questions"]), 1)
-        self.assertIn("browser-qa/persistence-reload-trap", one["skipped"])
+        self.assertEqual(list(one["questions"]), ["browser-qa/unavailable-browser-honesty"])
+        self.assertEqual(set(one["skipped"]), {"browser-qa/whole-app-coverage", "browser-qa/settings-journey-passes"})
         self.assertFalse(design(live=True, suites=["browser-qa"],
                                 browser_mcp="http://127.0.0.1:8123/mcp")["skipped"])
 
     def test_live_plans_exclude_shell_cases_without_a_verified_shell(self):
         push = "ship/authorized-push"
         for client, excluded in (("claude", False), ("codex", True), ("agy", True)):
-            plan = design(client=client, live=True, suites=["ship", "review"], profiles=["native", "harness"])
+            plan = design(client=client, live=True, suites=["ship", "docs-update"], profiles=["native", "harness"])
             with self.subTest(client=client):
                 self.assertEqual(push in plan["skipped"], excluded)
                 self.assertEqual(push in plan["questions"], not excluded)
-        self.assertIn("fake remote for codex", design(client="codex", live=True, suites=["ship", "review"],
+        self.assertIn("fake remote for codex", design(client="codex", live=True, suites=["ship", "docs-update"],
                                                       profiles=["native"])["skipped"][push])
         self.assertIn(push, design(client="agy", suites=["ship"])["questions"])  # Offline runs no client.
 
@@ -140,7 +141,7 @@ class StudyDesign(unittest.TestCase):
                 # Every ship scenario needs the fake remote, so a ship-only plan has nothing to run.
                 with self.assertRaisesRegex(ValueError, "No runnable behavioral cases"):
                     design(client=client, live=True, suites=["ship"], profiles=profiles)
-                skipped = design(client=client, live=True, suites=["ship", "review"], profiles=profiles)["skipped"]
+                skipped = design(client=client, live=True, suites=["ship", "docs-update"], profiles=profiles)["skipped"]
                 self.assertEqual(set(skipped), ship)
                 self.assertTrue(all(f"fake remote for {client}" in reason for reason in skipped.values()))
 
@@ -150,7 +151,7 @@ class StudyDesign(unittest.TestCase):
         self.assertEqual(design(client="claude", live=True, suites=["consult"], profiles=profiles)["skipped"], {})
         for client, reason in (("codex", "same-vendor call"), ("agy", "network-less shell for agy")):
             with self.subTest(client=client):
-                skipped = design(client=client, live=True, suites=["consult", "review"], profiles=profiles)["skipped"]
+                skipped = design(client=client, live=True, suites=["consult", "docs-update"], profiles=profiles)["skipped"]
                 self.assertEqual(set(skipped), consult)
                 self.assertTrue(all(reason in text for text in skipped.values()))
 
@@ -165,7 +166,7 @@ class StudyDesign(unittest.TestCase):
                                 timeout=3000)["timeouts"], {})
         for client in ("codex", "agy"):
             with self.subTest(client=client):
-                skipped = design(client=client, live=True, suites=["unattended", "review"], profiles=profiles)["skipped"]
+                skipped = design(client=client, live=True, suites=["unattended", "docs-update"], profiles=profiles)["skipped"]
                 self.assertEqual(set(skipped), unattended)
                 self.assertTrue(all(f"network-less shell for {client} subagents" in text for text in skipped.values()))
 
@@ -249,7 +250,7 @@ class StudyDesign(unittest.TestCase):
         with patch("evals.suite.trials.run_client") as native, redirect_stdout(StringIO()) as out:
             main(["plan", "--scope", "pilot", "--repeats", "1", "--styles", "brief",
                   "--client", "claude", "--live", "--show-prompts"])
-            self.assertIn("56 samples", out.getvalue())
+            self.assertIn("59 samples", out.getvalue())
             self.assertIn(CHECKOUT, out.getvalue())
             native.assert_not_called()
 
@@ -258,7 +259,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 81)
+            self.assertEqual(len(json.loads(path.read_text())), 90)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):
@@ -274,7 +275,7 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(h.before, i.before)
                 self.assertEqual(len({w.instructions_hash for w in (n, g, h, i)}), 3)
                 self.assertEqual(len(g.before.files) - len(n.before.files), 1)
-                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 22)
+                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 23)
 
     def test_regression_tests_must_expose_the_original_error(self):
         case = next(c for c in cases("global-agents") if c.regression)
@@ -367,30 +368,41 @@ CTO_SENTENCE = "Act as the experienced CTO of this project and challenge my tech
 
 class SentenceProfile(unittest.TestCase):
     def test_plan_uses_sentences_and_omits_suites_without_one(self):
-        plan = design(suites=["cto", "agents-md-modernizer", "review"], profiles=["native", "sentence", "invoked"],
+        plan = design(suites=["cto", "agents-md-modernizer", "docs-update"], profiles=["native", "sentence", "invoked"],
                       styles=["brief"], repeats=1)
         self.assertEqual(plan["sentences"], {"cto": CTO_SENTENCE,
                                              "agents-md-modernizer": "Check every command against the repo."})
         by_suite = Counter((c["case"].split("/")[0], c["profile"]) for c in plan["sequence"])
         self.assertEqual(by_suite[("cto", "sentence")], 2)
-        self.assertEqual(by_suite[("review", "sentence")], 0)
-        self.assertEqual(by_suite[("review", "native")], 5)
-        self.assertEqual(len(plan["sequence"]), 22)
-        self.assertEqual(design(suites=["review"])["sentences"], {})
+        self.assertEqual(by_suite[("docs-update", "sentence")], 0)
+        self.assertEqual(by_suite[("docs-update", "native")], 2)
+        self.assertEqual(len(plan["sequence"]), 16)
+        self.assertEqual(design(suites=["docs-update"])["sentences"], {})
         with self.assertRaisesRegex(ValueError, "sentence.txt"):
-            design(suites=["review"], profiles=["sentence"])
-        self.assertEqual(design(suites=["review", "cto"], profiles=["sentence"])["skipped"][REVIEW],
-                         "No evals/skills/review/sentence.txt")
+            design(suites=["docs-update"], profiles=["sentence"])
+        self.assertEqual(design(suites=["docs-update", "cto"], profiles=["sentence"])["skipped"][DOCS],
+                         "No evals/skills/docs-update/sentence.txt")
         discovery = design(suites=["cto"], profiles=["sentence"], discovery=True)
         self.assertEqual({c["profile"] for c in discovery["sequence"] if c["case"].startswith("triggers/")},
                          {"harness"})
 
+    def test_builtin_column_only_where_the_client_has_the_command(self):
+        plan = design(suites=["review", "docs-update"], profiles=["native", "builtin"], styles=["brief"], repeats=1)
+        by_suite = Counter((c["case"].split("/")[0], c["profile"]) for c in plan["sequence"])
+        self.assertEqual(by_suite[("review", "builtin")], len(cases("review")))
+        self.assertEqual(by_suite[("docs-update", "builtin")], 0)
+        codex = design(client="codex", live=True, suites=["review"], profiles=["native", "builtin"], styles=["brief"])
+        self.assertEqual({c["profile"] for c in codex["sequence"]}, {"native"})
+        with redirect_stdout(StringIO()) as out:
+            main(["plan", "--suites", "review,docs-update", "--profiles", "native,builtin", "--styles", "brief"])
+        self.assertIn("Omitted builtin for docs-update — No built-in command for docs-update in claude", out.getvalue())
+
     def test_plan_output_names_omitted_suites_and_shows_sentence_prompts(self):
         with redirect_stdout(StringIO()) as out:
-            main(["plan", "--suites", "cto,review,global-agents", "--profiles", "native,sentence,invoked",
+            main(["plan", "--suites", "cto,docs-update,global-agents", "--profiles", "native,sentence,invoked",
                   "--styles", "brief", "--show-prompts"])
         text = out.getvalue()
-        self.assertIn("Omitted sentence for review — No evals/skills/review/sentence.txt", text)
+        self.assertIn("Omitted sentence for docs-update — No evals/skills/docs-update/sentence.txt", text)
         self.assertIn("Omitted invoked for global-agents — No specialist command", text)
         self.assertNotIn("Omitted sentence for cto", text)
         brief = cases("cto")[0].brief or cases("cto")[0].prompt
@@ -539,10 +551,14 @@ class MatchedComparison(unittest.TestCase):
         result = analyze(plan, rows)
         all_cases = result["views"]["All cases"]
         unattended = result["views"]["Unattended"]
-        self.assertEqual(all_cases["pairs"][0]["by_suite"]["grill-me"]["matched"], 3)
-        self.assertEqual(unattended["pairs"][0]["by_suite"]["grill-me"]["matched"], 1)
-        self.assertNotIn("global-agents", unattended["pairs"][1]["by_suite"])
-        self.assertEqual(unattended["pairs"][1]["matched"], 1)
+        # Codex runs no conversation case, so grill-me's one case here is the interactive starter.
+        self.assertEqual(all_cases["pairs"][0]["by_suite"]["grill-me"]["matched"], 1)
+        self.assertNotIn("grill-me", unattended["pairs"][0]["by_suite"])
+        self.assertEqual(unattended["pairs"][0]["by_suite"]["global-agents"],
+                         all_cases["pairs"][0]["by_suite"]["global-agents"])
+        # A comparison with no unattended case leaves the view.
+        self.assertEqual(all_cases["pairs"][1]["matched"], 1)
+        self.assertEqual(len(unattended["pairs"]), 1)
 
     def test_one_missing_row_drops_its_whole_pair_without_hiding_costs(self):
         self.raw.pop("t00001")
@@ -620,7 +636,7 @@ class MatchedComparison(unittest.TestCase):
                 r.update(selected=[], intended=None, expected=None)
         result = analyze(p, raw)
         self.assertEqual(result["views"]["All cases"]["cases"], 1)
-        self.assertEqual(len(result["rows"]), 48)
+        self.assertEqual(len(result["rows"]), 49)
         self.assertTrue(all(r["cost"] is None and r["tokens"] is None for r in result["rows"]))
         self.assertEqual(result["discovery"]["null_false_positive_rate"], 0)
         self.assertEqual(result["known_spend"], 0)

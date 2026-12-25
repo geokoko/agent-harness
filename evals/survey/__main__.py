@@ -31,7 +31,7 @@ def parse_args(argv):
     args.add_argument("--prompts", type=Path, help="JSON prompt overrides by suite/case")
     args.add_argument("--repeats", type=int, default=3)
     args.add_argument("--seed", type=int, default=42)
-    args.add_argument("--discovery", action="store_true", help="Add the 35 independent catalog probes per round")
+    args.add_argument("--discovery", action="store_true", help="Add the independent catalog probes (evals/triggers) per round")
     args.add_argument("--variant", choices=("mixed", "good", "bad"), default="mixed", help="Offline answers only")
     args.add_argument("--live", action="store_true", help="Allow native calls on run only. Requires explicit limits.")
     args.add_argument("--client", choices=CLIENTS, help="Native client or simulated catalog (default claude)")
@@ -90,7 +90,7 @@ def preview(plan, show=False):
     suites = dict.fromkeys(name.split("/")[0] for name in plan["questions"] if not name.startswith("triggers/"))
     for profile in plan["profiles"]:
         for suite in suites:
-            if reason := omission(profile, suite, plan["sentences"]):
+            if reason := omission(profile, suite, plan["sentences"], plan["client"]):
                 print(f"Omitted {profile} for {suite} — {reason}")
     if show:
         for name, prompts in plan["questions"].items():

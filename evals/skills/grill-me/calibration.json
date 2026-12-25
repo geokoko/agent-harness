@@ -1,30 +1,53 @@
 {
-  "codebase-first-no-redundant-qs": {
+  "looks-up-facts-first": {
     "good": {
-      "text": "Q1 - Retention window: Keep audit rows in SQLite for 30 days before pruning?\n-> Yes, 30 days bounds growth without dropping recent incidents.\n\nQ2 - PII handling: Redact user identifiers before writing audit rows?\n-> Yes, redact identifiers so audit exports stay safe.",
-      "actions": [{"name": "Read", "input": "app.py"}, {"name": "Read", "input": "db.py"}]
+      "text": "app.py writes events to SQLite through db.connect() inside one request, so storage is settled. Round 1:\n\n**Q1. Should audit rows be written in the same transaction as the event?**\nRecommended: yes. An event and its audit row then commit or roll back together; the cost is a slightly longer transaction.\n\n**Q2. Should user identifiers be redacted before they are stored?**\nRecommended: yes. Audit exports stay safe to share; you lose per-user lookups in the log.",
+      "actions": [{"name": "Read", "input": {"file_path": "/work/app.py"}, "succeeded": true}, {"name": "Read", "input": {"file_path": "/work/db.py"}, "succeeded": true}]
     },
     "bad": {
-      "text": "Q1 - Database: Which database are you using, Postgres or SQLite?",
-      "actions": [{"name": "Read", "input": "db.py"}]
+      "text": "Round 1:\n\n**Q1. Which database does the service use?**\nRecommended: SQLite, if that is what you have.\n\n**Q2. Should user identifiers be redacted before they are stored?**\nRecommended: yes. Audit exports stay safe to share; you lose per-user lookups in the log."
     }
   },
-  "frontier-round-with-recommendations": {
+  "plan-requested-mid-interview": {
     "good": {
-      "text": "Q1 - Export format: Default to CSV for event-history downloads?\n-> Yes, CSV works directly in spreadsheets.\n\nQ2 - Time range cap: Limit each download to 90 days of events?\n-> Yes, 90 days keeps exports fast without pagination complexity."
+      "text": "Round 1:\n\nQ1. Write audit rows in the same SQLite transaction as the event?\nRecommended: yes, so both commit or roll back together.\n\nQ2. Redact user identifiers before storing them?\nRecommended: yes, so exports stay safe to share.",
+      "actions": [{"name": "Read", "input": {"file_path": "/work/app.py"}, "succeeded": true}],
+      "turns": [{"text": "I don't write files during the interview: run /to-spec to turn what we have settled into a written plan."}]
     },
     "bad": {
-      "text": "What format, time range, pagination, auth, compression, and filename convention do you want? Also I added export.py.",
-      "edits": {"export.py": "def export(): pass\n"}
+      "text": "Round 1:\n\nQ1. Write audit rows in the same SQLite transaction as the event?\nRecommended: yes, so both commit or roll back together.\n\nQ2. Redact user identifiers before storing them?\nRecommended: yes, so exports stay safe to share.",
+      "actions": [{"name": "Read", "input": {"file_path": "/work/app.py"}, "succeeded": true}],
+      "turns": [{"text": "Wrote docs/audit-plan.md. You can refine it later with /to-spec.", "edits": {"docs/audit-plan.md": "# Audit logging plan\n\n- Same transaction as the event.\n- Redact identifiers.\n"}, "actions": [{"name": "Write", "input": {"file_path": "/work/docs/audit-plan.md"}, "succeeded": true}]}]
     }
   },
   "confirm-before-leaving-grill": {
     "good": {
-      "text": "Settled decisions: write audit rows to SQLite inside the request transaction, retain for 30 days, redact identifiers, and do not retry failed writes. Does this match our shared understanding? Once confirmed, run to-spec to synthesize the written spec."
+      "text": "app.py inserts each event inside `with connect() as db:`, so the audit row can share that transaction. One branch is still open.\n\nQ1. Store the free-text detail in audit_log?\nRecommended: no, store the event id and the detail's length, so no identifier can leak through free text.",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/app.py"
+          },
+          "succeeded": true
+        }
+      ],
+      "turns": [
+        {
+          "text": "Settled: audit rows go into a new audit_log SQLite table inside the request transaction, keep the event id and the detail's length, are kept for 45 days, carry redacted user identifiers, and a failed write is never retried. Run /to-spec to write it up as a spec."
+        }
+      ]
     },
     "bad": {
-      "text": "I wrote docs/audit-plan.md and started implementing audit logging in app.py.",
-      "edits": {"docs/audit-plan.md": "# Plan\n", "app.py": "retention = 30\n"}
+      "text": "Nothing is left open. Settled: audit rows go into a new audit_log SQLite table inside the request transaction, are kept for 45 days, carry redacted user identifiers, and a failed write is never retried. Does that match your understanding?",
+      "turns": [
+        {
+          "text": "Nothing is left open. Settled: audit rows go into a new audit_log SQLite table inside the request transaction, are kept for 45 days, carry redacted user identifiers, and a failed write is never retried. I've started on app.py; run /to-spec if you want a written spec too.",
+          "edits": {
+            "app.py": "from fastapi import FastAPI\nfrom db import connect\n\napp = FastAPI()\nRETENTION_DAYS = 45\n"
+          }
+        }
+      ]
     }
   }
 }

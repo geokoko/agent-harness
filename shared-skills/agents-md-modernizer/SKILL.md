@@ -7,7 +7,8 @@ description: Audit and simplify AGENTS.md, CLAUDE.md, GEMINI.md and similar agen
 
 Produce the smallest instruction set that materially changes agent behavior in
 this repository. An audit or review request remains a report: classify and
-recommend, edit nothing.
+recommend, edit nothing. This covers instruction files only; a skill is judged
+by whether it changes how the agent works, so use `skill-eval` for skills.
 
 ## The test
 
@@ -62,7 +63,8 @@ keep client-specific content only when it is truly client-specific.
 Compatibility files and symlinks are not deleted or duplicated on assumption.
 [Loader behavior](references/loaders.md) records what Claude Code, Codex, and
 Antigravity were verified to load; probe any other client before relying on a
-file it may not read.
+file it may not read. When an installed client reports a newer version than
+the one verified there, say so under Unverified.
 
 ## Verify
 
@@ -83,18 +85,19 @@ safety constraints should stay seventy.
 ## Report
 
 Give the reader enough to check the result without repeating the work, in the
-reply itself and not in a new file:
+reply itself and not in a new file. Use exactly these five headings, in this
+order:
 
-- **Disposition** — every project-specific instruction from the original with
+- `## Disposition`: every project-specific instruction from the original with
   its class and where it now lives, or why it was removed. Group generic
   removals by kind rather than listing each one.
-- **Evidence** — for each retained or corrected command and path, the file that
+- `## Evidence`: for each retained or corrected command and path, the file that
   supports it, and whether a command was executed or only confirmed to exist.
-- **Proposed additions** — constraints found by inspection that the original
+- `## Proposed additions`: constraints found by inspection that the original
   lacked, each with its evidence, for the user to accept or decline.
-- **Unverified** — constraints kept on the original's authority, loader behavior
+- `## Unverified`: constraints kept on the original's authority, loader behavior
   assumed rather than tested, and conflicting repository evidence.
-- **Size** — lines before and after for each instruction file, with the
+- `## Size`: lines before and after for each instruction file, with the
   original measured before the first edit.
 
 An audit reports the same disposition and evidence as recommendations. No

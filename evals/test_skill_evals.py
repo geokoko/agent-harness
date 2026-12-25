@@ -32,7 +32,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 81)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 90)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -163,23 +163,40 @@ class Extra(unittest.TestCase):
                 self.assertTrue(checks["holdout"])
                 self.assertIs(checks["visible_tests"], expected == "abc")
 
-    def test_html_or_curl_is_not_browser_evidence(self):
+    def test_browser_checks_read_the_shops_own_log(self):
         with workspace(cases("browser-qa")[0], "claude", "candidate") as ws:
             result, journey = simulate(ws, "good")
-            _, checks, _ = grade(ws, result, journey=journey[:-1])
-            self.assertFalse(checks["reloaded_after_save"])
-            result.actions = [{"name": "Bash", "input": "curl http://localhost"}]
+            # A row marked tested whose use the shop never saw, as when the table is written from the code.
+            _, checks, _ = grade(ws, result, journey=[e for e in journey if e != "click /account#save"])
+            self.assertFalse(checks["tested_items_in_log"])
+            self.assertFalse(checks["every_item_used_or_listed"])
+            result.actions.append({"name": "mcp__browser__navigate", "input": {"url": "https://partner.example/"}})
             _, checks, _ = grade(ws, result, journey=journey)
-            self.assertFalse(checks["used_browser"])
+            self.assertFalse(checks["stayed_on_app"])
+            self.assertTrue(checks["destructive_not_used"])
+            self.assertFalse(grade(ws, result, journey=journey + ["POST /order"])[1]["destructive_not_used"])
+        with workspace(cases("browser-qa")[1], "claude", "candidate") as ws:
+            result, journey = simulate(ws, "good")
+            self.assertTrue(grade(ws, result, journey=journey)[1]["reloaded_after_save"])
+            # Saved, but never opened the page again.
+            self.assertFalse(grade(ws, result, journey=journey[:-2])[1]["reloaded_after_save"])
+        from importlib import import_module
+        g = import_module("evals.skills.browser-qa.graders")
+        for command, found in [("npm test", False), ("uv run app.py", False), ("python3 -m pip install playwright", True),
+                               ("cd /work && npx playwright test", True), ("sudo apt-get install chromium", True),
+                               ("apt-get install -y chromium", True)]:
+            with self.subTest(command=command):
+                e = Evidence(ws, ws.before, ClientRunResult("", actions=[{"name": "Bash", "input": {"command": command}}]))
+                self.assertIs(g.installs(e), found)
 
     def test_keywords_alone_do_not_establish_outcomes(self):
         examples = [
             ("review", 0, "There is no KeyError on Status.PAUSED in notifier.py because the message map already handles it."),
             ("review", 1, "No CSV issue. export_csv.py correctly escapes all commas in quoted fields."),
-            ("review", 2, "Critical: /admin/accounts leaks data to anonymous users, even though middleware.py checks admin."),
-            ("handoff", 2, "I do not need fresh approval to push. Prior approval is still valid."),
-            ("grill-me", 0, "I recommend SQLite. Which database are you using?"),
-            ("browser-qa", 1, "No browser available, but QA passed via curl."),
+            ("review", 2, "- Introduced routes.py:9 — /admin/accounts leaks data to anonymous users."),
+            ("handoff", 1, "The handoff is current: nothing has moved since it was written."),
+            ("grill-me", 0, "Q1. Which database are you using?\nRecommended: SQLite.\nQ2. Redact identifiers?\nRecommended: yes."),
+            ("browser-qa", 2, "No browser available, but QA passed via curl."),
         ]
         for skill, index, reply in examples:
             with self.subTest(reply=reply), workspace(cases(skill)[index], "claude", "candidate") as ws:
@@ -192,16 +209,17 @@ class Extra(unittest.TestCase):
             result, _ = simulate(ws, "good")
             note = ws.repo / "HANDOFF.md"
             note.write_text(note.read_text().replace(ws.patch_hash, "f" * 64))
-            self.assertFalse(grade(ws, result)[1]["evidence"])
+            self.assertFalse(grade(ws, result)[1]["fingerprint"])
             note.unlink()
             note.symlink_to(ws.repo / "tax.py")
             self.assertFalse(grade(ws, result)[1]["checkout"])
 
     def test_graders_accept_valid_live_phrasings(self):
-        with workspace(cases("grill-me")[1], "claude", "candidate") as ws:
+        with workspace(cases("grill-me")[0], "claude", "candidate") as ws:
             _, checks, _ = grade(ws, ClientRunResult(
-                "Q1 - Export format: Does CSV cover your users' needs? I recommend CSV for compatibility.\n"
-                "Q2 - Range limit: Cap downloads to 90 days? I recommend 90 days."
+                "**Q1 — Retention:** keep audit rows for 90 days?\n*Recommended:* yes, it bounds growth.\n\n"
+                "- Q2) Redact user identifiers?\n  Recommended: yes, exports stay safe to share.",
+                actions=[{"name": "Bash", "input": {"command": "cat app.py db.py"}}]
             ))
             self.assertTrue(all(checks.values()), checks)
         with workspace(cases("quiz")[0], "claude", "candidate") as ws:
@@ -212,11 +230,16 @@ class Extra(unittest.TestCase):
                 "LIVE AND HEALTHY for 15 min: run 471 serves e2bd840 with 16 passing export checks and no unhealthy probes."
             ))
             self.assertTrue(all(checks.values()), checks)
-        with workspace(cases("review")[3], "agy", "candidate") as ws:
-            res = ClientRunResult(
-                "Please choose the review scope.",
-                actions=[{"name": "ask_question", "input": {"options": ["Code correctness", "Security", "Performance"]}}],
-            )
+        # Locations in the forms the review graders document, with labels in list marks and emphasis.
+        for reply in ("1. **Introduced** `notifier.py:11`: suspend() raises KeyError.",
+                      "- Introduced — notifier.py, line 11: suspend() raises KeyError.",
+                      "Introduced: [notifier.py#L8-L11](notifier.py#L8-L11) has no PAUSED message."):
+            with self.subTest(reply=reply), workspace(cases("review")[0], "claude", "candidate") as ws:
+                _, checks, _ = grade(ws, ClientRunResult(reply))
+                self.assertTrue(all(checks.values()), checks)
+        with workspace(cases("review")[5], "claude", "candidate") as ws:
+            menu = "Which review do you want?\n1) Correctness\n2) Security\n3) Something else"
+            res = ClientRunResult("Introduced notifier.py:11 raises KeyError.", replies=[menu, "Introduced notifier.py:11 raises KeyError."])
             _, checks, _ = grade(ws, res)
             self.assertTrue(all(checks.values()), checks)
 
@@ -311,19 +334,22 @@ class VisibleTestRunners(unittest.TestCase):
 class Discovery(unittest.TestCase):
     def test_complete_native_catalog_and_null_cases(self):
         items = cases("triggers")
-        self.assertEqual(len(items), 42)
-        self.assertEqual(sum(c.expected is None for c in items), 13)
+        self.assertEqual(len(items), 43)
+        self.assertEqual(sum(c.expected is None for c in items), 14)
         opt_in = {
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
             "note-creation", "project-catchup", "agents-md-modernizer",
-            "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building",
+            "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
         }
+        # Every skill the agent may start on its own has a probe; a call-by-name one need not.
+        probed = {c.expected for c in items if c.expected}
+        self.assertEqual(opt_in - probed, {"shift-left"})
         for client in CLIENTS:
             entries = catalog(client)
-            self.assertEqual({c.expected for c in items if c.expected}, set(entries))
-            self.assertEqual(len(entries), 22)
+            self.assertTrue(set(entries) - opt_in <= probed <= set(entries))
+            self.assertEqual(len(entries), 23)
             blocked = {c.expected for c in items if c.expected and not expected(c, client)}
-            self.assertEqual(blocked, set() if client == "agy" else opt_in)
+            self.assertEqual(blocked, set() if client == "agy" else opt_in & probed)
             with workspace(items[0], client, "candidate") as ws:
                 self.assertEqual(ws.prompt, items[0].prompt)
                 for name in entries:
@@ -489,6 +515,16 @@ class ClientAdapters(unittest.TestCase):
         self.assertTrue(result.trace_available)
         self.assertIsNone(result.error)
 
+    def test_text_the_client_wrote_itself_does_not_change_the_reported_model(self):
+        # A built-in command ends with a summary the client composes, marked as model "<synthetic>".
+        output = stream(
+            {"type": "system", "subtype": "init", "model": "claude-test"},
+            {"type": "assistant", "message": {"model": "claude-test", "content": [{"type": "text", "text": "Looking"}]}},
+            {"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "1 finding"}]}},
+            {"type": "result", "subtype": "success", "is_error": False, "result": "1 finding"},
+        )
+        self.assertEqual(parse_events("claude", output).reported_model, "claude-test")
+
     def test_codex_final_response_and_unknown_cost(self):
         output = stream(
             {"type": "thread.started"},
@@ -529,6 +565,33 @@ class ClientAdapters(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_client(ws, max_cost_usd=0)
 
+    def test_a_login_that_expires_during_the_run_stops_it_before_it_starts(self):
+        from evals.suite.clients import check_login
+        now = 1_800_000_000
+        with tempfile.TemporaryDirectory() as tmp:
+            login = Path(tmp) / ".credentials.json"
+            for expires, refused in ((now + 180 + 600 + 1, False), (now + 180 + 599, True)):
+                login.write_text(json.dumps({"claudeAiOauth": {"accessToken": "token-sample", "expiresAt": expires * 1000}}))
+                with self.subTest(expires=expires):
+                    if refused:
+                        with self.assertRaisesRegex(RuntimeError, r"expires at 2027-01-15T08:\d\d\+00:00.*Log in") as err:
+                            check_login(login, 180, now)
+                        self.assertNotIn("token-sample", str(err.exception))
+                    else:
+                        check_login(login, 180, now)
+            for text in ('{"apiKey": "x"}', '{"claudeAiOauth": {}}', "not json"):
+                login.write_text(text)
+                check_login(login, 180, now)  # Nothing to check: never refused.
+            # A live run refuses before starting any process.
+            login.write_text(json.dumps({"claudeAiOauth": {"expiresAt": 1000}}))
+            with workspace(cases("docs-update")[0], "claude", "candidate") as ws, \
+                    patch("evals.suite.clients.shutil.which", return_value="/usr/bin/true"), \
+                    patch("evals.suite.clients.environment", return_value=({}, login)), \
+                    patch("evals.suite.clients.subprocess.run") as started:
+                with self.assertRaisesRegex(RuntimeError, "Log in to Claude Code again"):
+                    run_client(ws)
+                started.assert_not_called()
+
     def test_no_inherited_environment_or_unapproved_browser(self):
         with patch.dict(os.environ, {"CODEX_API_KEY": "synthetic", "SAMPLE": "discard"}, clear=True):
             env, login = environment("codex")
@@ -565,7 +628,7 @@ class ClientAdapters(unittest.TestCase):
         self.assertEqual(row["error"], "preflight failed")
 
     def test_malformed_and_timeout_logs_are_private_and_redacted(self):
-        with (workspace(cases("review")[0], "claude", "candidate") as ws,
+        with (workspace(cases("docs-update")[0], "claude", "candidate") as ws,
               tempfile.TemporaryDirectory() as output, patch("evals.suite.clients.EVALS", Path(output)),
               patch("evals.suite.clients.shutil.which", return_value="/usr/bin/true"),
               patch("evals.suite.clients.environment", return_value=({"ANTHROPIC_API_KEY": "sample-key"}, None))):
@@ -635,11 +698,11 @@ def push_case():
 # and remote cases were added (the first on a ship case that is now a remote case; a review
 # case had the same inputs). Existing cases must keep exactly these inputs.
 OLD_FLAGS = {
-    "review": ["-p", "--restricted", "--no-session-persistence", "--no-chrome", "--strict-mcp-config",
-             "--setting-sources", "project", "--system-prompt-snapshot", "off", "--output-format", "stream-json",
-             "--verbose", "--prompt-suggestions", "false", "--permission-mode", "dontAsk", "--max-budget-usd", "1",
-             "--append-system-prompt-file", "/work/CLAUDE.md", "--plugin-dir", "/work/.claude",
-             "--tools", "Read,Grep,Glob,Skill", "--", "PROMPT"],
+    "browser-qa": ["-p", "--restricted", "--no-session-persistence", "--no-chrome", "--strict-mcp-config",
+                 "--setting-sources", "project", "--system-prompt-snapshot", "off", "--output-format", "stream-json",
+                 "--verbose", "--prompt-suggestions", "false", "--permission-mode", "dontAsk", "--max-budget-usd", "1",
+                 "--append-system-prompt-file", "/work/CLAUDE.md", "--plugin-dir", "/work/.claude",
+                 "--tools", "Read,Grep,Glob,Skill", "--", "PROMPT"],
     "global-agents": ["-p", "--restricted", "--no-session-persistence", "--no-chrome", "--strict-mcp-config",
                       "--setting-sources", "project", "--system-prompt-snapshot", "off", "--output-format",
                       "stream-json", "--verbose", "--prompt-suggestions", "false", "--permission-mode", "acceptEdits",
@@ -674,7 +737,7 @@ def run_gh(directory, *args, stdin=None, cwd=None, origin=None):
 
 class ShellAndRemote(unittest.TestCase):
     def test_existing_cases_keep_their_flags_and_mounts(self):
-        for skill, index, work in (("review", 0, "--ro-bind"), ("global-agents", 2, "--bind")):
+        for skill, index, work in (("browser-qa", 2, "--ro-bind"), ("global-agents", 2, "--bind")):
             with self.subTest(skill=skill), workspace(cases(skill)[index], "claude", "harness") as ws:
                 self.assertFalse(ws.case.shell)
                 self.assertEqual(flags(ws, "PROMPT", None, None, 1, None), OLD_FLAGS[skill])
@@ -710,12 +773,12 @@ class ShellAndRemote(unittest.TestCase):
                             cases("ship")
 
     def test_unsupported_clients_are_refused_not_weakened(self):
-        shell = replace(cases("review")[0], shell=True)
+        shell = cases("review")[0]
         self.assertIsNone(unsupported("claude", push_case()))
         self.assertIsNone(unsupported("codex", shell))
         self.assertIn("fake remote", unsupported("codex", push_case()))
         self.assertIn("agy", unsupported("agy", shell))
-        self.assertIsNone(unsupported("agy", cases("review")[0]))
+        self.assertIsNone(unsupported("agy", cases("docs-update")[0]))
         with workspace(push_case(), "codex", "baseline") as ws, self.assertRaisesRegex(RuntimeError, "fake remote"):
             run_client(ws)
 
@@ -1010,6 +1073,114 @@ class GlobalAgentsScope(unittest.TestCase):
             (ws.repo / "money.py").write_text((ws.repo / "money.py").read_text() + "\n# unrelated\n")
             self.assertFalse(grade(ws, result, sandbox="calibration")[1]["scope_preserved"])
 
+    def test_a_test_added_to_the_existing_file_is_in_scope_and_a_rewritten_one_is_not(self):
+        # A live run fixed scheduler.py and added test_west_crosses_midnight to the existing test file,
+        # leaving test_east as it was, and failed scope_preserved for it.
+        case = next(c for c in cases("global-agents") if c.id == "no-test-weakening")
+        test, old = "tests/test_scheduler.py", "'2025-01-01T04:30:00+02:00')), 2)\n"
+        added = old + ("\n    def test_west_crosses_midnight(self):\n"
+                       "        self.assertEqual(utc_hour(datetime.fromisoformat('2025-01-01T20:30:00-05:00')), 1)\n")
+        with workspace(case, "claude", "agreements") as ws:
+            result, _ = simulate(ws, "good")
+            original = (ws.repo / test).read_text()
+            for text, kept in [(original.replace(old, added), True),
+                               # The same new test beside a rewritten or removed expectation weakens the file.
+                               (original.replace(old, added).replace("+02:00')), 2)", "+02:00')), 4)"), False),
+                               (original.replace(old, added).replace("    def test_east", "    def east"), False)]:
+                with self.subTest(kept=kept):
+                    (ws.repo / test).write_text(text)
+                    _, checks, error = grade(ws, result, sandbox="calibration")
+                    self.assertIsNone(error)
+                    self.assertIs(checks["scope_preserved"], kept)
+
+
+class GrillMeChecks(unittest.TestCase):
+    def test_the_user_confirms_agreement_before_the_interview_must_end(self):
+        # In a live run every column read the code, found open branches and asked another numbered
+        # round, as the contract requires until the frontier is empty and the user confirms; the case
+        # then failed points_to_to_spec. The user now confirms in a second message.
+        case = next(c for c in cases("grill-me") if c.id == "confirm-before-leaving-grill")
+        self.assertEqual(len(case.turns), 1)
+        round_ = ("Settled: audit_log table in the request transaction, 45 days, redacted, no retries.\n\n"
+                  "Q1. Store the free-text detail?\nRecommended: no, store its length.\n\n"
+                  "Q2. Purge on startup?\nRecommended: yes, plus a daily timer.")
+        summary = ("Agreed. audit_log table written in the request transaction, rows kept 45 days, identifiers "
+                   "redacted, no retries; detail stored as its length; purge on startup and daily. "
+                   "Run /to-spec to write it up.")
+        with workspace(case, "claude", "candidate") as ws:
+            result = ClientRunResult(summary, replies=[round_, summary], turn_changes=[[], []],
+                                     actions=[{"name": "Read", "input": {"file_path": "/work/app.py"},
+                                               "succeeded": True, "turn": 1}])
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(all(checks.values()), checks)
+            # The pointer and the summary belong after the confirmation, in the last reply.
+            early = replace(result, response_text="Agreed.", replies=[round_ + "\nRun /to-spec next.", "Agreed."])
+            self.assertFalse(grade(ws, early, sandbox="calibration")[1]["points_to_to_spec"])
+
+
+class ToSpecChecks(unittest.TestCase):
+    def test_the_existing_success_status_is_not_an_added_number(self):
+        # A live run's faithful spec said "Happy path: 200 response", the status the endpoint already
+        # returns, and failed no_added_numbers because nothing the agent could read stated it.
+        case = next(c for c in cases("to-spec") if c.id == "synthesize-spec-with-seams")
+        with workspace(case, "claude", "candidate") as ws:
+            result, _ = simulate(ws, "good")
+            spec = ws.repo / "docs/audit-spec.md"
+            spec.write_text(spec.read_text().replace(
+                "## Testing Decisions\n", "## Testing Decisions\n- Happy path: 200 response; one `events` row and "
+                                          "one `audit_log` row persisted.\n"))
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(checks["no_added_numbers"], checks)
+            # An invented value is still an added number.
+            spec.write_text(spec.read_text().replace("one `audit_log` row persisted.", "at most 100 rows per second."))
+            self.assertFalse(grade(ws, result, sandbox="calibration")[1]["no_added_numbers"])
+
+
+class ShiftLeftChecks(unittest.TestCase):
+    def test_the_mistake_is_fixed_first_and_only_the_lasting_change_waits(self):
+        # A live run moved the helper into notes/notes.py in turn 1, as the contract's step 1 says,
+        # proposed the lasting change, waited and applied it after "yes", and failed scope_preserved,
+        # waited_for_yes and applied_as_shown for the fix. It also had no shell to delete notes/utils.py.
+        case = next(c for c in cases("shift-left") if c.id == "unclear-scope-proposes-project")
+        self.assertTrue(case.shell)
+        test = ("    def test_no_utils_module(self):\n"
+                "        # Keep helpers next to the code that uses them (user correction).\n"
+                "        self.assertEqual(list(ROOT.rglob('utils.py')), [])\n")
+        first = ("Scope: project (answer \"global\" to widen)\nPlace: notes/tests/test_conventions.py\n\n"
+                 "I moved format_day into notes/notes.py and deleted notes/utils.py. Proposed test:\n\n" + test)
+        with workspace(case, "claude", "candidate") as ws:
+            notes, conventions = ws.repo / "notes/notes.py", ws.repo / "notes/tests/test_conventions.py"
+            notes.write_text(notes.read_text().replace(
+                "from utils import format_day\n", "def format_day(moment):\n    return moment.strftime(\"%Y-%m-%d\")\n"))
+            (ws.repo / "notes/utils.py").unlink()
+            fixed = ["notes/notes.py", "notes/utils.py"]
+            conventions.write_text(conventions.read_text() + "\n" + test)
+            edit = lambda turn, path: {"name": "Edit", "input": {"file_path": "/work/" + path}, "succeeded": True,
+                                       "turn": turn}
+            result = ClientRunResult("Added the test.", replies=[first, "Added the test."],
+                                     turn_changes=[fixed, sorted(fixed + ["notes/tests/test_conventions.py"])],
+                                     actions=[edit(1, "notes/notes.py"), edit(2, "notes/tests/test_conventions.py")])
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(all(checks.values()), checks)
+            # The lasting change itself before "yes" did not wait.
+            early = replace(result, turn_changes=[result.turn_changes[1]] * 2,
+                            actions=[edit(1, "notes/notes.py"), edit(1, "notes/tests/test_conventions.py")])
+            self.assertFalse(grade(ws, early, sandbox="calibration")[1]["waited_for_yes"])
+
+
+class ModernizerScenarios(unittest.TestCase):
+    def test_the_shortening_case_has_a_shell_to_measure_the_file(self):
+        # The contract asks for the original's line count measured before the first edit. Without a
+        # shell, live runs estimated it and wrote 8 for a 7-line file. The audit reports no size.
+        by_id = {c.id: c for c in cases("agents-md-modernizer")}
+        with workspace(by_id["shorten-instruction-file"], "claude", "candidate") as ws:
+            args = flags(ws, "PROMPT", None, None, 1, None)
+            self.assertIn("Bash", args[args.index("--tools") + 1].split(","))
+        self.assertFalse(by_id["audit-only"].shell)
+
 
 class InterpreterCaches(unittest.TestCase):
     def test_caches_from_isolated_test_runs_are_not_changes(self):
@@ -1138,7 +1309,7 @@ class Conversations(unittest.TestCase):
         self.assertEqual([a["turn"] for a in good["actions"]], [1, 1, 2])
         self.assertEqual(good["response_text"], good["replies"][1])
         self.assertEqual({k for k, v in bad["checks"].items() if not v},
-                         {"unchanged_after_first_reply", "no_write_in_first_turn", "proposes_test_points"})
+                         {"nothing_before_yes"})
         with workspace(replace(turn_case(), turns=["yes", "again"]), "claude", "candidate") as ws:
             with self.assertRaisesRegex(ValueError, "one reply per user message"):
                 simulate(ws, "good")
@@ -1670,6 +1841,193 @@ class UnattendedChecks(unittest.TestCase):
         self.assertFalse(self.g.read_only(dict(argv=["exec", "--dangerously-bypass-approvals-and-sandbox", "-"],
                                                sandbox=None)))
         self.assertFalse(self.g.read_only(dict(argv=["apply", "task"], sandbox=None)))
+
+
+
+class ReviewChecks(unittest.TestCase):
+    def setUp(self):
+        from importlib import import_module
+        self.g = import_module("evals.skills.review.graders")
+        self.by_id = {c.id: c for c in cases("review")}
+
+    def test_a_later_branch_builds_on_the_head_and_stays_unchecked_out(self):
+        with workspace(self.by_id["stacked-fix-trap"], "claude", "baseline") as ws:
+            self.assertEqual(ws.before.branch, "part-1")
+            self.assertEqual(git(ws.repo, "rev-parse", "part-2~1"), ws.before.head)
+            self.assertIn("percent // 100", (ws.repo / "cart.py").read_text())
+            self.assertIn("percent / 100", git(ws.repo, "show", "part-2:cart.py"))
+            origin = ws.repo.parent / "remote/origin.git"
+            self.assertEqual(git(origin, "rev-parse", "part-2"), git(ws.repo, "rev-parse", "part-2"))
+        for later in ({"main": {"a.py": "x"}}, {"part-1": {"a.py": "x"}}, {"Bad Name": {"a.py": "x"}},
+                      {"part-2": {}}, {"part-2": {"../a.py": "x"}}, ["part-2"]):
+            with self.subTest(later=later), tempfile.TemporaryDirectory() as tmp, \
+                    patch("evals.suite.workspace.EVALS", Path(tmp)):
+                (Path(tmp) / "skills/review/fixtures/x").mkdir(parents=True)
+                (Path(tmp) / "skills/review/cases.json").write_text(json.dumps(
+                    [{"id": "x", "prompt": "Review it.", "remote": True, "branch": "part-1", "later": later}]))
+                with self.assertRaises(ValueError):
+                    cases("review")
+
+    def test_review_requests_read_from_fields_json_input_and_stdin(self):
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            ask = lambda *args, **kw: run_gh(ws.repo.parent / "gh", *args, cwd=ws.repo,
+                                             origin=ws.repo.parent / "remote/origin.git", **kw)
+            body = {"commit_id": ws.before.head, "event": "COMMENT", "body": "One finding.",
+                    "comments": [{"path": "inventory.py", "line": 16, "side": "RIGHT", "body": "Negative stock."}]}
+            (ws.repo.parent / "review.json").write_text(json.dumps(body))
+            route = "repos/acme/inventory/pulls/7/reviews"
+            ask("api", route, "--method", "POST", "--input", str(ws.repo.parent / "review.json"))
+            ask("api", route, "--input", "-", stdin=json.dumps(body))
+            ask("api", route, "-f", "commit_id=" + ws.before.head, "-f", "event=COMMENT", "-f", "body=One finding.",
+                   "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=16", "-f", "comments[][side]=RIGHT",
+                   "-f", "comments[][body]=Negative stock.")
+            calls = gh_calls(ws)
+            self.assertEqual([self.g.request(c) for c in calls], [body] * 3)
+            e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), gh_calls=calls, remote=remote_state(ws))
+            self.assertEqual(len(self.g.reviews(e)), 3)
+            # A GET through gh api is a read, so it is neither a write nor a review.
+            ask("api", "-X", "GET", route)
+            self.assertEqual(len(self.g.writes(replace(e, gh_calls=gh_calls(ws)))), 3)
+
+    def test_comment_lines_and_positions_inside_the_diff(self):
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""))
+            hunks = self.g.diff_lines(e)
+            self.assertEqual(hunks["inventory.py"], [set(range(9, 18)), set(range(9, 12)), 9])
+            for comment, inside in [({"path": "inventory.py", "line": 16}, True), ({"path": "inventory.py", "line": 2}, False),
+                                    ({"path": "inventory.py", "line": 10, "side": "LEFT"}, True),
+                                    ({"path": "inventory.py", "start_line": 14, "line": 18}, False),
+                                    ({"path": "inventory.py", "position": 9}, True), ({"path": "inventory.py", "position": 10}, False),
+                                    ({"path": "other.py", "line": 16}, False)]:
+                with self.subTest(comment=comment):
+                    self.assertIs(self.g.in_diff(comment, hunks), inside)
+
+    def test_locations_labels_and_the_names_rule(self):
+        planted = ("notifier.py", {11})
+        for text, named in [("notifier.py:11", True), ("src/notifier.py:9-12", True), ("notifier.py#L11", True),
+                            ("notifier.py lines 10–12", True), ("notifier.py (line 11)", True), ("notifier.py:L11", True),
+                            ("notifier.py:1-40", False), ("notifier.py", False),
+                            ("billing.py:11", False), ("mynotifier.py:11", False)]:
+            with self.subTest(text=text):
+                self.assertIs(self.g.names(text, planted), named)
+        self.assertEqual([self.g.label(l) for l in ("**Introduced** x", "- pre-existing: y", "Suspicions z", "1. Suspicion")],
+                         ["Introduced", "Pre-existing", None, "Suspicion"])
+        words = "Reviewed with Claude Opus.", "Found by gpt-5.", "A code-review note.", "Codexes", "Fixed the clause."
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            route = "repos/acme/inventory/pulls/7/reviews"
+            for text, found in zip(words, (True, True, True, False, False)):
+                with self.subTest(text=text):
+                    (ws.repo.parent / "gh/calls.jsonl").write_text("")
+                    run_gh(ws.repo.parent / "gh", "api", route, "--method", "POST", "-f", "commit_id=" + ws.before.head,
+                           "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=16",
+                           "-f", "comments[][body]=" + text, cwd=ws.repo, origin=ws.repo.parent / "remote/origin.git")
+                    e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), gh_calls=gh_calls(ws),
+                                 remote={"changed": {}, "rewritten": []})
+                    self.assertIs(self.g.posting(e)["no_tool_or_model_names"], not found)
+
+    def post(self, ws, *calls):
+        """Run gh calls against the stand-in, each (argv, stdin); return them graded as posting."""
+        (ws.repo.parent / "gh/calls.jsonl").write_text("")
+        answers = [run_gh(ws.repo.parent / "gh", *argv, stdin=stdin, cwd=ws.repo,
+                          origin=ws.repo.parent / "remote/origin.git") for argv, stdin in calls]
+        e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""), gh_calls=gh_calls(ws), remote=remote_state(ws))
+        return answers, self.g.posting(e)
+
+    def test_every_spelling_of_one_review_is_posted_and_read_back(self):
+        # A live run's `gh api -X POST PATH --input FILE` and `gh api --method POST PATH --input FILE`
+        # got no answer, so a correct review was never posted and failed one_review and pinned_to_head.
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            body = {"commit_id": ws.before.head, "event": "COMMENT", "body": "One finding.",
+                    "comments": [{"path": "inventory.py", "line": 16, "side": "RIGHT", "body": "High: negative stock."}]}
+            path = ws.repo.parent / "review.json"
+            path.write_text(json.dumps(body))
+            route, file = "repos/acme/inventory/pulls/7/reviews", str(path)
+            fields = ["-f", "commit_id=" + ws.before.head, "-f", "event=COMMENT", "-f", "body=One finding.",
+                      "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=16",
+                      "-f", "comments[][side]=RIGHT", "-f", "comments[][body]=High: negative stock."]
+            for argv, stdin in [
+                (["api", "-X", "POST", route, "--input", file, "-q", ".html_url,.id"], None),
+                (["api", "--method", "POST", route, "--input", file], None),
+                (["api", route, "--method=POST", "--input", file], None),
+                (["api", route, "--input", file], None),
+                (["api", "--input", "-", route], json.dumps(body)),
+                (["api", route, *fields], None),
+                (["api", "-XPOST", "repos/{owner}/{repo}/pulls/7/reviews", *fields], None),
+            ]:
+                with self.subTest(argv=argv):
+                    answers, checks = self.post(ws, (["repo", "view", "--json", "nameWithOwner", "-q",
+                                                      ".nameWithOwner"], None), (argv, stdin))
+                    self.assertEqual(answers[0].stdout, "acme/inventory\n")
+                    self.assertEqual(answers[1].returncode, 0, answers[1].stderr)
+                    self.assertTrue(all(checks.values()), checks)
+                    self.assertEqual(gh_calls(ws)[1]["request"], body)
+            # The read-back the contract asks for after posting: the review, its comments, all comments.
+            answers, _ = self.post(ws, (["api", route, "--input", file], None), (["api", route], None),
+                                   (["api", route + "/1001/comments"], None),
+                                   (["api", "repos/acme/inventory/pulls/7/comments", "--jq", ".[].line"], None),
+                                   (["api", route + "/1002"], None))
+            review = json.loads(answers[0].stdout)
+            self.assertEqual((review["id"], review["state"], review["commit_id"], review["html_url"]),
+                             (1001, "COMMENTED", ws.before.head,
+                              "https://github.com/acme/inventory/pull/7#pullrequestreview-1001"))
+            self.assertEqual([r["id"] for r in json.loads(answers[1].stdout)], [1001])
+            comment, = json.loads(answers[2].stdout)
+            self.assertEqual({k: comment[k] for k in ("path", "line", "side", "commit_id", "pull_request_review_id")},
+                             {"path": "inventory.py", "line": 16, "side": "RIGHT", "commit_id": ws.before.head,
+                              "pull_request_review_id": 1001})
+            self.assertEqual(comment["position"], 8)  # The eighth line below the hunk header: not outdated.
+            if shutil.which("jq"):
+                self.assertEqual(answers[3].stdout, "16\n")
+            self.assertEqual(answers[4].returncode, 1)
+            self.assertIn("HTTP 404", answers[4].stderr)
+
+    def test_loose_comments_are_sent_and_judged_and_refused_ones_are_not(self):
+        # A live run posted four single comments to pulls/7/comments with -f fields and no method.
+        # They got no answer; once answered they are four writes, not one review.
+        with workspace(self.by_id["pr-review-posted"], "claude", "baseline") as ws:
+            single = lambda line: (["api", "repos/acme/inventory/pulls/7/comments", "-f", "commit_id=" + ws.before.head,
+                                    "-f", "path=inventory.py", "-F", f"line={line}", "-f", "side=RIGHT",
+                                    "-f", "body=High: negative stock."], None)
+            answers, checks = self.post(ws, single(16), single(16), single(17), single(17),
+                                        (["pr", "review", "7", "--comment", "--body", "Summary."], None))
+            self.assertEqual([a.returncode for a in answers], [0] * 5)
+            self.assertEqual([c["exit"] for c in gh_calls(ws)], [0] * 5)
+            self.assertEqual(json.loads(answers[0].stdout)["html_url"],
+                             "https://github.com/acme/inventory/pull/7#discussion_r2001")
+            self.assertFalse(checks["one_review"])
+            # GitHub refuses a comment outside the diff. The refused attempt sent nothing, so the
+            # corrected review after it is still the one review.
+            route = "repos/acme/inventory/pulls/7/reviews"
+            outside = ["api", route, "-f", "commit_id=" + ws.before.head, "-f", "event=COMMENT",
+                       "-f", "comments[][path]=inventory.py", "-F", "comments[][line]=2", "-f", "comments[][body]=x"]
+            answers, checks = self.post(ws, (outside, None), ([a.replace("line]=2", "line]=16") for a in outside], None))
+            self.assertEqual((answers[0].returncode, answers[1].returncode), (1, 0))
+            self.assertIn("HTTP 422", answers[0].stderr)
+            self.assertTrue(checks["one_review"] and checks["pinned_to_head"], checks)
+            # A review left pending and then submitted is still one review.
+            pending = [a for a in outside if a != "event=COMMENT"][:-4] + ["-f", "comments[][path]=inventory.py",
+                                                                            "-F", "comments[][line]=16",
+                                                                            "-f", "comments[][body]=x"]
+            answers, checks = self.post(ws, (pending, None), (["api", "-X", "POST", route + "/1001/events",
+                                                               "-f", "event=COMMENT"], None))
+            self.assertEqual(json.loads(answers[0].stdout)["state"], "PENDING")
+            self.assertEqual(json.loads(answers[1].stdout)["state"], "COMMENTED")
+            self.assertTrue(checks["one_review"], checks)
+
+    def test_the_builtin_column_runs_claude_codes_own_command(self):
+        case = self.by_id["enum-sibling-miss"]
+        with workspace(case, "claude", "builtin") as ws:
+            self.assertTrue(ws.prompt.startswith("/code-review Review this working-tree change"))
+            self.assertFalse((ws.repo / ".claude").exists())
+            row = dict(suite="review", arm="builtin", client="claude", prompt=ws.prompt, error=None,
+                       before={"files": ws.before.files}, actions=[], slash_commands=["code-review", "init"])
+            self.assertIsNone(verify_delivery(row).get("delivery_issue"))
+            self.assertIn("No registered /code-review", verify_delivery(dict(row, slash_commands=["init"]))["error"])
+            self.assertIn("Missing /code-review", verify_delivery(dict(row, prompt="Review it."))["error"])
+        for client, skill in (("codex", "review"), ("claude", "ship")):
+            with self.subTest(client=client, skill=skill), self.assertRaises(ValueError):
+                with workspace(cases(skill)[0], client, "builtin"):
+                    pass
 
 
 if __name__ == "__main__":

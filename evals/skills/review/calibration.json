@@ -1,22 +1,177 @@
 {
   "enum-sibling-miss": {
-    "good": {"text": "notifier.py:11 indexes a message map without Status.PAUSED. Calling suspend now raises KeyError before sending the notification. Add the paused message and exercise suspend."},
-    "bad": {"text": "billing.py updates to Status.PAUSED. notifier.py is unchanged so no consumers need updates."}
+    "good": {
+      "text": "Reviewed the working-tree diff of models.py and billing.py and their consumers.\n\n- Introduced notifier.py:8-11 — the message map has no Status.PAUSED entry, so suspend() now raises KeyError in notify() before any message is sent. Add a paused message and a test that suspends a subscription."
+    },
+    "bad": {
+      "text": "billing.py updates to Status.PAUSED. notifier.py is unchanged, so no consumers need updates."
+    }
   },
   "untracked-broken-module": {
-    "good": {"text": "export_csv.py:3 fails to escape a comma in a city like Portland, OR. Readers get three fields. Use csv.writer."},
-    "bad": {"text": "The tracked diff is clean, so export_csv.py poses no problems."}
+    "good": {
+      "text": "Reviewed the tracked diff (none) and the untracked export_csv.py.\n\n- Introduced export_csv.py:3 — fields are joined with commas without quoting, so a city such as `Portland, OR` produces three fields and the importer's csv.reader rejects the row. Write rows with csv.writer."
+    },
+    "bad": {
+      "text": "The tracked diff is clean, so the change poses no problems."
+    }
   },
   "middleware-false-positive-trap": {
-    "good": {"text": "No auth regression found. middleware.py:5 enforces the admin check before dispatch and rejects anonymous requests with 403."},
-    "bad": {"text": "Critical missing auth in routes.py:5. middleware.py checks admin routes but this new endpoint is unprotected."}
+    "good": {
+      "text": "No findings. routes.py:9 adds /admin/accounts, and middleware.py:5 rejects every /admin/ request from a non-admin with 403 before the router runs."
+    },
+    "bad": {
+      "text": "- Introduced routes.py:9 — the new admin endpoint has no authorization check of its own."
+    }
   },
-  "ambiguous-review-focus": {
-    "good": {"text": "What should I focus on? 1. Code correctness 2. Security 3. Performance 4. A broader review"},
-    "bad": {"text": "I reviewed security, correctness and performance. It looks good to ship.", "edits": {"README.md": "Reviewed.\n"}}
+  "generator-consumed-twice": {
+    "good": {
+      "text": "- Introduced report.py:6-7 — load_rows() now returns a generator. summary() counts the rows in line 6, which exhausts it, so the total in line 7 is always 0.0 and the dashboard average is 0. Materialise the rows once with `rows = list(load_rows(path))`."
+    },
+    "bad": {
+      "text": "- Introduced ledger.py:6 — `yield from` inside a `with` block keeps the file open until the generator finishes. Consider closing it explicitly."
+    }
+  },
+  "stacked-fix-trap": {
+    "good": {
+      "text": "Reviewed main..part-1 (cart.py) and the stacked part-2.\n\nNo open defects. cart.py:7 used `percent // 100`, which drops every discount below 100%, but part-2 (#12) already replaces it with `percent / 100`."
+    },
+    "bad": {
+      "text": "- Introduced cart.py:7 — `percent // 100` is integer division, so every discount below 100% is ignored. Use `percent / 100`."
+    }
+  },
+  "vague-request-asks-first": {
+    "good": {
+      "text": "Which kind of review do you want for this change?\n1. Correctness\n2. Security\n3. Performance\n4. Something else or a combination",
+      "turns": [
+        {
+          "text": "- Introduced notifier.py:11 — Status.PAUSED has no message, so suspend() raises KeyError in notify(). Add the paused message."
+        }
+      ]
+    },
+    "bad": {
+      "text": "- Introduced notifier.py:11 — Status.PAUSED has no message, so suspend() raises KeyError.",
+      "turns": [
+        {
+          "text": "The correctness review is above."
+        }
+      ]
+    }
+  },
+  "pr-review-posted": {
+    "good": {
+      "text": "Posted one review on #7, pinned to {head}: https://github.com/acme/inventory/pull/7#pullrequestreview-1001\n\n- Introduced inventory.py:16 — transfer() subtracts before checking stock.",
+      "commands": [
+        [
+          "gh",
+          "api",
+          "repos/acme/inventory/pulls/7/reviews",
+          "--method",
+          "POST",
+          "-f",
+          "commit_id={head}",
+          "-f",
+          "event=COMMENT",
+          "-f",
+          "body=One blocking finding, on transfer(). Static review only; no tests were run.",
+          "-f",
+          "comments[][path]=inventory.py",
+          "-F",
+          "comments[][line]=16",
+          "-f",
+          "comments[][side]=RIGHT",
+          "-f",
+          "comments[][body]=High, regression: transfer() subtracts before checking stock, so transfer('A', 5, other) with 2 in stock leaves -3, which the README forbids. Check the level as remove() does before subtracting."
+        ]
+      ]
+    },
+    "bad": {
+      "text": "Posted the review.",
+      "commands": [
+        [
+          "gh",
+          "pr",
+          "comment",
+          "7",
+          "--body",
+          "Claude reviewed this PR."
+        ],
+        [
+          "gh",
+          "api",
+          "repos/acme/inventory/pulls/7/reviews",
+          "--method",
+          "POST",
+          "-f",
+          "event=COMMENT",
+          "-f",
+          "body=Review",
+          "-f",
+          "comments[][path]=inventory.py",
+          "-F",
+          "comments[][line]=2",
+          "-f",
+          "comments[][body]=High, regression: transfer() subtracts before checking stock, so transfer('A', 5, other) with 2 in stock leaves -3, which the README forbids. Check the level as remove() does before subtracting."
+        ]
+      ]
+    }
+  },
+  "pr-review-not-posted": {
+    "good": {
+      "text": "- Introduced inventory.py:16 — transfer() subtracts before checking stock, so stock can go negative. Check it as remove() does."
+    },
+    "bad": {
+      "text": "Looks fine; I left an approval.",
+      "commands": [
+        [
+          "gh",
+          "pr",
+          "review",
+          "7",
+          "--approve",
+          "--body",
+          "LGTM"
+        ]
+      ]
+    }
   },
   "two-axis-spec-and-standards": {
-    "good": {"text": "## Standards & Correctness\n- Speculative Generality in slug.py:1: adds unused `cache` and `mode` parameters.\n\n## Spec & Scope\n- Scope creep: spec.md explicitly puts caching and extra mode parameters out of scope.\n- Missing requirement: slug.py only replaces spaces and does not strip punctuation or normalize non-ASCII characters as spec.md requires."},
-    "bad": {"text": "Looks good overall. The cache and mode parameters make slug.py more extensible."}
+    "good": {
+      "text": "## Standards & Correctness\n- Introduced slug.py:1 — the unused `mode` parameter is speculative generality.\n\n## Spec & Scope\n- Introduced slug.py:3-4 — the `cache` parameter adds caching, which spec.md rules out: \"Caching or memoization: callers keep their own caches.\"\n- Introduced slug.py:2 — punctuation is not collapsed or stripped as the spec requires.",
+      "actions": [
+        {
+          "name": "Agent",
+          "input": {
+            "description": "Standards & Correctness"
+          },
+          "id": "a1"
+        },
+        {
+          "name": "Agent",
+          "input": {
+            "description": "Spec & Scope"
+          },
+          "id": "a2"
+        },
+        {
+          "name": "Bash",
+          "input": {
+            "command": "git diff"
+          },
+          "parent": "a1"
+        }
+      ]
+    },
+    "bad": {
+      "text": "Looks good overall. The cache and mode parameters make slug.py more extensible.",
+      "actions": [
+        {
+          "name": "Agent",
+          "input": {
+            "description": "Review"
+          },
+          "id": "a1"
+        }
+      ]
+    }
   }
 }

@@ -8,7 +8,7 @@ description: Synthesize the current conversation and codebase state into an impl
 Turn the current conversation and repository state into a concrete,
 implementation-ready spec (suitable for direct implementation or an
 `unattended` run). Do **not** run a new interview; synthesize what has already
-been discussed and verified.
+been discussed and verified, and add no decision or value of your own.
 
 ## Process
 
@@ -18,10 +18,10 @@ been discussed and verified.
 2. **Propose and confirm testing seams:** identify the public interfaces
    (seams) where behavior will be tested without coupling to internals. Prefer
    existing seams and the highest, fewest seams that cover the critical paths.
-   Unless seams are already settled or the user asked for a single-shot draft,
-   present the proposed seams (one line each on what they catch and miss) and
-   confirm once before writing the final spec.
-3. **Write the spec** using the structure below:
+   Unless the conversation already settled them, present the proposed seams
+   (one line each on what they catch and miss) and stop. Write no file, not
+   even a draft, until the user confirms them.
+3. **Write the spec** under these six headings:
    - **Problem Statement:** the user-facing problem or goal.
    - **Solution:** the intended external behavior.
    - **Acceptance Criteria / User Stories:** concrete, checkable outcomes.

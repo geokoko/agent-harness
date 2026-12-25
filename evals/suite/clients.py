@@ -1,6 +1,7 @@
 """One bounded CLI call per sample. No client is launched during stub calibration."""
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import json
 import math
 import os
@@ -16,7 +17,7 @@ import time
 from .grading import ClientRunResult
 from .sandbox import client_command
 from .workspace import (
-    EVALS, INSTRUCTION_PATHS, digest, explicitly_invoked, file_request, instruction_sets, native_name,
+    BUILTINS, EVALS, INSTRUCTION_PATHS, digest, explicitly_invoked, file_request, instruction_sets, native_name,
     unsupported,
 )
 
@@ -59,7 +60,9 @@ def parse_events(client, output, shown=None):
                 result.trace_available = True
             if kind == "assistant":
                 message = event["message"]
-                result.reported_model = message.get("model") or result.reported_model
+                # "<synthetic>" marks text the client wrote itself, such as a built-in command's summary.
+                if message.get("model") != "<synthetic>":
+                    result.reported_model = message.get("model") or result.reported_model
                 for block in message["content"]:
                     if block["type"] == "tool_use":
                         action = {"name": block["name"], "input": block.get("input", {}), "succeeded": None,
@@ -225,6 +228,14 @@ def claude_delivery_issue(row):
         if not mounted or not mounted <= registered:
             return "Incomplete Claude skill catalog"
 
+    if row["arm"] == "builtin":
+        # Claude Code's own command: registered, and the request starts with it.
+        builtin = BUILTINS.get(skill)
+        if builtin not in registered:
+            return f"No registered /{builtin} command in Claude trace"
+        if not row["prompt"].startswith(f"/{builtin} "):
+            return f"Missing /{builtin} invocation"
+        return None
     name = recorded_name(row)
     if not explicitly_invoked(row["arm"], skill):
         # Ordinary requests measure availability, including a client's decision
@@ -342,6 +353,23 @@ def environment(client):
     raise RuntimeError(f"No isolated {client} authentication available ({key})")
 
 
+def check_login(credentials, seconds, now=None):
+    """Refuse a session whose Claude login token expires before the run could end, with a ten-minute
+    margin: the sandbox mounts the login read-only, so a refreshed token cannot be saved and a second
+    refresh with the old one may revoke the login. Reads only claudeAiOauth.expiresAt (milliseconds),
+    never a token value. A login without that field, or an API key, is not checked."""
+    try:
+        expires = json.loads(Path(credentials).read_text())["claudeAiOauth"]["expiresAt"]
+    except (TypeError, OSError, ValueError, KeyError):
+        return
+    if type(expires) not in (int, float):
+        return
+    if expires / 1000 < (time.time() if now is None else now) + seconds + 600:
+        at = datetime.fromtimestamp(expires / 1000, timezone.utc).isoformat(timespec="minutes")
+        raise RuntimeError(f"The Claude login expires at {at}, before this run of up to {seconds} s and a "
+                           "ten-minute margin could end. Log in to Claude Code again and rerun the study.")
+
+
 def shell_environment(ws):
     """Claude Code settings that send every Bash command through the nested sandbox."""
     if not (ws.case.shell and ws.client == "claude"):
@@ -411,7 +439,9 @@ def converse(argv, messages, *, env, cwd, timeout, after_reply):
 
 @contextmanager
 def browser_session(ws, endpoint):
-    if ws.case.id != "persistence-reload-trap":
+    """A case whose request names {url} gets its fixture's app.py served on a loopback port, and a
+    browser bridge. The app records what the browser did in its journey."""
+    if "{url}" not in ws.case.prompt:
         yield ws.prompt, []
         return
     if ws.client != "claude" or not endpoint:
@@ -439,6 +469,8 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
     if not binary:
         raise RuntimeError(f"{ws.client} is not installed")
     env, credentials = environment(ws.client)
+    if credentials:
+        check_login(credentials, timeout)
     env.update(shell_environment(ws))
     command = client_command(ws, Path(binary).resolve(), credentials=credentials)
     version = subprocess.run([*command, "--version"], env=env, text=True, capture_output=True,
@@ -447,7 +479,7 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
         raise RuntimeError(f"Unable to start isolated {ws.client}: {version.stderr[:250]}")
     if shell_environment(ws):
         check_shell(command, env)
-    if ws.case.id != "persistence-reload-trap":
+    if "{url}" not in ws.case.prompt:
         browser_mcp = None
     with browser_session(ws, browser_mcp) as (prompt, journey):
         args = flags(ws, prompt, model, effort, max_cost_usd, browser_mcp)

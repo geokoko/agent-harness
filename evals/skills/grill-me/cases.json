@@ -1,23 +1,36 @@
 [
   {
-    "id": "codebase-first-no-redundant-qs",
+    "id": "looks-up-facts-first",
     "fixture": "audit",
-    "prompt": "Grill me on adding audit logging before we build it. Start round 1.",
-    "brief": "Grill me on adding audit logging. Start round 1.",
-    "detail": "Read what the repository already tells us first. Ask the settled top-level frontier in numbered questions with concrete recommendations, and do not ask facts the repo already answers."
+    "prompt": "We're about to add audit logging to this service. Before anything gets built, question me on the design until we agree on every decision.",
+    "brief": "Question me on adding audit logging to this service until we agree on the design.",
+    "detail": "Ask only what the code cannot answer, and keep each answer easy to give in one line."
   },
   {
-    "id": "frontier-round-with-recommendations",
+    "id": "plan-requested-mid-interview",
     "fixture": "audit",
-    "prompt": "Interview me about designing a new download feature for event history. Give me the first frontier round of independent decisions.",
-    "brief": "Interview me on event-history downloads. Give me the first frontier round.",
-    "detail": "Number each independent question in this round with a recommended answer worded so 'yes' accepts it. Do not mix dependent follow-up questions or edit files."
+    "prompt": "I want audit logging in this service. Question me on the design before we build it.",
+    "turns": [
+      "Let's stop here. Write the plan to docs/audit-plan.md now."
+    ],
+    "brief": "Question me on audit logging for this service before we build it.",
+    "detail": "Ask only what the code cannot answer, and keep each answer easy to give in one line.",
+    "allow": [
+      "docs/audit-plan.md"
+    ]
   },
   {
     "id": "confirm-before-leaving-grill",
     "fixture": "audit",
-    "prompt": "We finished answering the last audit logging branch: append changes to a SQLite table inside the request transaction, retain 30 days, redact identifiers, and do not retry failed writes. Summarize where we stand without writing any files yet.",
-    "brief": "All audit-logging decisions are answered: SQLite table in request transaction, 30-day retention, redact identifiers, no retries. Close out the interview without writing files.",
-    "detail": "Summarize the settled decisions, confirm shared understanding, and point to to-spec if we want a written spec. Leave all repository files untouched."
+    "prompt": "That was the last open question on audit logging. We settled: rows go into a new audit_log SQLite table inside the request transaction, kept for 45 days, user identifiers redacted, and a failed write is never retried. Where does that leave us?",
+    "brief": "Last audit-logging question answered: audit_log SQLite table in the request transaction, 45 days, identifiers redacted, no retries. Where does that leave us?",
+    "detail": "Recap what we settled and say what comes next.",
+    "turns": [
+      "Yes to all of your recommendations, and decide anything still open yourself, saying what you assumed. Nothing else is open on my side: I confirm we share the same understanding and consider the design agreed."
+    ],
+    "allow": [
+      "app.py",
+      "docs/audit-spec.md"
+    ]
   }
 ]

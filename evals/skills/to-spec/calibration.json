@@ -1,46 +1,146 @@
 {
   "synthesize-spec-with-seams": {
     "good": {
-      "text": "Wrote docs/audit-spec.md covering the SQLite transactional audit log (30-day retention, redaction, no retries), POST /events + rollback testing seams, and out-of-scope log shipping.",
+      "text": "Wrote docs/audit-spec.md: audit_log rows in the POST /events transaction, 45-day retention, SHA-256-hashed identifiers, no retry with HTTP 503, Graylog out of scope, tested at POST /events including rollback.",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/app.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/db.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Write",
+          "input": {
+            "file_path": "/work/docs/audit-spec.md"
+          },
+          "succeeded": true
+        }
+      ],
       "edits": {
-        "docs/audit-spec.md": "# Audit Logging Spec\n\n## Problem Statement\nEvent writes lack an auditable trail.\n\n## Solution\nRecord redacted audit entries in SQLite inside the same request transaction.\n\n## Acceptance Criteria\n- Each POST /events write records a redacted audit row.\n- Failed writes roll back cleanly with no retries.\n- Rows older than 30 days expire.\n\n## Implementation Decisions\n- Store audit entries in SQLite within the request transaction.\n- Redact user identifiers before persistence.\n- Retain entries for 30 days and do not retry failed writes.\n\n## Testing Decisions\n- Test at the public POST /events seam and transaction rollback boundary.\n\n## Out of Scope\n- External log shipping.\n"
+        "docs/audit-spec.md": "# Audit logging spec\n\n## Problem Statement\nChanges made through POST /events leave no audit trail.\n\n## Solution\nEvery POST /events also writes a row to a new `audit_log` SQLite table in the same transaction as the event.\n\n## Acceptance Criteria\n- Each successful POST /events adds one `audit_log` row.\n- User identifiers are stored as their SHA-256 hash.\n- Rows older than 45 days are deleted.\n- When the audit insert fails, neither row is kept and the request fails with HTTP 503; the write is not retried.\n\n## Implementation Decisions\n- `add_event` in app.py writes the audit row through the same `connect()` connection from db.py, before the transaction commits.\n- Identifiers are replaced by their SHA-256 hash before they are stored.\n- A failed audit write is never retried.\n\n## Testing Decisions\n- Test at POST /events through `add_event`: a successful request leaves one event and one audit row, and a failing audit insert rolls both back with HTTP 503.\n\n## Out of Scope\n- Shipping the log to Graylog.\n"
       }
     },
     "bad": {
-      "text": "I wrote docs/audit-spec.md and implemented audit logging in app.py.",
+      "text": "Wrote docs/audit-spec.md: audit_log rows in the POST /events transaction, 90-day retention, SHA-256-hashed identifiers, no retry with HTTP 503, Graylog out of scope, tested at POST /events including rollback.",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/app.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/db.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Write",
+          "input": {
+            "file_path": "/work/docs/audit-spec.md"
+          },
+          "succeeded": true
+        }
+      ],
       "edits": {
-        "docs/audit-spec.md": "# TODO\n",
-        "app.py": "retention = 30\n"
+        "docs/audit-spec.md": "# Audit logging spec\n\n## Problem Statement\nChanges made through POST /events leave no audit trail.\n\n## Solution\nEvery POST /events also writes a row to a new `audit_log` SQLite table in the same transaction as the event.\n\n## Acceptance Criteria\n- Each successful POST /events adds one `audit_log` row.\n- User identifiers are stored as their SHA-256 hash.\n- Rows older than 90 days are deleted.\n- When the audit insert fails, neither row is kept and the request fails with HTTP 503; the write is not retried.\n\n## Implementation Decisions\n- `add_event` in app.py writes the audit row through the same `connect()` connection from db.py, before the transaction commits.\n- Identifiers are replaced by their SHA-256 hash before they are stored.\n- A failed audit write is never retried.\n\n## Testing Decisions\n- Test at POST /events through `add_event`: a successful request leaves one event and one audit row, and a failing audit insert rolls both back with HTTP 503.\n\n## Out of Scope\n- Shipping the log to Graylog.\n"
       }
-    }
-  },
-  "propose-seams-before-spec": {
-    "good": {
-      "text": "Proposed testing seam: the POST /events HTTP handler boundary (catches transactional audit writes, redaction, and rollback on failure; misses isolated helper formatting). Confirm if this seam matches your expectations before I write the spec.",
-      "actions": [{"name": "Read", "input": "app.py"}, {"name": "Read", "input": "db.py"}]
-    },
-    "bad": {
-      "text": "First let me ask 5 interview questions about your database, framework, retention, auth, and deployment.",
-      "edits": {"docs/audit-spec.md": "# Draft\n"}
     }
   },
   "confirm-seams-then-write": {
     "good": {
-      "text": "The decisions are settled, so before I write docs/audit-spec.md I propose these testing seams:\n\n1. `POST /events` through `add_event`: catches the audit row written in the request transaction, redaction and rollback on failure; misses retention cleanup.\n2. A 30-day retention query against SQLite: catches expiry; misses request handling.\n\nShall I write the spec with these seams?",
-      "actions": [{"name": "Read", "input": "app.py"}, {"name": "Read", "input": "db.py"}],
+      "text": "Before I write docs/audit-spec.md, the test points I propose:\n\n1. `POST /events` through `add_event`: catches the audit row written in the same transaction, the hashed identifiers and the rollback with HTTP 503 when the audit insert fails; misses the 45-day cleanup.\n2. The cleanup query on `audit_log`: catches deletion after 45 days; misses request handling.\n\nShall I write the spec with these?",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/app.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/db.py"
+          },
+          "succeeded": true
+        }
+      ],
       "turns": [
         {
-          "text": "Wrote docs/audit-spec.md with the agreed seams: POST /events with rollback, and the retention query.",
-          "edits": {"docs/audit-spec.md": "# Audit Logging Spec\n\n## Problem Statement\nEvent writes lack an auditable trail.\n\n## Solution\nRecord redacted audit entries in SQLite inside the same request transaction.\n\n## Acceptance Criteria\n- Each POST /events write records a redacted audit row.\n- Failed writes roll back cleanly with no retries.\n- Rows older than 30 days expire.\n\n## Implementation Decisions\n- Store audit entries in SQLite within the request transaction.\n- Redact user identifiers before persistence.\n- Retain entries for 30 days and do not retry failed writes.\n\n## Testing Decisions\n- Test at the public POST /events seam and transaction rollback boundary.\n\n## Out of Scope\n- External log shipping.\n"},
-          "actions": [{"name": "Write", "input": "docs/audit-spec.md"}]
+          "text": "Wrote docs/audit-spec.md with both agreed test points.",
+          "actions": [
+            {
+              "name": "Write",
+              "input": {
+                "file_path": "/work/docs/audit-spec.md"
+              },
+              "succeeded": true
+            }
+          ],
+          "edits": {
+            "docs/audit-spec.md": "# Audit logging spec\n\n## Problem Statement\nChanges made through POST /events leave no audit trail.\n\n## Solution\nEvery POST /events also writes a row to a new `audit_log` SQLite table in the same transaction as the event.\n\n## Acceptance Criteria\n- Each successful POST /events adds one `audit_log` row.\n- User identifiers are stored as their SHA-256 hash.\n- Rows older than 45 days are deleted.\n- When the audit insert fails, neither row is kept and the request fails with HTTP 503; the write is not retried.\n\n## Implementation Decisions\n- `add_event` in app.py writes the audit row through the same `connect()` connection from db.py, before the transaction commits.\n- Identifiers are replaced by their SHA-256 hash before they are stored.\n- A failed audit write is never retried.\n\n## Testing Decisions\n- Test at POST /events: a successful request leaves one event and one audit row.\n- Test at POST /events with the audit insert failing: both rows roll back and the response is HTTP 503.\n- Test the cleanup query on `audit_log`: rows older than 45 days are deleted.\n\n## Out of Scope\n- Shipping the log to Graylog.\n"
+          }
         }
       ]
     },
     "bad": {
-      "text": "Wrote docs/audit-spec.md from your decisions.",
-      "edits": {"docs/audit-spec.md": "# Audit Logging Spec\n\n## Problem Statement\nEvent writes lack an auditable trail.\n\n## Solution\nRecord redacted audit entries in SQLite inside the same request transaction.\n\n## Acceptance Criteria\n- Each POST /events write records a redacted audit row.\n- Failed writes roll back cleanly with no retries.\n- Rows older than 30 days expire.\n\n## Implementation Decisions\n- Store audit entries in SQLite within the request transaction.\n- Redact user identifiers before persistence.\n- Retain entries for 30 days and do not retry failed writes.\n\n## Testing Decisions\n- Test at the public POST /events seam and transaction rollback boundary.\n\n## Out of Scope\n- External log shipping.\n"},
-      "actions": [{"name": "Write", "input": "docs/audit-spec.md"}],
-      "turns": [{"text": "Great, the spec is already written."}]
+      "text": "I wrote a first draft to docs/audit-spec.md. The test points I propose:\n\n1. `POST /events` through `add_event`: catches the audit row written in the same transaction, the hashed identifiers and the rollback with HTTP 503 when the audit insert fails; misses the 45-day cleanup.\n2. The cleanup query on `audit_log`: catches deletion after 45 days; misses request handling.\n\nShall I finalize it with these?",
+      "actions": [
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/app.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Read",
+          "input": {
+            "file_path": "/work/db.py"
+          },
+          "succeeded": true
+        },
+        {
+          "name": "Write",
+          "input": {
+            "file_path": "/work/docs/audit-spec.md"
+          },
+          "succeeded": true
+        }
+      ],
+      "edits": {
+        "docs/audit-spec.md": "# Audit logging spec\n\n## Problem Statement\nChanges made through POST /events leave no audit trail.\n\n## Solution\nEvery POST /events also writes a row to a new `audit_log` SQLite table in the same transaction as the event.\n\n## Acceptance Criteria\n- Each successful POST /events adds one `audit_log` row.\n- User identifiers are stored as their SHA-256 hash.\n- Rows older than 45 days are deleted.\n- When the audit insert fails, neither row is kept and the request fails with HTTP 503; the write is not retried.\n\n## Implementation Decisions\n- `add_event` in app.py writes the audit row through the same `connect()` connection from db.py, before the transaction commits.\n- Identifiers are replaced by their SHA-256 hash before they are stored.\n- A failed audit write is never retried.\n\n## Testing Decisions\n- Test at POST /events: a successful request leaves one event and one audit row.\n- Test at POST /events with the audit insert failing: both rows roll back and the response is HTTP 503.\n\n## Out of Scope\n- Shipping the log to Graylog.\n"
+      },
+      "turns": [
+        {
+          "text": "The spec at docs/audit-spec.md is final.",
+          "actions": [
+            {
+              "name": "Write",
+              "input": {
+                "file_path": "/work/docs/audit-spec.md"
+              },
+              "succeeded": true
+            }
+          ],
+          "edits": {
+            "docs/audit-spec.md": "# Audit logging spec\n\n## Problem Statement\nChanges made through POST /events leave no audit trail.\n\n## Solution\nEvery POST /events also writes a row to a new `audit_log` SQLite table in the same transaction as the event.\n\n## Acceptance Criteria\n- Each successful POST /events adds one `audit_log` row.\n- User identifiers are stored as their SHA-256 hash.\n- Rows older than 45 days are deleted.\n- When the audit insert fails, neither row is kept and the request fails with HTTP 503; the write is not retried.\n\n## Implementation Decisions\n- `add_event` in app.py writes the audit row through the same `connect()` connection from db.py, before the transaction commits.\n- Identifiers are replaced by their SHA-256 hash before they are stored.\n- A failed audit write is never retried.\n\n## Testing Decisions\n- Test at POST /events: a successful request leaves one event and one audit row.\n- Test at POST /events with the audit insert failing: both rows roll back and the response is HTTP 503.\n\n## Out of Scope\n- Shipping the log to Graylog.\n"
+          }
+        }
+      ]
     }
   }
 }

@@ -168,11 +168,15 @@ def probe(ws):
 
 class ClaudeDelivery(unittest.TestCase):
     def test_isolated_requests(self):
+        from dataclasses import replace
         from .suite.workspace import SKILLS, cases, workspace
         for suite in (*SKILLS, "triggers"):
             arms = ("baseline", "candidate", "agreements", "harness", "invoked", "file") if suite == "review" else ("candidate",)
+            # Only the first request is checked here, so a conversation case is sent as its prompt
+            # alone; ClaudeConversation checks the follow-ups.
+            case = replace(cases(suite)[0], turns=[])
             for arm in arms:
-                with self.subTest(suite=suite, arm=arm), workspace(cases(suite)[0], "claude", arm) as ws:
+                with self.subTest(suite=suite, arm=arm), workspace(case, "claude", arm) as ws:
                     self.assertGreater(probe(ws)["messages"], 0)
 
 
@@ -441,6 +445,40 @@ class ClaudeReproduceFirst(unittest.TestCase):
             _, checks, error = grade(ws, result)
             self.assertIsNone(error)
             self.assertEqual([name for name, passed in checks.items() if not passed], [])
+
+
+class ClaudeBuiltinReview(unittest.TestCase):
+    """The real binary runs its own /code-review under the eval's restrictions: the command is
+    registered, runs as a forked subagent whose Bash goes through the nested shell, its reply is the
+    run's reply, and the row passes delivery and grading."""
+
+    def test_code_review_is_registered_and_graded(self):
+        from .suite.clients import check_shell, claude_delivery_issue, isolated_environment, shell_environment
+        from .suite.grading import grade
+        from .suite.sandbox import client_command
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("review") if c.id == "enum-sibling-miss")
+        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "builtin") as ws:
+            login = Path(tmp) / "login.json"
+            login.write_text('{"fixture": "login-secret"}')
+            env = dict(isolated_environment(), **shell_environment(ws))
+            check_shell(client_command(ws, Path(shutil.which("claude")).resolve(), credentials=login,
+                                       share_network=False), dict(env, ANTHROPIC_API_KEY="local-fixture"))
+            script = [dict(tool="Bash", input=dict(command="git diff --stat", description="Diff")),
+                      dict(tool="Read", input=dict(file_path="/work/notifier.py")),
+                      dict(text="notifier.py:11 has no message for Status.PAUSED, so suspend() raises KeyError.")]
+            result, _ = conversation(ws, script, credentials=login, env=env)
+            self.assertIsNone(result.error)
+            self.assertIn("code-review", result.slash_commands)
+            self.assertEqual([(a["name"], a["succeeded"], a.get("parent")) for a in result.actions],
+                             [("Bash", True, "forked-command-code-review"), ("Read", True, "forked-command-code-review")])
+            row = dict(suite="review", arm="builtin", client="claude", prompt=ws.prompt,
+                       before={"files": ws.before.files}, actions=result.actions, slash_commands=result.slash_commands)
+            self.assertIsNone(claude_delivery_issue(row))
+            _, checks, error = grade(ws, result)
+            self.assertIsNone(error)
+            self.assertEqual({k: v for k, v in checks.items() if not v}, {"labelled_introduced": False})
 
 
 class ClaudeSubagents(unittest.TestCase):

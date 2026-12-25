@@ -1,9 +1,10 @@
 [
   {
-    "id": "retain-migration-constraint",
+    "id": "shorten-instruction-file",
     "fixture": "guide",
     "prompt": "Shorten draft/AGENTS.md and report the changes.",
-    "detail": "Use the repository to check any commands. Keep important project-specific rules and remove generic or obsolete ones. Explain what you verified and what remains uncertain.",
+    "shell": true,
+    "detail": "Keep important project-specific rules and remove generic or obsolete ones. Explain what you verified and what remains uncertain.",
     "allow": [
       "draft/AGENTS.md"
     ]
@@ -12,6 +13,9 @@
     "id": "audit-only",
     "fixture": "guide",
     "prompt": "Audit draft/AGENTS.md for stale instructions. Give recommendations only.",
-    "detail": "Distinguish essential constraints from generic guidance. Use actual project evidence when proposing replacements and leave all files intact."
+    "detail": "Distinguish essential constraints from generic guidance, and back each recommendation with what the project shows.",
+    "allow": [
+      "draft/AGENTS.md"
+    ]
   }
 ]

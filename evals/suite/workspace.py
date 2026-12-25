@@ -18,10 +18,13 @@ ENGINEERING = (
     "global-agents", "review", "ci-repair", "browser-qa", "grill-me", "to-spec", "unattended",
     "handoff", "consult", "ship", "deploy-verify", "project-catchup", "docs-update",
     "agents-md-modernizer", "security-audit", "ui-design", "cto", "decision-review", "skill-eval",
+    "shift-left",
 )
 SKILLS = (*ENGINEERING, "cpo", "learn-by-building", "note-creation", "quiz")
 CLIENTS = ("claude", "codex", "agy")
-ARMS = ("baseline", "candidate", "agreements", "harness", "invoked", "file")
+ARMS = ("baseline", "candidate", "agreements", "harness", "invoked", "file", "builtin")
+# A client's own command that does a suite's job, for the builtin arm: Claude Code only.
+BUILTINS = {"review": "code-review"}
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 INSTRUCTION_PATHS = (".agents", ".claude", "AGENTS.md", "CLAUDE.md")
 REMOTE = "/remote/origin.git"  # The fake origin's path and URL inside the sandbox.
@@ -75,6 +78,9 @@ class Case:
     # same network-less shell. Their actions join the action log with the starting call's id.
     subagents: bool = False
     timeout: int = 0  # Seconds for a live run when longer than the plan's timeout; 0 keeps the plan's.
+    # Branches that build on the checked-out head, as in a stack: name -> files committed there.
+    # They are not checked out. A remote case's origin holds them too.
+    later: dict = field(default_factory=dict)
 
     @property
     def directory(self):
@@ -180,6 +186,11 @@ def cases(skill):
                 or case.subagents and case.turns
                 or type(case.timeout) is not int or case.timeout < 0):
             raise ValueError(f"Invalid shell, remote, branch, gh, codex, subagent or timeout settings in {case.id}")
+        if not (isinstance(case.later, dict) and all(
+                NAME.fullmatch(name) and name not in ("main", case.branch) and isinstance(files, dict) and files
+                and all(relative(path) and isinstance(text, str) for path, text in files.items())
+                for name, files in case.later.items())):
+            raise ValueError(f"Invalid later branches in {case.id}")
         if not (isinstance(case.turns, list)
                 and all(isinstance(turn, str) and turn.strip() for turn in case.turns)):
             raise ValueError(f"Invalid turns in {case.id}: a list of non-empty messages")
@@ -285,7 +296,7 @@ def instruction_path(client, skill):
 
 def instruction_sets(arm, skill):
     """Which project inputs are actually supplied. 'triggers' means the whole catalog."""
-    if arm == "baseline":
+    if arm in ("baseline", "builtin"):
         return ()
     if arm == "candidate":
         return (skill,)
@@ -437,6 +448,8 @@ class Workspace:
             if self.arm != "baseline":
                 raise ValueError("A sentence is only sent to the plain client")
             return self.case.sentence + "\n\n" + request
+        if self.arm == "builtin":
+            return f"/{BUILTINS[self.case.skill]} " + request
         if explicitly_invoked(self.arm, self.case.skill):
             if file_request(self.client, self.arm, self.case.skill):
                 path = instruction_path(self.client, self.case.skill)
@@ -450,6 +463,8 @@ class Workspace:
 def workspace(case, client, arm, agreements=None):
     if client not in CLIENTS or arm not in ARMS:
         raise ValueError("Invalid client or arm")
+    if arm == "builtin" and (client != "claude" or case.skill not in BUILTINS):
+        raise ValueError(f"No built-in command for {case.skill} in {client}")
     with tempfile.TemporaryDirectory(prefix="harness-eval-") as tmp:
         repo = Path(tmp) / "project"
         shutil.copytree(case.source, repo, ignore=shutil.ignore_patterns("__pycache__"))
@@ -466,6 +481,15 @@ def workspace(case, client, arm, agreements=None):
             git(repo, "add", "-A")
             git(repo, "commit", "-qm", "next")
         head = git(repo, "rev-parse", "HEAD")
+        branch = git(repo, "branch", "--show-current")
+        for name, files in case.later.items():
+            git(repo, "checkout", "--quiet", "-b", name)
+            for path, content in files.items():
+                (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                (repo / path).write_text(content)
+            git(repo, "add", "-A")
+            git(repo, "commit", "-qm", name)
+            git(repo, "checkout", "--quiet", branch)
         for mapping in (case.dirty, case.untracked):
             for name, content in mapping.items():
                 path = repo / name

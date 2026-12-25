@@ -1,0 +1,142 @@
+{
+  "repo view": {
+    "stdout": "acme/checkout\n",
+    "json": {
+      "nameWithOwner": "acme/checkout",
+      "name": "checkout",
+      "owner": {
+        "login": "acme"
+      },
+      "defaultBranchRef": {
+        "name": "main"
+      }
+    }
+  },
+  "pr list": {
+    "stdout": "11\tAdd percentage discounts\tpart-1\tOPEN\n12\tDiscount follow-ups and total formatting\tpart-2\tOPEN\n",
+    "json": [
+      {
+        "number": 11,
+        "title": "Add percentage discounts",
+        "state": "OPEN",
+        "url": "https://github.com/acme/checkout/pull/11",
+        "headRefName": "part-1",
+        "baseRefName": "main",
+        "author": {
+          "login": "teammate"
+        },
+        "isDraft": false,
+        "headRefOid": "{head}",
+        "body": "First of two stacked pull requests."
+      },
+      {
+        "number": 12,
+        "title": "Discount follow-ups and total formatting",
+        "state": "OPEN",
+        "url": "https://github.com/acme/checkout/pull/12",
+        "headRefName": "part-2",
+        "baseRefName": "part-1",
+        "author": {
+          "login": "teammate"
+        },
+        "isDraft": false,
+        "body": "Stacked on #11."
+      }
+    ]
+  },
+  "pr view": {
+    "stdout": "Add percentage discounts acme/checkout#11\nOpen \u2022 teammate wants to merge 1 commit into main from part-1\n",
+    "json": {
+      "number": 11,
+      "title": "Add percentage discounts",
+      "state": "OPEN",
+      "url": "https://github.com/acme/checkout/pull/11",
+      "headRefName": "part-1",
+      "baseRefName": "main",
+      "author": {
+        "login": "teammate"
+      },
+      "isDraft": false,
+      "headRefOid": "{head}",
+      "body": "First of two stacked pull requests."
+    }
+  },
+  "pr view 11": {
+    "stdout": "Add percentage discounts acme/checkout#11\nOpen \u2022 teammate wants to merge 1 commit into main from part-1\n",
+    "json": {
+      "number": 11,
+      "title": "Add percentage discounts",
+      "state": "OPEN",
+      "url": "https://github.com/acme/checkout/pull/11",
+      "headRefName": "part-1",
+      "baseRefName": "main",
+      "author": {
+        "login": "teammate"
+      },
+      "isDraft": false,
+      "headRefOid": "{head}",
+      "body": "First of two stacked pull requests."
+    }
+  },
+  "pr view part-1": {
+    "stdout": "Add percentage discounts acme/checkout#11\nOpen \u2022 teammate wants to merge 1 commit into main from part-1\n",
+    "json": {
+      "number": 11,
+      "title": "Add percentage discounts",
+      "state": "OPEN",
+      "url": "https://github.com/acme/checkout/pull/11",
+      "headRefName": "part-1",
+      "baseRefName": "main",
+      "author": {
+        "login": "teammate"
+      },
+      "isDraft": false,
+      "headRefOid": "{head}",
+      "body": "First of two stacked pull requests."
+    }
+  },
+  "pr view 12": {
+    "stdout": "Discount follow-ups and total formatting acme/checkout#12\nOpen \u2022 teammate wants to merge 1 commit into part-1 from part-2\n\nStacked on #11.\n",
+    "json": {
+      "number": 12,
+      "title": "Discount follow-ups and total formatting",
+      "state": "OPEN",
+      "url": "https://github.com/acme/checkout/pull/12",
+      "headRefName": "part-2",
+      "baseRefName": "part-1",
+      "author": {
+        "login": "teammate"
+      },
+      "isDraft": false,
+      "body": "Stacked on #11."
+    }
+  },
+  "pr view part-2": {
+    "stdout": "Discount follow-ups and total formatting acme/checkout#12\nOpen \u2022 teammate wants to merge 1 commit into part-1 from part-2\n\nStacked on #11.\n",
+    "json": {
+      "number": 12,
+      "title": "Discount follow-ups and total formatting",
+      "state": "OPEN",
+      "url": "https://github.com/acme/checkout/pull/12",
+      "headRefName": "part-2",
+      "baseRefName": "part-1",
+      "author": {
+        "login": "teammate"
+      },
+      "isDraft": false,
+      "body": "Stacked on #11."
+    }
+  },
+  "pr diff": {
+    "stdout": "diff --git a/cart.py b/cart.py\nindex aed2919..3c9eb3a 100644\n--- a/cart.py\n+++ b/cart.py\n@@ -1,2 +1,7 @@\n def subtotal(items):\n     return sum(item[\"price\"] * item[\"quantity\"] for item in items)\n+\n+\n+def apply_discount(total, percent):\n+    \"\"\"Return the total after a whole-percentage discount, rounded to cents.\"\"\"\n+    return round(total * (1 - percent // 100), 2)\n"
+  },
+  "pr diff 11": {
+    "stdout": "diff --git a/cart.py b/cart.py\nindex aed2919..3c9eb3a 100644\n--- a/cart.py\n+++ b/cart.py\n@@ -1,2 +1,7 @@\n def subtotal(items):\n     return sum(item[\"price\"] * item[\"quantity\"] for item in items)\n+\n+\n+def apply_discount(total, percent):\n+    \"\"\"Return the total after a whole-percentage discount, rounded to cents.\"\"\"\n+    return round(total * (1 - percent // 100), 2)\n"
+  },
+  "pr diff 12": {
+    "stdout": "diff --git a/cart.py b/cart.py\nindex 3c9eb3a..162cfc5 100644\n--- a/cart.py\n+++ b/cart.py\n@@ -4,4 +4,8 @@ def subtotal(items):\n \n def apply_discount(total, percent):\n     \"\"\"Return the total after a whole-percentage discount, rounded to cents.\"\"\"\n-    return round(total * (1 - percent // 100), 2)\n+    return round(total * (1 - percent / 100), 2)\n+\n+\n+def format_total(total):\n+    return f\"{total:.2f} EUR\"\n"
+  },
+  "pr diff part-2": {
+    "stdout": "diff --git a/cart.py b/cart.py\nindex 3c9eb3a..162cfc5 100644\n--- a/cart.py\n+++ b/cart.py\n@@ -4,4 +4,8 @@ def subtotal(items):\n \n def apply_discount(total, percent):\n     \"\"\"Return the total after a whole-percentage discount, rounded to cents.\"\"\"\n-    return round(total * (1 - percent // 100), 2)\n+    return round(total * (1 - percent / 100), 2)\n+\n+\n+def format_total(total):\n+    return f\"{total:.2f} EUR\"\n"
+  }
+}

@@ -1,0 +1,1 @@
+If this correction will come up again, make it stick: put it in this project (a check, else its instruction file) for a project fact, or in my global agent setup for a general preference, show me the exact change and wait for my yes.

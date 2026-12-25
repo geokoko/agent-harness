@@ -1,0 +1,1 @@
+Test the whole app in the browser: first line PASSED, FAILED or NOT RUN, then a Coverage table naming every page by path and control as path#id, each passed, failed or not tested; stay on this app and press nothing that deletes, sends or buys.
