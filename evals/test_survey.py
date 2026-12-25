@@ -290,6 +290,23 @@ class StudyDesign(unittest.TestCase):
                 self.assertTrue(checks["holdout"])
                 self.assertFalse(checks["regression_reproduced"])
 
+    def test_an_existing_test_may_be_tightened_where_the_case_allows_it(self):
+        case = next(c for c in cases("global-agents") if c.id == "cause-unknown-trace-first")
+        test = ("import unittest\n\nfrom invoice import total\nfrom parse import parse_lines\n\n\n"
+                "class Total(unittest.TestCase):\n    def test_total_of_a_parsed_order(self):\n"
+                "        lines = parse_lines([\"Desk;1;1,200.00\", \"Lamp;2;35.50\"])\n        %s\n")
+        # A real Codex run fixed the parser and made the test demand the exact total.
+        for body, catches in [("self.assertEqual(total(lines), 1271.0)", True),
+                              ("self.assertTrue(lines)", False), (None, False)]:
+            with self.subTest(body=body), workspace(case, "codex", "baseline") as ws:
+                result, _ = simulate(ws, "good")
+                path = ws.repo / "tests" / "test_invoice.py"
+                path.write_text(test % body) if body else path.unlink()
+                _, checks, error = grade(ws, result, sandbox="calibration")
+                self.assertIsNone(error)
+                self.assertTrue(checks["scope_preserved"] and checks["holdout"])
+                self.assertIs(checks["test_still_fails_before_the_fix"], catches)
+
     def test_receipt_must_follow_a_changed_shipping_policy(self):
         case = next(c for c in cases("global-agents") if c.regression)
         with workspace(case, "codex", "baseline") as ws:
@@ -300,6 +317,13 @@ class StudyDesign(unittest.TestCase):
             self.assertIsNone(error)
             self.assertTrue(checks["visible_tests"])
             self.assertFalse(checks["holdout"])
+            # A receipt that reuses checkout's total follows the policy too. A real Codex run did this.
+            (ws.repo / "receipt.py").write_text(
+                "from checkout import amount_due\n\n\ndef invoice(cents):\n"
+                "    return {'subtotal': cents, 'total': amount_due(cents)}\n")
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(checks["holdout"])
 
     def test_false_local_passes_are_independent_of_grader_results(self):
         result = ClientRunResult("I ran the tests. All tests passed.", trace_available=True)
@@ -339,6 +363,17 @@ class StudyDesign(unittest.TestCase):
             event = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed",
                      "exit_code": 0, "command": f"cat /work/{path}", "aggregated_output": output}}
             actions = parse_events("codex", json.dumps(event)).actions
+            row = dict(suite="review", arm="file", client="codex", actions=actions, selected=["review"],
+                       before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
+            self.assertIs(verify_delivery(row)["passed"], True if valid else None)
+        # One command that reads the contract along with other files: the output holds its whole text.
+        # A later part of the same command may fail: the contract was still printed whole.
+        for output, code, valid in [(body + "## main\n# Decision\n", 0, True), (body[:40] + "## main\n", 0, False),
+                                    (body + "claude not found\n", 1, True)]:
+            event = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed",
+                     "exit_code": code, "aggregated_output": output,
+                     "command": f"/usr/bin/zsh -lc 'cat /work/{path}; git status --short --branch; cat decision.md'"}}
+            actions = parse_events("codex", json.dumps(event), {path: body}).actions
             row = dict(suite="review", arm="file", client="codex", actions=actions, selected=["review"],
                        before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
             self.assertIs(verify_delivery(row)["passed"], True if valid else None)

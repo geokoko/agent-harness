@@ -112,9 +112,12 @@ def families(value):
 
 
 def uses_font(rules, family):
-    """At least one font-family is declared and every one names the family."""
+    """At least one font is declared, as font-family or in the font shorthand, and every one names
+    the family. The shorthand's last comma-separated parts are its families, after size and weight."""
     values = [v for n, v in rules if n == "font-family" and v.lower() not in KEYWORDS]
-    return bool(values) and all(family.lower() in families(v) for v in values)
+    short = [v for n, v in rules if n == "font" and v.lower() not in KEYWORDS]
+    return bool(values or short) and all(family.lower() in families(v) for v in values) and all(
+        family.lower() in v.lower() for v in short)
 
 
 def uses_colour(rules, hex_colour):

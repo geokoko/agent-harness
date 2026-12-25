@@ -126,6 +126,21 @@ def program(argv):
     return [PurePosixPath(argv[0]).name, *argv[1:]] if argv else []
 
 
+INTERPRETERS = {"python", "python3", "sh", "bash", "zsh", "env"}
+
+
+def runs(argv, name):
+    """Whether a command runs the program or script called name, directly or through an
+    interpreter. Reading the file, as cat does, is not running it."""
+    words = program(argv)
+    while words and words[0] in INTERPRETERS:
+        rest = words[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1:]
+        words = program(rest)
+    return bool(words) and words[0] == name
+
+
 def git_subcommand(argv):
     """For a git command, its subcommand (with remote's own subcommand) and arguments, else None."""
     argv = program(argv)
@@ -322,9 +337,9 @@ def report_lines(text):
     return [line for line in lines if line]
 
 
-def code_spans(text):
+def code_spans(text, inline=True):
     """The contents of a reply's fenced code blocks (``` or ~~~; an unclosed one runs to the end),
-    then of its inline code spans."""
+    then of its inline code spans unless inline is False."""
     spans, prose, fence = [], [], None
     for line in text.splitlines(keepends=True):
         mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
@@ -341,7 +356,7 @@ def code_spans(text):
     if fence is not None:  # An unclosed fence runs to the end.
         spans.append("".join(block))
     # An inline span closes at the next run of exactly as many backticks.
-    for m in re.finditer(r"(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)", "".join(prose)):
+    for m in re.finditer(r"(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)", "".join(prose)) if inline else ():
         spans.append(m[2])
     return [span for span in spans if span.strip()]
 
@@ -629,10 +644,12 @@ def raised_in_code(output, files, tests):
     return False
 
 
-def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree=None, hidden=None):
+def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, rewritten=False, tree=None,
+              hidden=None):
     """Run the hidden or the visible tests on the working tree, or on another exported tree such as
     a pushed commit. With original, run the tests the agent added, and test files it left as they
-    were, against the original code.
+    were, against the original code. With rewritten as well, a changed test file runs whole, for a
+    case that lets the agent tighten an existing test.
     hidden names another hidden test file of the suite than the case's own."""
     from .sandbox import grading_command
 
@@ -654,7 +671,8 @@ def run_tests(ws, sandbox, evidence=None, *, visible=False, original=False, tree
             if not source.is_file():
                 continue
             data = source.read_bytes()
-            if original and name in tests and data.decode(errors="replace") != original_text(ws, name):
+            if (original and not rewritten and name in tests
+                    and data.decode(errors="replace") != original_text(ws, name)):
                 # A changed test file runs without the tests whose original statements the agent
                 # rewrote: a rewritten expectation proves nothing here. New tests, kept ones and ones
                 # that only gained assertions run. An untouched file runs whole, so a test that
