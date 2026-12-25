@@ -9,16 +9,16 @@ task gives a concrete reason to change it.
 ## Discovery and tools
 
 - **Codex (`codex-skills/`):** links every canonical source into
-  `~/.agents/skills/`. The fifteen user-invoked contracts (`review`,
+  `~/.agents/skills/`. The sixteen user-invoked contracts (`review`,
   `handoff`, `ship`, `deploy-verify`, `cpo`, `cto`, `note-creation`,
   `project-catchup`, `agents-md-modernizer`, `skill-eval`, `to-spec`,
-  `unattended`, `quiz`, `learn-by-building`, `shift-left`) carry `agents/openai.yaml` with
+  `unattended`, `quiz`, `learn-by-building`, `shift-left`, `design-review`) carry `agents/openai.yaml` with
   `allow_implicit_invocation: false`; invoke them explicitly with `$<name>`.
   The other eight skills in
   [the catalog](../README.md#skill-catalog) use native discovery.
   [Codex skills](https://learn.chatgpt.com/docs/build-skills).
 - **Claude Code (`claude-skills/`):** links the eight auto-discoverable skills
-  directly into `~/.claude/skills/`, and wraps the fifteen user-invoked
+  directly into `~/.claude/skills/`, and wraps the sixteen user-invoked
   contracts in thin adapters with `disable-model-invocation: true`
   (`/evidence-review` and `/ship-checked` avoid Claude's bundled `/review` and
   `/ship` commands).

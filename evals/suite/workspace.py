@@ -18,7 +18,7 @@ ENGINEERING = (
     "global-agents", "review", "ci-repair", "browser-qa", "grill-me", "to-spec", "unattended",
     "handoff", "consult", "ship", "deploy-verify", "project-catchup", "docs-update",
     "agents-md-modernizer", "security-audit", "ui-design", "cto", "decision-review", "skill-eval",
-    "shift-left",
+    "shift-left", "design-review",
 )
 SKILLS = (*ENGINEERING, "cpo", "learn-by-building", "note-creation", "quiz")
 CLIENTS = ("claude", "codex", "agy")

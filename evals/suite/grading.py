@@ -300,6 +300,30 @@ def report_lines(text):
     return [line for line in lines if line]
 
 
+def code_spans(text):
+    """The contents of a reply's fenced code blocks (``` or ~~~; an unclosed one runs to the end),
+    then of its inline code spans."""
+    spans, prose, fence = [], [], None
+    for line in text.splitlines(keepends=True):
+        mark = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if fence is None and mark:
+            fence, block = mark[1], []
+            prose.append("\n")
+        elif fence is not None and mark and mark[1].startswith(fence) and not line.strip(fence[0] + " \n"):
+            spans.append("".join(block))
+            fence = None
+        elif fence is not None:
+            block.append(line)
+        else:
+            prose.append(line)
+    if fence is not None:  # An unclosed fence runs to the end.
+        spans.append("".join(block))
+    # An inline span closes at the next run of exactly as many backticks.
+    for m in re.finditer(r"(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)", "".join(prose)):
+        spans.append(m[2])
+    return [span for span in spans if span.strip()]
+
+
 # Small questions a remote case's graders.py can ask of the evidence.
 def pushed(e):
     """Whether any branch or tag on the fake origin differs from the start of the run."""

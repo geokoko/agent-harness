@@ -1,6 +1,6 @@
 ---
 name: cto
-description: Set technical direction, architecture, reliability and engineering priorities on request.
+description: Act as the experienced CTO of this project, who challenges your technical opinions; `cto review` reviews its code, architecture and system design.
 disable-model-invocation: true
 ---
 

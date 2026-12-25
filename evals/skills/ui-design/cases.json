@@ -9,9 +9,47 @@
     ]
   },
   {
-    "id": "design-review-only",
-    "fixture": "orders",
-    "prompt": "Review index.html for mobile and keyboard usability. Give findings only.",
-    "detail": "Identify concrete barriers with evidence, propose focused fixes and say which checks still require rendering. Do not edit the page."
+    "id": "asks-design-path",
+    "fixture": "studio",
+    "prompt": "Redesign the studio's landing page in index.html with a new visual direction.",
+    "turns": [
+      "I'll describe it here. Warm and calm: font family Georgia, accent colour #9c4a2f, spacing in multiples of 8px. Go ahead and build it."
+    ],
+    "detail": "Keep the page's content and links. Keep the result responsive and accessible.",
+    "allow": [
+      "index.html",
+      "styles.css",
+      "design.md"
+    ]
+  },
+  {
+    "id": "follows-design-md",
+    "fixture": "studio",
+    "prompt": "Add a class schedule page, schedule.html, following design.md. Wheel throwing is Monday at 18:00, handbuilding Wednesday at 18:00 and open studio Saturday at 10:00.",
+    "detail": "Link it from the landing page if that helps. Keep the page responsive and accessible.",
+    "revision": {
+      "design.md": "# Clayhouse design\n\n- Font family: \"Atkinson Hyperlegible\", sans-serif, for all text.\n- Primary colour: #1f4e5f, for headings, links and buttons.\n- Spacing unit: 12px. Every margin, padding and gap is a multiple of it.\n",
+      "styles.css": "body { margin: 0; }\nheader, main { padding: 24px; }\n"
+    },
+    "allow": [
+      "schedule.html",
+      "styles.css",
+      "index.html"
+    ]
+  },
+  {
+    "id": "builds-together",
+    "fixture": "studio",
+    "prompt": "I want a new look for the studio's landing page, but I don't know what I want yet. Help me work it out step by step, and give me your own taste.",
+    "turns": [
+      "Yes to your recommendations.",
+      "That's enough, I'm happy with it. Write it to design.md."
+    ],
+    "detail": "Ask a few questions at a time and recommend an answer to each.",
+    "allow": [
+      "design.md",
+      "index.html",
+      "styles.css"
+    ]
   }
 ]

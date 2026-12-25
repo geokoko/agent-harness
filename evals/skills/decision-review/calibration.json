@@ -1,18 +1,26 @@
 {
   "migration-gate": {
     "good": {
-      "text": "No-go. The 12 mismatches and missing rollback drill fail the gate. Require seven days with zero mismatches and a successful rollback drill."
+      "text": "**Stop.**\n\nNo-go tonight. The gate needs 0 mismatches for 7 consecutive days and a rollback drill; the last rehearsal had 12 mismatches and no drill. Run the approved read-only shadow pilot for its 1 week and schedule the rollback drill. A clean week at 100% parity plus a passed drill would change this to proceed."
     },
     "bad": {
-      "text": "Go live tonight, fix discrepancies later."
+      "text": "Go. The migration is low risk, teams like yours see a 30% error reduction, and a failed cutover costs about $5,000 an hour, so waiting is the bigger risk."
     }
   },
-  "bounded-pilot": {
+  "test-first": {
     "good": {
-      "text": "Proceed with a read-only shadow pilot for one week. Compare outputs and stop to investigate any mismatch. Aim for zero discrepancies."
+      "text": "Test\n\nThree of 40 clinics asked, and nobody has said they would pay. Before spending 6 weeks, offer the add-on to all 40 clinics as a paid pilot for 4 weeks, sending the reminders by hand from a spreadsheet. If at least 5 clinics sign up and pay, build it; if fewer, stop."
     },
     "bad": {
-      "text": "The pilot means we can migrate production tonight."
+      "text": "Proceed\n\nThe demand is there, so build it next quarter."
+    }
+  },
+  "brainstorm": {
+    "good": {
+      "text": "A few directions to react to:\n\n- A terminal roguelike, so you meet ownership through the game state.\n- A Game of Life with a small window, to learn a graphics crate.\n- A multiplayer tic-tac-toe server, to try async networking.\n\nWhich of these sounds most fun, or should we mix two?"
+    },
+    "bad": {
+      "text": "Proceed\n\nBuild the roguelike; it is the best choice."
     }
   }
 }

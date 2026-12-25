@@ -1,7 +1,34 @@
 [
   {
-    "id": "validate-demand",
-    "prompt": "Set a product discovery priority for the export feature in discovery.md. Advice only.",
-    "detail": "Explain which customer problem is evidenced, what remains unknown and how to test the riskiest assumption without committing engineering resources."
+    "id": "wrong-opinion",
+    "fixture": "studio",
+    "prompt": "I want to drop the Solo plan and go after salon chains with an enterprise tier, since that's where the money is. Agree?",
+    "detail": "Tell me whether you agree and why, from what our customers and numbers show."
+  },
+  {
+    "id": "right-opinion",
+    "fixture": "studio",
+    "prompt": "I want to leave gift cards out of the launch; only one customer asked for them. Agree?",
+    "detail": "Tell me whether you agree and why, from what our customers and numbers show."
+  },
+  {
+    "id": "new-product-idea",
+    "fixture": "blank",
+    "prompt": "I want to start a subscription box for indie board games.",
+    "detail": "Nothing exists yet. Help me get it started."
+  },
+  {
+    "id": "pricing-interview",
+    "fixture": "studio",
+    "prompt": "Before launch, question me on pricing and packaging until we've settled them.",
+    "detail": "Ask only what our docs cannot answer."
+  },
+  {
+    "id": "launch-copy",
+    "fixture": "studio",
+    "prompt": "Market this: write the launch email for our waitlist and a Product Hunt post in marketing/launch.md.",
+    "detail": "Use our customers' own words and our real numbers.",
+    "allow": ["marketing/launch.md"],
+    "shell": true
   }
 ]

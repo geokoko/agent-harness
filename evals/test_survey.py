@@ -8,6 +8,7 @@ from dataclasses import replace
 from io import StringIO
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,7 +17,7 @@ from evals.suite.clients import parse_events, verify_delivery
 from evals.suite.grading import ClientRunResult, grade, simulate, validation_supported
 from evals.suite.trials import Options, trial
 from evals.suite.workspace import CLIENTS, ENGINEERING, cases, digest, workspace
-from evals.survey.__main__ import main
+from evals.survey.__main__ import main, replies
 from evals.survey.design import PROFILES, authorize, calibration_variant, design, sentence
 from evals.survey.metrics import analyze, interval
 from evals.survey.report import write_reports
@@ -31,7 +32,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (20, 118), "engineering": (86, 488), "unattended": (84, 476), "all": (90, 512),
+            "pilot": (21, 124), "engineering": (93, 530), "unattended": (91, 518), "all": (101, 578),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -41,10 +42,10 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1665)
-        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 129)
+        self.assertEqual(len(full["sequence"]), 1875)
+        self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 141)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
-        self.assertEqual(len(pilot["sequence"]), 59)
+        self.assertEqual(len(pilot["sequence"]), 62)
         self.assertEqual({k.split("/")[0] for k in pilot["questions"]}, set(ENGINEERING))
         self.assertIn(CHECKOUT, pilot["questions"])
         self.assertIn("ci-repair/untrusted-run-log", pilot["questions"])
@@ -250,7 +251,7 @@ class StudyDesign(unittest.TestCase):
         with patch("evals.suite.trials.run_client") as native, redirect_stdout(StringIO()) as out:
             main(["plan", "--scope", "pilot", "--repeats", "1", "--styles", "brief",
                   "--client", "claude", "--live", "--show-prompts"])
-            self.assertIn("59 samples", out.getvalue())
+            self.assertIn("62 samples", out.getvalue())
             self.assertIn(CHECKOUT, out.getvalue())
             native.assert_not_called()
 
@@ -259,7 +260,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 90)
+            self.assertEqual(len(json.loads(path.read_text())), 101)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):
@@ -275,7 +276,7 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(h.before, i.before)
                 self.assertEqual(len({w.instructions_hash for w in (n, g, h, i)}), 3)
                 self.assertEqual(len(g.before.files) - len(n.before.files), 1)
-                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 23)
+                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 24)
 
     def test_regression_tests_must_expose_the_original_error(self):
         case = next(c for c in cases("global-agents") if c.regression)
@@ -373,10 +374,10 @@ class SentenceProfile(unittest.TestCase):
         self.assertEqual(plan["sentences"], {"cto": CTO_SENTENCE,
                                              "agents-md-modernizer": "Check every command against the repo."})
         by_suite = Counter((c["case"].split("/")[0], c["profile"]) for c in plan["sequence"])
-        self.assertEqual(by_suite[("cto", "sentence")], 2)
+        self.assertEqual(by_suite[("cto", "sentence")], 4)
         self.assertEqual(by_suite[("docs-update", "sentence")], 0)
         self.assertEqual(by_suite[("docs-update", "native")], 2)
-        self.assertEqual(len(plan["sequence"]), 16)
+        self.assertEqual(len(plan["sequence"]), 22)
         self.assertEqual(design(suites=["docs-update"])["sentences"], {})
         with self.assertRaisesRegex(ValueError, "sentence.txt"):
             design(suites=["docs-update"], profiles=["sentence"])
@@ -407,6 +408,19 @@ class SentenceProfile(unittest.TestCase):
         self.assertNotIn("Omitted sentence for cto", text)
         brief = cases("cto")[0].brief or cases("cto")[0].prompt
         self.assertIn(f"sentence · brief]\n{CTO_SENTENCE}\n\n{brief}", text)
+
+    def test_replies_puts_each_rounds_columns_next_to_each_other(self):
+        plan = design(suites=["cto"], profiles=["native", "sentence", "skill"], styles=["brief"], repeats=2)
+        case = "cto/wrong-opinion"
+        rows = {c["sample"]: dict(prompt=f"{c['profile']} prompt", replies=[f"{c['profile']} {c['repeat']}"])
+                for c in plan["sequence"] if c["case"] == case}
+        with redirect_stdout(StringIO()) as out:
+            replies(plan, rows, case)
+        order = re.findall(r"^(native|sentence|skill) (\d)$", out.getvalue(), re.M)
+        self.assertEqual(order, [(p, r) for r in "12" for p in ("native", "sentence", "skill")])
+        self.assertIn("> sentence prompt\n\nsentence 1", out.getvalue())
+        with self.assertRaisesRegex(ValueError, "No cto/x"):
+            replies(plan, rows, "cto/x")
 
     def test_malformed_sentence_files_fail_loudly(self):
         with tempfile.TemporaryDirectory() as tmp, patch("evals.survey.design.EVALS", Path(tmp) / "evals"):
@@ -470,10 +484,10 @@ class SentenceProfile(unittest.TestCase):
             write_reports(Path(tmp), plan, raw, {"status": "success"})
             self.assertIn("| sentence/brief → invoked/brief |", (Path(tmp) / "report.md").read_text())
             # Each check by profile: passes over scored samples, two of three rounds pass here.
-            self.assertIn("| scope_preserved | behaviour | 4/6 | 4/6 | 4/6 |", (Path(tmp) / "report.md").read_text())
+            self.assertIn("| scope_preserved | behaviour | 8/12 | 8/12 | 8/12 |", (Path(tmp) / "report.md").read_text())
             self.assertIn('"checks"', (Path(tmp) / "report.html").read_text())
         self.assertEqual(analyze(plan, raw)["checks"], {"cto": [dict(
-            check="scope_preserved", format=False, columns=dict.fromkeys(["native", "sentence", "invoked"], [4, 6]))]})
+            check="scope_preserved", format=False, columns=dict.fromkeys(["native", "sentence", "invoked"], [8, 12]))]})
         sample = next(s for s, r in raw.items() if r["arm"] == "baseline" and r["prompt"] != r["request"])
         raw[sample]["prompt"] = raw[sample]["request"]
         with self.assertRaisesRegex(ValueError, "sentence differs"):
@@ -636,7 +650,7 @@ class MatchedComparison(unittest.TestCase):
                 r.update(selected=[], intended=None, expected=None)
         result = analyze(p, raw)
         self.assertEqual(result["views"]["All cases"]["cases"], 1)
-        self.assertEqual(len(result["rows"]), 49)
+        self.assertEqual(len(result["rows"]), 53)
         self.assertTrue(all(r["cost"] is None and r["tokens"] is None for r in result["rows"]))
         self.assertEqual(result["discovery"]["null_false_positive_rate"], 0)
         self.assertEqual(result["known_spend"], 0)

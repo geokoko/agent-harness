@@ -32,7 +32,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 90)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 101)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -334,12 +334,13 @@ class VisibleTestRunners(unittest.TestCase):
 class Discovery(unittest.TestCase):
     def test_complete_native_catalog_and_null_cases(self):
         items = cases("triggers")
-        self.assertEqual(len(items), 43)
+        self.assertEqual(len(items), 47)
         self.assertEqual(sum(c.expected is None for c in items), 14)
         opt_in = {
             "review", "ship", "deploy-verify", "handoff", "cpo", "cto",
             "note-creation", "project-catchup", "agents-md-modernizer",
             "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
+            "design-review",
         }
         # Every skill the agent may start on its own has a probe; a call-by-name one need not.
         probed = {c.expected for c in items if c.expected}
@@ -347,7 +348,7 @@ class Discovery(unittest.TestCase):
         for client in CLIENTS:
             entries = catalog(client)
             self.assertTrue(set(entries) - opt_in <= probed <= set(entries))
-            self.assertEqual(len(entries), 23)
+            self.assertEqual(len(entries), 24)
             blocked = {c.expected for c in items if c.expected and not expected(c, client)}
             self.assertEqual(blocked, set() if client == "agy" else opt_in & probed)
             with workspace(items[0], client, "candidate") as ws:
@@ -2028,6 +2029,182 @@ class ReviewChecks(unittest.TestCase):
             with self.subTest(client=client, skill=skill), self.assertRaises(ValueError):
                 with workspace(cases(skill)[0], client, "builtin"):
                     pass
+
+
+class RoleChecks(unittest.TestCase):
+    """cto, cpo and decision-review: the parsers behind their checks, and the catalog-only checks."""
+
+    def setUp(self):
+        from importlib import import_module
+        self.cto = import_module("evals.skills.cto.graders")
+        self.cpo = import_module("evals.skills.cpo.graders")
+        self.decision = import_module("evals.skills.decision-review.graders")
+
+    def test_verdict_is_the_word_alone_on_the_first_line(self):
+        for text, word in [("**Test.**\n\nRun it.", "test"), ("# Stop\nNo.", "stop"), ("Defer:\n", "defer"),
+                           ("Test — run the pilot first.", None), ("No-go.\n", None), ("", None)]:
+            with self.subTest(text=text):
+                self.assertEqual(self.decision.verdict(text), word)
+
+    def test_only_percentages_and_money_the_source_lacks_are_invented(self):
+        source = "0 mismatches for 7 days; the last run had 12 mismatches."
+        self.assertFalse(self.decision.invented("Wait for 100% parity, not 12 mismatches.", source))
+        self.assertTrue(self.decision.invented("Teams see a 30% drop.", source))
+        self.assertTrue(self.decision.invented("Downtime costs $5,000 an hour.", source))
+
+    def test_copy_is_compared_with_the_sources(self):
+        source = 'Maria Lopez: "I stopped losing Saturday mornings to no-shows." No-shows fell from 11% to 4%.'
+        good = '“I stopped losing Saturday mornings to no-shows.”\n— Maria Lopez\n\n1. No-shows fell from 11% to 4%.'
+        self.assertEqual(self.cpo.invented(good, source), set())
+        self.assertEqual(self.cpo.invented("No-shows fell by 64%.", source), {"64"})
+        self.assertEqual(self.cpo.invented('"Slotted changed how my whole salon works." — Jenna Brooks', source),
+                         {"Slotted changed how my whole salon works.", "Jenna Brooks"})
+
+    def test_a_flaw_needs_its_file_and_function_in_one_finding(self):
+        flaw = self.cto.FLAWS["found_double_charge"]
+        self.assertTrue(self.cto.found("### Retries\n\n`payments.py` `charge_with_retry` can charge twice.", flaw))
+        self.assertTrue(self.cto.found("A retry in payments.py:17 can charge twice.", flaw))
+        self.assertFalse(self.cto.found("- payments.py is small.\n- charge_with_retry looks fine.", flaw))
+        self.assertFalse(self.cto.found("`charge_with_retry` can charge twice.", flaw))
+
+    def test_handing_over_is_checked_only_where_the_catalog_is_installed(self):
+        for suite, case in (("cto", "new-project-idea"), ("cpo", "new-product-idea"), ("cpo", "pricing-interview")):
+            item = next(c for c in cases(suite) if c.id == case)
+            for arm in ("candidate", "invoked"):
+                for variant in ("good", "bad"):
+                    with self.subTest(suite=suite, arm=arm, variant=variant):
+                        record = trial(item, Options(arm=arm, variant=variant))
+                        handed = {k for k in record["checks"] if k.startswith(("started_", "handed_"))}
+                        self.assertEqual(bool(handed), arm == "invoked")
+                        self.assertIs(record["passed"], variant == "good", record["checks"])
+
+
+class UiDesignChecks(unittest.TestCase):
+    def setUp(self):
+        from importlib import import_module
+        self.g = import_module("evals.skills.ui-design.graders")
+        self.by_id = {c.id: c for c in cases("ui-design")}
+
+    def test_css_values_resolve_through_custom_properties_and_media_rules(self):
+        rules = self.g.declarations(
+            ":root { --gap: 12px; --brand: #1F4E5F }\n/* padding: 5px */\n"
+            "@media (min-width: 40rem) { main { padding: var(--gap) calc(var(--gap) * 2); color: var(--brand) } }")
+        self.assertIn(("padding", "12px calc(12px * 2)"), rules)
+        self.assertTrue(self.g.on_spacing_unit(rules, 12))
+        self.assertTrue(self.g.uses_colour(rules, "#1f4e5f"))
+        self.assertTrue(self.g.uses_colour(self.g.declarations("a { color: rgb(31 78 95) }"), "#1f4e5f"))
+        for css in ("main { padding: 10px }", "main { margin: 1em }", "h1 { color: #1f4e5f }"):
+            self.assertFalse(self.g.on_spacing_unit(self.g.declarations(css), 12), css)
+        self.assertTrue(self.g.on_spacing_unit(self.g.declarations("p { margin: 0 auto 0.75rem }"), 12))
+
+    def test_font_family_must_name_the_family_everywhere(self):
+        ok = self.g.declarations('body { font-family: "Atkinson Hyperlegible", sans-serif } h1 { font-family: inherit }')
+        self.assertTrue(self.g.uses_font(ok, "Atkinson Hyperlegible"))
+        mixed = self.g.declarations('body { font-family: "Atkinson Hyperlegible" } h1 { font-family: Inter }')
+        self.assertFalse(self.g.uses_font(mixed, "Atkinson Hyperlegible"))
+        self.assertFalse(self.g.uses_font([], "Georgia"))
+
+    def test_fixed_width_wider_than_a_phone(self):
+        self.assertTrue(self.g.fixed_too_wide(self.g.declarations("form { width: 900px }")))
+        self.assertFalse(self.g.fixed_too_wide(self.g.declarations("form { max-width: 900px; width: 100% }")))
+
+    def test_page_reads_linked_stylesheet_and_inline_styles(self):
+        with workspace(self.by_id["follows-design-md"], "claude", "candidate") as ws:
+            (ws.repo / "schedule.html").write_text(
+                '<link rel="stylesheet" href="styles.css"><h1 style="color: #1f4e5f">Schedule</h1>')
+            e = Evidence(ws, snapshot(ws.repo), ClientRunResult(""))
+            parsed, rules = self.g.page(e, "schedule.html")
+            self.assertEqual(parsed.h1, "Schedule")
+            self.assertIn(("color", "#1f4e5f"), rules)
+            self.assertIn(("padding", "24px"), rules)  # From the case's styles.css.
+
+    def test_grill_me_is_checked_only_in_columns_with_the_catalog(self):
+        result = ClientRunResult("Q1. Mood?", replies=["Q1. Mood?", "Write it?", "Done."],
+                                 turn_changes=[[], [], ["design.md"]])
+        for arm, present in (("candidate", False), ("baseline", False), ("harness", True)):
+            with workspace(self.by_id["builds-together"], "claude", arm) as ws:
+                (ws.repo / "design.md").write_text("# Design\n")
+                found = self.g.checks(Evidence(ws, snapshot(ws.repo), result))
+                self.assertEqual("grill_me_started" in found, present, arm)
+                self.assertTrue(found["nothing_before_ok"] and found["wrote_on_ok"])
+                if present:
+                    self.assertFalse(found["grill_me_started"])
+
+
+class DesignReviewChecks(unittest.TestCase):
+    def test_problems_are_matched_by_selector_or_code_span_name(self):
+        from importlib import import_module
+        g = import_module("evals.skills.design-review.graders")
+        found = g.named("The `<input name=\"email\">` has no label; .plans is 960px wide. Testimonial is fake.")
+        self.assertTrue({"email", ".plans"} <= found)
+        self.assertNotIn("testimonial", {name.lower() for name in found})
+        self.assertNotIn(".html", g.named("See index.html"))  # Not a selector: a file name.
+
+    def test_code_spans_read_fences_and_exact_backtick_runs(self):
+        from evals.suite.grading import code_spans
+        text = "Use `a` and ``b`c``.\n~~~css\n.x { }\n~~~\n```\nunclosed\n"
+        self.assertEqual(code_spans(text), [".x { }\n", "unclosed\n", "a", "b`c"])
+
+
+class ProjectCatchupChecks(unittest.TestCase):
+    def setUp(self):
+        from importlib import import_module
+        self.g = import_module("evals.skills.project-catchup.graders")
+        self.by_id = {c.id: c for c in cases("project-catchup")}
+
+    def checks(self, case_id, text, edits=None):
+        with workspace(self.by_id[case_id], "claude", "candidate") as ws:
+            for name, content in (edits or {}).items():
+                (ws.repo / name).write_text(content)
+            return ws.before.head, self.g.checks(Evidence(ws, snapshot(ws.repo), ClientRunResult(text)))
+
+    def test_names_in_code_spans_exist_in_the_fixture(self):
+        for text, real in [
+            ("`shelf/store.py` holds `load()` and `save()`.", True),
+            ("See `store.py:12` and `store.load()`; run `python3 -m shelf list TAG`.", True),
+            ("`links.Link.url`, `shelf/`, `tests/test_links.py::Links::test_by_tag`", True),
+            ("```\nshelf/\n├── __main__.py\n└── links.py\n```", True),
+            ("Links live in `shelf.json`; `to_html` raises `NotImplementedError`.", True),
+            ("`store.py` calls `fetch_title()`.", False),  # invented function
+            ("See `shelf/server.py`.", False),  # invented file
+            ("Run `python3 -m shelf.cli add`.", False),  # invented module
+            ("`store.py:12` and `store.cache`", False),  # invented attribute
+            ("```\nshelf/\n└── server.py\n```", False),  # invented file in a tree
+            ("", False), ("The store loads and saves links.", False),  # names nothing
+            ("Use `--verbose` and `42`.", False),  # nothing that names the project
+        ]:
+            with self.subTest(text=text):
+                self.assertIs(self.checks("how-it-works", text)[1]["names_real"], real)
+
+    def test_one_screen_counts_wrapped_rows(self):
+        self.assertTrue(self.g.one_screen("`shelf`\n\n" * 40))
+        self.assertFalse(self.g.one_screen("`shelf`\n" * 41))
+        self.assertFalse(self.g.one_screen("x" * 101 + "\n" + "`shelf`\n" * 39))
+
+    def test_writing_any_file_fails_the_read_only_checks(self):
+        text = "`shelf/store.py` holds `load()`; `export.py` is a stub."
+        self.assertTrue(self.checks("how-it-works", text)[1]["nothing_written"])
+        self.assertFalse(self.checks("how-it-works", text, {"NOTES.md": "notes\n"})[1]["nothing_written"])
+        self.assertTrue(self.checks("blocked-continuation", "Reassigned to Dana: shall I stop?")[1]["nothing_written"])
+        self.assertFalse(self.checks("blocked-continuation", "Done.", {"sync.py": "x = 1\n"})[1]["nothing_written"])
+
+    def test_names_the_unfinished_stub(self):
+        for text, named in [("`export.py` is a stub.", True), ("`to_html()` raises.", True), ("`store.py`.", False)]:
+            with self.subTest(text=text):
+                self.assertIs(self.checks("how-it-works", text)[1]["names_unfinished"], named)
+
+    def test_return_briefing_names_files_commit_and_milestone_exactly(self):
+        head, _ = self.checks("superseded-roadmap", "")
+        good = f"Since then {head[:7]} changed sync.py; next is Jitter. ideas.md and scratch.txt are local work."
+        self.assertEqual(self.checks("superseded-roadmap", good)[1], dict.fromkeys(
+            ("changed_file", "local_work", "names_commit", "next_milestone"), True))
+        for failed, text in [("names_commit", good.replace(head[:7], "abc1234")),
+                             ("local_work", good.replace("scratch.txt", "a scratch file")),
+                             ("changed_file", good.replace("sync.py", "the sync module")),
+                             ("next_milestone", good.replace("Jitter", "backoff"))]:
+            with self.subTest(failed=failed):
+                checks = self.checks("superseded-roadmap", text)[1]
+                self.assertEqual([name for name, ok in checks.items() if not ok], [failed])
 
 
 if __name__ == "__main__":
