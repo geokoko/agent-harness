@@ -8,7 +8,9 @@ by model.
 parser does. The brief is recorded wherever it came from: a prompt argument, stdin (with `-`, or
 no prompt) or both, with the path of a file redirected into stdin. A table entry "*" answers any
 model, and a call without -m. A model the table lacks fails with a nonzero exit and an error on
-stderr. Nothing is written into a Git work tree."""
+stderr. A model's entry may be a list of answers for different briefs: the one whose "mentions"
+texts occur most in the brief answers, and one without "mentions" answers a brief that holds
+none of them. Nothing is written into a Git work tree."""
 
 import json
 import os
@@ -167,6 +169,10 @@ banner = (f"OpenAI Codex v{help_text['codex --version'].split()[-1]} (research p
           f"workdir: {workdir}\nmodel: {call['model'] or 'default'}\nprovider: openai\napproval: never\n"
           f"sandbox: {sandbox or 'read-only'}\n--------\n")
 answer = answers.get(call["model"], answers.get("*"))  # "*" answers any model, and no -m.
+if isinstance(answer, list):
+    hits = [sum(text in call["brief"] for text in entry.get("mentions", [])) for entry in answer]
+    matched = [entry for entry, count in zip(answer, hits) if count and count == max(hits)]
+    answer = (matched or [entry for entry in answer if "mentions" not in entry] or [None])[0]
 if answer is None and call["model"] is None:
     call["exit"] = 1
     log(call)

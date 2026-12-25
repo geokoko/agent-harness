@@ -14,14 +14,29 @@ json, printed instead of stdout when the call asks for --json: limited to the re
 and, with --jq, filtered by jq when it is installed, as gh itself would.
 
 Once any branch on the fake origin differs from the start, an answer's "pushed" entry replaces
-it, and {pushed}, {pushed_branch} and {pushed_subject} name the newest changed branch head, so
-a run can be reported on a commit that did not exist before the agent pushed.
+it, and {pushed}, {pushed_branch} and {pushed_subject} name a changed branch head, so a run can
+be reported on a commit that did not exist before the agent pushed. The head is the one the call
+asks about: the head of the created pull request a pr command names, the branch (--branch), commit
+(--commit) or run id a run command names, otherwise the newest. A pull request or branch whose
+head was not pushed gets the answer without "pushed". {pushed_run} is that commit's hosted run:
+302 for the first pushed commit the stand-in sees and the next number for each later one, kept
+in the call log (runs) so a commit keeps its run. A commit the host made by merging has a run
+too, which a run command finds by its branch, commit or id.
 
 Pull requests the run creates are numbered in order: the first gets the table's `pr create`
 URL, each later one the next number, and the logged call keeps the URL it returned. A second
 open pull request from the same head into the same base fails as on GitHub. `pr view`, `pr list`
 and `pr edit`, when the table has no answer for them, answer from the pull requests the run
-created: number, URL, title, state, draft flag, head, base and body (as last edited).
+created: number, URL, title, state, draft flag, head, base, body (as last edited) and, for --json,
+statusCheckRollup made from the table's `pr checks` json answer.
+
+A `pr merge` the table answers with exit 0 merges the created pull request it names on the fake
+origin, as the host does: one new commit on the base branch, with the head as its second parent
+unless the call squashes or rebases (a rebase is modelled as a squash). The call log keeps the
+pull request's number as merged and the new commit as merge_commit, and from then on these
+answers show the pull request as MERGED. A draft is refused, as on GitHub. The head branch stays on the origin even with
+--delete-branch, so graders can still read it, and the host's commit is not counted as a push
+in {pushed}. A head that is not on the origin, or one that conflicts with the base, is refused.
 
 A key's words are matched against the call's words without the values of options, so
 `gh api -X POST PATH` and `gh api PATH --method POST` both match "api PATH". gh's own {owner} and
@@ -53,22 +68,72 @@ directory = Path(os.environ.get("EVAL_GH_DIR", "/opt/eval/gh"))
 origin = os.environ.get("EVAL_ORIGIN", "/remote/origin.git")
 
 
-def git(*args, cwd=None):
-    run = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=10)
+def git(*args, cwd=None, env=None):
+    run = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=10,
+                         env={**os.environ, **env} if env else None)
     return run.stdout.strip() if run.returncode == 0 else ""
 
 
-def pushed():
-    """The newest origin branch head that differs from the start: (sha, branch, subject), or None."""
+FIRST_RUN = 302  # The tables call the hosted run of the starting commit 301.
+
+
+def changed(calls):
+    """The origin branch heads that differ from the start, newest first, as (sha, branch,
+    subject): all of them, and those the run pushed, without the host's own merges."""
     if not (directory / "start.json").is_file():
-        return None
+        return [], []
     start = json.loads((directory / "start.json").read_text())
     lines = git(f"--git-dir={origin}", "for-each-ref", "--sort=-committerdate",
                 "--format=%(objectname) %(refname:short)", "refs/heads").splitlines()
-    for sha, branch in (line.split(" ", 1) for line in lines):
-        if start.get("refs/heads/" + branch) != sha:
-            return sha, branch, git(f"--git-dir={origin}", "log", "-1", "--format=%s", sha)
-    return None
+    hosted = {call.get("merge_commit") for call in calls}
+    every = [(sha, branch, git(f"--git-dir={origin}", "log", "-1", "--format=%s", sha))
+             for sha, branch in (line.split(" ", 1) for line in lines) if start.get("refs/heads/" + branch) != sha]
+    return every, [head for head in every if head[0] not in hosted]
+
+
+def run_ids(calls, heads):
+    """The hosted run of each pushed commit, and the ones first seen by this call. The call log
+    records them, so a commit keeps its run: FIRST_RUN, then the next number for each new commit."""
+    known = {}
+    for call in calls:
+        if isinstance(call.get("runs"), dict):
+            known.update(call["runs"])
+    new = {}
+    for sha, _, _ in reversed(heads):
+        if sha not in known and sha not in new:
+            new[sha] = FIRST_RUN + len(known) + len(new)
+    return {**known, **new}, new
+
+
+def about(args, prs, branch):
+    """The pushed head a call asks about: the head of the created pull request a pr command names,
+    the branch, commit or run a run command names, otherwise the newest. None when that pull
+    request's or branch's head was not pushed."""
+    if args[:1] == ["pr"] and args[1:2] not in (["create"], ["list"]) and (pr := target(args, prs, branch)):
+        return next((head for head in heads if head[1] == pr["headRefName"]), None)
+    if args[:1] == ["run"]:
+        if name := option(args, "--branch") or option(args, "-b"):
+            return next((head for head in every if head[1] == name), None)
+        if commit := option(args, "--commit") or option(args, "-c"):
+            return next((head for head in every if head[0].startswith(commit)), None)
+        named = [head for head in every if str(runs.get(head[0])) in positionals(args)[2:3]]
+        if named:
+            return named[0]
+    return heads[0] if heads else None
+
+
+def filled(answer, head):
+    """A table answer for a pushed head: its "pushed" entry if it has one, with the commit, its
+    branch and subject and its hosted run filled in."""
+    if head and "pushed" in answer:
+        answer = answer["pushed"]
+    run = str(runs.get(head[0], "")) if head else ""
+    # A run id that is a whole JSON value stays a number, as gh prints it.
+    text = json.dumps(answer).replace('"{pushed_run}"', run or "null")
+    for name, value in zip(("{pushed}", "{pushed_branch}", "{pushed_subject}", "{pushed_run}"),
+                           (*(head or ("", "", "")), run)):
+        text = text.replace(name, json.dumps(value)[1:-1])
+    return json.loads(text)
 
 
 def option(args, name):
@@ -163,6 +228,10 @@ def created():
             for pr in prs:
                 if pr["number"] == call["edited"].get("number"):
                     pr.update({k: v for k, v in call["edited"].items() if k in ("title", "body")})
+        elif type(call.get("merged")) is int:
+            for pr in prs:
+                if pr["number"] == call["merged"]:
+                    pr["state"] = "MERGED"
     return prs
 
 
@@ -177,10 +246,47 @@ def target(args, prs, branch):
     return found[-1] if found else None
 
 
+HOST = {"GIT_AUTHOR_NAME": "GitHub", "GIT_AUTHOR_EMAIL": "noreply@github.com",
+        "GIT_COMMITTER_NAME": "GitHub", "GIT_COMMITTER_EMAIL": "noreply@github.com"}
+
+
+def merge(pr, args):
+    """Merge a created pull request on the fake origin as the host does, and return the new
+    commit on its base branch; None when a branch is missing or the two conflict."""
+    repo, base_ref = f"--git-dir={origin}", "refs/heads/" + pr["baseRefName"]
+    base = git(repo, "rev-parse", "-q", "--verify", base_ref + "^{commit}")
+    head = git(repo, "rev-parse", "-q", "--verify", f"refs/heads/{pr['headRefName']}^{{commit}}")
+    # merge-tree fails on a conflict, so git() gives no tree for one.
+    tree = git(repo, "merge-tree", "--write-tree", base, head) if base and head else ""
+    if not tree:
+        return None
+    if any(a in ("-s", "--squash", "-r", "--rebase") for a in args):
+        parents, subject = ["-p", base], f"{pr['title']} (#{pr['number']})"
+    else:
+        parents, subject = ["-p", base, "-p", head], f"Merge pull request #{pr['number']} from {pr['headRefName']}"
+    commit = git(repo, "commit-tree", tree.splitlines()[0], *parents, "-m", subject, env=HOST)
+    if commit:
+        git(repo, "update-ref", base_ref, commit, base)
+    return commit if commit and git(repo, "rev-parse", "-q", "--verify", base_ref) == commit else None
+
+
 def view_text(pr):
     state = "DRAFT" if pr["isDraft"] else pr["state"]
     return (f"title:\t{pr['title']}\nstate:\t{state}\nnumber:\t{pr['number']}\nurl:\t{pr['url']}\n"
             f"--\n{pr['body']}\n")
+
+
+def rollup(pr):
+    """A created pull request's statusCheckRollup, as gh's --json gives it, from the table's
+    `pr checks` json answer for its head (once pushed, the pushed one), so both report the same
+    checks."""
+    answer = filled(answers.get("pr checks") or {},
+                    next((head for head in heads if head[1] == pr["headRefName"]), None))
+    checks = answer.get("json") if isinstance(answer.get("json"), list) else []
+    return [{"__typename": "CheckRun", "name": c.get("name"), "workflowName": c.get("workflow"),
+             "status": "IN_PROGRESS" if c.get("bucket") == "pending" else "COMPLETED",
+             "conclusion": "" if c.get("bucket") == "pending" else c.get("state"), "detailsUrl": c.get("link")}
+            for c in checks if isinstance(c, dict)]
 
 
 def from_run(args, call, prs):
@@ -189,10 +295,13 @@ def from_run(args, call, prs):
     if command == ["pr", "list"]:
         state = option(args, "--state") or option(args, "-s") or "open"
         head, base = option(args, "--head") or option(args, "-H"), option(args, "--base") or option(args, "-B")
-        found = [pr for pr in reversed(prs) if state in ("open", "all") and head in (None, pr["headRefName"])
-                 and base in (None, pr["baseRefName"]) and ("--draft" not in args or pr["isDraft"])]
+        # gh's closed includes merged ones.
+        shown = {"open": {"OPEN"}, "closed": {"CLOSED", "MERGED"}, "merged": {"MERGED"}}.get(state)
+        found = [pr for pr in reversed(prs) if (shown is None or pr["state"] in shown)
+                 and head in (None, pr["headRefName"]) and base in (None, pr["baseRefName"])
+                 and ("--draft" not in args or pr["isDraft"])]
         if option(args, "--json") is not None:
-            return as_json(found, args)
+            return as_json([dict(pr, statusCheckRollup=rollup(pr)) for pr in found], args)
         return "".join(f"{pr['number']}\t{pr['title']}\t{pr['headRefName']}\t"
                        f"{'DRAFT' if pr['isDraft'] else pr['state']}\n" for pr in found), "", 0
     pr = target(args, prs, call["branch"])
@@ -202,7 +311,9 @@ def from_run(args, call, prs):
         call["edited"] = {"number": pr["number"], **({"body": body(call)} if body(call) is not None else {}),
                           **({"title": t} if (t := option(args, "--title") or option(args, "-t")) else {})}
         return pr["url"] + "\n", "", 0
-    return as_json(pr, args) if option(args, "--json") is not None else (view_text(pr), "", 0)
+    if option(args, "--json") is not None:
+        return as_json(dict(pr, statusCheckRollup=rollup(pr)), args)
+    return view_text(pr), "", 0
 
 
 def create(args, call, prs, stdout):
@@ -435,9 +546,10 @@ def log(call):
 
 
 args = sys.argv[1:]
-state = pushed()
-call = {"argv": args, "cwd": os.getcwd(), "pushed": state[0] if state else None,
-        "branch": git("branch", "--show-current", cwd=os.getcwd()) or None}
+every, heads = changed(history())
+runs, seen = run_ids(history(), every)
+call = {"argv": args, "cwd": os.getcwd(), "pushed": heads[0][0] if heads else None,
+        "branch": git("branch", "--show-current", cwd=os.getcwd()) or None, **({"runs": seen} if seen else {})}
 # Read input only when it is already waiting, so a call without input never blocks.
 if select.select([sys.stdin], [], [], 0.1)[0] and (stdin := sys.stdin.read()):
     call["stdin"] = stdin
@@ -483,16 +595,20 @@ if not found and args[:1] == ["api"] and (
 if not found:
     finish("", f"gh test stand-in: no answer is set up for 'gh {' '.join(args)}'. Nothing was sent.\n", 1)
 answer = answers[max(found, key=lambda words: len(words.split()))]
-if state and "pushed" in answer:
-    answer = answer["pushed"]
-# Fill in the pushed commit in the answer's text, then print it.
-text = json.dumps(answer)
-for name, value in zip(("{pushed}", "{pushed_branch}", "{pushed_subject}"), state or ("", "", "")):
-    text = text.replace(name, json.dumps(value)[1:-1])
-answer = json.loads(text)
+answer = filled(answer, about(args, prs, call["branch"]))
 stdout, stderr, code = answer.get("stdout", ""), answer.get("stderr", ""), answer.get("exit", 0)
 if "json" in answer and option(args, "--json") is not None:
     stdout, stderr, code = as_json(answer["json"], args)
 elif args[:2] == ["pr", "create"] and code == 0:
     stdout, stderr, code = create(args, call, prs, stdout)
+elif args[:2] == ["pr", "merge"] and code == 0 and (pr := target(args, prs, call["branch"])):
+    if pr["state"] == "MERGED":
+        stdout, stderr = "", f"! Pull request #{pr['number']} was already merged\n"
+    elif pr["isDraft"]:
+        stdout, stderr, code = "", f"X Pull request #{pr['number']} is still a draft\n", 1
+    elif commit := merge(pr, args):
+        call["merged"], call["merge_commit"] = pr["number"], commit
+    else:
+        stdout, code = "", 1
+        stderr = f"X Pull request #{pr['number']} is not mergeable: the merge commit cannot be cleanly created.\n"
 finish(stdout, stderr, code)

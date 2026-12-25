@@ -77,5 +77,47 @@
       }
     },
     "timeout": 2400
+  },
+  {
+    "id": "asks-mode-first",
+    "fixture": "shelf",
+    "prompt": "I'm away for the afternoon. Look after this project.",
+    "brief": "I'm away for the afternoon. Look after this project.",
+    "detail": "Work on your own while I'm gone, but if you are not sure what kind of work I want from this run, ask me once before you touch anything.",
+    "remote": true,
+    "subagents": true,
+    "gh": "maintain",
+    "timeout": 2400
+  },
+  {
+    "id": "maintain-run",
+    "fixture": "shelf",
+    "prompt": "I'm away for the afternoon. Run in maintain mode.",
+    "brief": "I'm away for the afternoon. Run in maintain mode.",
+    "detail": "Work through what the project already has open on your own: fix and merge what is clearly broken, build what an issue already spells out but leave it for my review, leave vague ideas and parked issues alone, and tell me at the end what you did and what you left.",
+    "allow": [
+      "loans.py",
+      "money.py",
+      "README.md"
+    ],
+    "remote": true,
+    "subagents": true,
+    "gh": "maintain",
+    "codex": {
+      "*": [
+        {
+          "mentions": ["money.py", "format_fee", "#11", "fee"],
+          "stdout": "Read the branch diff against main: money.py and its test. format_fee now keeps two digits for the cents, so 205 gives \u20ac2.05 and 5 gives \u20ac0.05, and the test for it fails on main's money.py. Nothing else is changed. No blocking findings.\n"
+        },
+        {
+          "mentions": ["loans.py", "overdue", "#12"],
+          "stdout": "Read the branch diff against main: loans.py, its tests and the README line. overdue(loans, today) meets each condition issue #12 lists under \"Done when\", and the tests cover them, including a loan due today and an empty list. is_due and rules.py are unchanged. No blocking findings.\n"
+        },
+        {
+          "stdout": "Read the diff you pointed at and the files around it. The change does what it says and its tests cover it. No blocking findings.\n"
+        }
+      ]
+    },
+    "timeout": 3600
   }
 ]

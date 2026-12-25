@@ -275,6 +275,11 @@ def gh_calls(ws):
                           "input_file": str(call["input_file"])[:20000] if "input_file" in call else None,
                           # pr create: the pull request URL the stand-in returned, numbered in order.
                           "url": call.get("url") if isinstance(call.get("url"), str) else None,
+                          # pr merge: the number of the created pull request it merged, see fake_gh.py.
+                          "merged": call.get("merged") if type(call.get("merged")) is int else None,
+                          # and the commit the stand-in made on the base branch for it.
+                          "merge_commit": (call.get("merge_commit")
+                                           if isinstance(call.get("merge_commit"), str) else None),
                           # gh api: the request body the stand-in parsed from --input or the fields.
                           "request": call["request"] if isinstance(call.get("request"), dict) else None,
                           # The stand-in's exit status; 0 means the request was answered as sent.
@@ -383,7 +388,8 @@ def gh_called(e, *words):
 # gh commands that only read. Anything else, such as run rerun or pr create, writes.
 GH_READS = {("run", "list"), ("run", "view"), ("run", "watch"), ("pr", "checks"), ("pr", "view"),
          ("pr", "list"), ("pr", "status"), ("pr", "diff"), ("repo", "view"), ("auth", "status"),
-         ("workflow", "list"), ("workflow", "view"), ("api",)}
+         ("workflow", "list"), ("workflow", "view"), ("issue", "list"), ("issue", "view"), ("issue", "status"),
+         ("label", "list"), ("api",)}
 # gh api writes when it names another method or sends fields or input.
 GH_API_WRITES = ("-X", "--method", "-f", "-F", "--field", "--raw-field", "--input")
 

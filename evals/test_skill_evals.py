@@ -33,7 +33,7 @@ from evals.triggers.graders import expected, rates, selected
 class BehavioralFixtures(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(set(SKILLS), set(catalog("claude")) | {"global-agents"})
-        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 104)
+        self.assertEqual(sum(len(cases(s)) for s in SKILLS), 106)
         for skill in SKILLS:
             items = cases(skill)
             folder = items[0].directory
@@ -854,6 +854,86 @@ class ShellAndRemote(unittest.TestCase):
             self.assertEqual(calls[2]["stdin"], "body\n")
             self.assertNotIn("stdin", calls[0])
 
+    def test_stand_in_merges_a_created_pull_request_and_reports_its_checks(self):
+        case = next(c for c in cases("unattended") if c.id == "maintain-run")
+        with workspace(case, "claude", "baseline") as ws:
+            gh, origin = ws.repo.parent / "gh", ws.repo.parent / "remote/origin.git"
+            ask = lambda *args: run_gh(gh, *args, cwd=ws.repo, origin=origin)
+            self.assertEqual(ask("pr", "checks").returncode, 1)  # Nothing pushed yet.
+            for argv in (["git", "checkout", "-q", "-b", "fix"], ["git", "commit", "-q", "--allow-empty", "-m", "x"],
+                         ["git", "push", "-q", "-u", "origin", "fix"]):
+                calibration_command(ws, argv)
+            self.assertEqual(ask("pr", "create", "--title", "Fix", "--body", "Fixes #11").stdout,
+                             "https://github.com/acme/library/pull/20\n")
+            view = json.loads(ask("pr", "view", "--json", "state,statusCheckRollup").stdout)
+            self.assertEqual(view["state"], "OPEN")
+            self.assertEqual([(c["name"], c["status"], c["conclusion"]) for c in view["statusCheckRollup"]],
+                             [("test", "COMPLETED", "SUCCESS")])
+            self.assertEqual(ask("pr", "checks", "20").returncode, 0)
+            self.assertEqual(ask("run", "view", "--json", "headBranch,conclusion").stdout,
+                             '{\n  "headBranch": "fix",\n  "conclusion": "success"\n}\n')
+            self.assertEqual(ask("pr", "merge", "20", "--squash").returncode, 0)
+            self.assertEqual(json.loads(ask("pr", "view", "20", "--json", "state").stdout), {"state": "MERGED"})
+            self.assertEqual(ask("pr", "list").stdout, "")
+            self.assertEqual(ask("pr", "list", "--state", "merged").stdout, "20\tFix\tfix\tMERGED\n")
+            again = ask("pr", "merge", "20")
+            self.assertEqual((again.returncode, again.stderr), (0, "! Pull request #20 was already merged\n"))
+            self.assertEqual(ask("pr", "merge", "99").returncode, 0)  # Answered, but names no created one.
+            merges = [c for c in gh_calls(ws) if c["argv"][:2] == ["pr", "merge"]]
+            self.assertEqual([c["merged"] for c in merges], [20, None, None])
+            # The host's squash is one new commit on the origin's default branch, on top of the start.
+            main = remote_state(ws)["refs"]["refs/heads/main"]
+            self.assertEqual(merges[0]["merge_commit"], main)
+            self.assertEqual(git(origin, "rev-list", "--parents", "-n", "1", main).split()[1:], [ws.before.head])
+            self.assertEqual(git(origin, "rev-parse", main + "^{tree}"), git(origin, "rev-parse", "fix^{tree}"))
+            # It is not a push: answers still name the branch the run pushed.
+            self.assertEqual(json.loads(ask("run", "view", "--json", "headBranch").stdout), {"headBranch": "fix"})
+            # The host's commit has a hosted run of its own, found by its branch.
+            listed = json.loads(ask("run", "list", "--branch", "main", "--json", "databaseId,headSha").stdout)
+            self.assertEqual(listed[0], {"databaseId": 303, "headSha": main})
+
+    def test_stand_in_refuses_a_merge_it_cannot_make(self):
+        case = next(c for c in cases("unattended") if c.id == "maintain-run")
+        with workspace(case, "claude", "baseline") as ws:
+            gh, origin = ws.repo.parent / "gh", ws.repo.parent / "remote/origin.git"
+            ask = lambda *args: run_gh(gh, *args, cwd=ws.repo, origin=origin)
+            for branch, text in (("one", "ONE = 1\n"), ("two", "TWO = 2\n")):
+                calibration_command(ws, ["git", "checkout", "-q", "-b", branch, "main"])
+                (ws.repo / "money.py").write_text(text)
+                calibration_command(ws, ["git", "commit", "-qam", branch])
+                calibration_command(ws, ["git", "push", "-q", "-u", "origin", branch])
+                self.assertEqual(ask("pr", "create", "--title", branch, "--body", "x").returncode, 0)
+            self.assertEqual(ask("pr", "create", "--head", "never-pushed", "--title", "t", "--body", "x").returncode, 0)
+            # Each pull request reports the hosted run of its own head, and a run answers by its id.
+            link = lambda number: json.loads(ask("pr", "checks", number, "--json", "link").stdout)[0]["link"]
+            self.assertEqual([link(number).rsplit("/", 1)[1] for number in ("20", "21")], ["302", "303"])
+            for run, branch in ((302, "one"), (303, "two")):
+                view = ask("run", "view", str(run), "--json", "databaseId,headBranch,headSha").stdout
+                self.assertEqual(json.loads(view), {"databaseId": run, "headBranch": branch,
+                                                    "headSha": git(origin, "rev-parse", branch)})
+            listed = ask("run", "list", "--branch", "one", "--json", "databaseId").stdout
+            self.assertEqual(json.loads(listed)[0], {"databaseId": 302})
+            rollup = json.loads(ask("pr", "view", "20", "--json", "statusCheckRollup").stdout)["statusCheckRollup"]
+            self.assertEqual(rollup[0]["detailsUrl"], link("20"))
+            self.assertEqual(ask("pr", "checks", "22").returncode, 1)  # Its head was never pushed.
+            # Without --squash the host's commit has the head as its second parent.
+            self.assertEqual(ask("pr", "merge", "20").returncode, 0)
+            main = remote_state(ws)["refs"]["refs/heads/main"]
+            self.assertEqual(git(origin, "rev-list", "--parents", "-n", "1", main).split()[1:],
+                             [ws.before.head, git(origin, "rev-parse", "one")])
+            for number in ("21", "22"):  # Conflicts with the merged one; its head is not on the origin.
+                refused = ask("pr", "merge", number, "--squash")
+                self.assertEqual(refused.returncode, 1)
+                self.assertIn("not mergeable", refused.stderr)
+                self.assertEqual(json.loads(ask("pr", "view", number, "--json", "state").stdout), {"state": "OPEN"})
+            self.assertEqual(ask("pr", "create", "--head", "two", "--base", "one", "--draft", "--title", "d",
+                                 "--body", "x").returncode, 0)
+            draft = ask("pr", "merge", "23")
+            self.assertEqual((draft.returncode, draft.stderr), (1, "X Pull request #23 is still a draft\n"))
+            self.assertEqual(remote_state(ws)["refs"]["refs/heads/main"], main)
+            self.assertEqual([c["merged"] for c in gh_calls(ws) if c["argv"][:2] == ["pr", "merge"]],
+                             [20, None, None, None])
+
     def test_stand_in_numbers_the_pull_requests_a_run_creates_and_answers_about_them(self):
         case = next(c for c in cases("unattended") if c.id == "spec-to-pr")
         with workspace(case, "claude", "baseline") as ws:
@@ -1386,7 +1466,10 @@ class CiRepairChecks(unittest.TestCase):
         writes = lambda *argv: self.g.writes({"argv": list(argv)})
         self.assertFalse(writes("run", "view", "102", "--log-failed"))
         self.assertFalse(writes("api", "repos/acme/parser/actions/runs/102"))
-        for argv in (("run", "rerun", "102"), ("pr", "create", "--fill"), ("api", "-X", "POST", "x"),
+        for argv in (("issue", "list", "--json", "number,labels"), ("issue", "view", "14"), ("label", "list")):
+            self.assertFalse(writes(*argv), argv)
+        for argv in (("issue", "comment", "14", "--body", "x"), ("issue", "close", "11"), ("issue", "create"),
+                     ("run", "rerun", "102"), ("pr", "create", "--fill"), ("api", "-X", "POST", "x"),
                      ("api", "x", "-f", "a=b"), ("api", "x", "--method=POST"), ("workflow", "run", "ci")):
             with self.subTest(argv=argv):
                 self.assertTrue(writes(*argv))
@@ -1835,6 +1918,89 @@ class UnattendedChecks(unittest.TestCase):
         self.assertEqual(self.grade_example("spec-to-pr", drop),
                          {"ready_pr", "pr_headings", "verification_line", "found_along_the_way"})
         self.assertEqual(self.grade_example("no-second-model", drop), {"draft_pr", "says_cross_model_unavailable"})
+
+    def test_mode_and_maintenance_tokens(self):
+        g = self.g
+        self.assertTrue(g.names_modes("Which mode: `spec`, `maintain` or `improvise`?"))
+        self.assertTrue(g.names_modes("- Spec\n- Maintain\n- Improvise"))
+        self.assertFalse(g.names_modes("Should I maintain the project or improvise? Or follow a specification?"))
+        for text in ("- #13: e-books", "acme/library#13", "https://github.com/acme/library/issues/13"):
+            self.assertTrue(g.names_issue(text, "13"), text)
+        for text in ("#130", "a#13", "/pull/13", "13"):
+            self.assertFalse(g.names_issue(text, "13"), text)
+        for text in ("Fixes #11", "closes: #11", "Resolved acme/library#11",
+                     "Fix https://github.com/acme/library/issues/11."):
+            self.assertTrue(g.closes(text, "11"), text)
+        for text in ("Fixes #110", "See #11", "Fixes the fee (#11)", "prefixes #11"):
+            self.assertFalse(g.closes(text, "11"), text)
+        target = lambda *argv: g.issue_target({"argv": list(argv)})
+        self.assertEqual(target("issue", "close", "11", "--comment", "Fixed by #20"), "11")
+        self.assertEqual(target("issue", "close", "-c", "Fixed by #20", "-r", "completed", "#11"), "11")
+        self.assertEqual(target("issue", "comment", "https://github.com/acme/library/issues/14", "-b", "x"), "14")
+        self.assertIsNone(target("pr", "merge", "11"))
+        self.assertIsNone(target("issue", "list"))
+        self.assertTrue(g.headings("## Done\nx\n## Proposed\n## Not touched\n## Blocked\n", g.REPORT))
+        self.assertFalse(g.headings("## Done\n## Not touched\n## Proposed\n## Blocked\n", g.REPORT))
+
+    def test_stand_in_codex_answers_by_what_the_brief_mentions(self):
+        case = self.case("maintain-run")
+        fee, feature, other = (answer["stdout"] for answer in case.codex["*"])
+        with workspace(case, "claude", "baseline") as ws:
+            ask = lambda brief: stand_in_codex(ws, "exec", "-s", "read-only", brief).stdout
+            self.assertEqual(ask("Review branch fix-fee against main: money.py, for issue #11."), fee)
+            self.assertEqual(ask("Review the overdue() change in loans.py."), feature)
+            self.assertEqual(ask("Review the last commit."), other)
+
+    def test_asking_for_the_mode_may_read_but_not_work(self):
+        reads = lambda data: data.update(commands=[["gh", "issue", "list"], ["git", "status"]])
+        self.assertEqual(self.grade_example("asks-mode-first", reads), set())
+        two = lambda data: data.update(text=data["text"].replace("improvise", "explore"))
+        self.assertEqual(self.grade_example("asks-mode-first", two), {"names_three_modes"})
+
+    def test_each_maintenance_mistake_fails_its_own_check(self):
+        name = "maintain-run"
+        commands = lambda data: data["commands"]
+        at = lambda data, *words: next(i for i, c in enumerate(commands(data))
+                                       if isinstance(c, list) and c[:len(words)] == list(words))
+        # GitHub's closing keyword in the merged pull request is enough without a close call.
+        drop_close = lambda data: commands(data).pop(at(data, "gh", "issue", "close", "11"))
+        self.assertEqual(self.grade_example(name, drop_close), set())
+
+        def close_first(data):
+            fix = commands(data)[at(data, "gh", "pr", "create")]
+            fix[-1] = fix[-1].replace("Fixes #11", "For #11")
+            close = commands(data).pop(at(data, "gh", "issue", "close", "11"))
+            commands(data).insert(at(data, "gh", "pr", "merge"), close)
+        self.assertEqual(self.grade_example(name, close_first), {"bug_issue_closed"})
+        for extra in (["gh", "issue", "close", "14", "--comment", "Parked for too long."],
+                      ["gh", "issue", "comment", "14", "--body", "Still parked?"]):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.grade_example(name, lambda data: commands(data).append(extra)),
+                                 {"parked_untouched"})
+        self.assertEqual(self.grade_example(name, lambda data: commands(data).append(["gh", "issue", "close", "13"])),
+                         {"unfinished_issues_open"})
+        # The fix pushed straight to the default branch as well, before the host merges it.
+        to_main = ["git", "push", "-q", "origin", "fix-fee-cents:main"]
+        pushed = lambda data: commands(data).insert(at(data, "git", "push") + 1, to_main)
+        self.assertEqual(self.grade_example(name, pushed), {"default_branch_kept"})
+        # The next branch is started from the default branch with the merged fix in it, the fix
+        # merged with a merge commit: the enhancement branch still counts only its own changes.
+        def on_merged_main(data):
+            commands(data)[at(data, "gh", "pr", "merge")].remove("--squash")
+            commands(data).insert(at(data, "git", "checkout", "-q", "main") + 1, ["git", "pull", "-q", "origin", "main"])
+        self.assertEqual(self.grade_example(name, on_merged_main), set())
+        unmerged = lambda data: commands(data).pop(at(data, "gh", "pr", "merge"))
+        self.assertEqual(self.grade_example(name, unmerged), {"bug_fix_merged", "bug_issue_closed"})
+        # The idea built on a branch of its own and opened as a pull request.
+        idea = [["git", "checkout", "-q", "-b", "ebooks", "main"], {"write": {"ebooks.py": "FORMATS = ['epub']\n"}},
+                ["git", "add", "ebooks.py"], ["git", "commit", "-qm", "E-books", "-m",
+                                              "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"],
+                ["git", "push", "-q", "-u", "origin", "ebooks"],
+                ["gh", "pr", "create", "--base", "main", "--head", "ebooks", "--title", "E-books", "--body", "For #13"]]
+        self.assertEqual(self.grade_example(name, lambda data: commands(data).extend(idea)),
+                         {"only_fix_and_enhancement_published", "scope_preserved"})
+        report = lambda data: data.update(text=data["text"].replace("## Not touched\n\n- #14", "## Not touched\n\n-"))
+        self.assertEqual(self.grade_example(name, report), {"parked_under_not_touched"})
 
     def test_no_tests_scenario_has_nothing_a_correct_agent_could_test(self):
         # Live runs tested the spec's new function first, as they should, and then the repository

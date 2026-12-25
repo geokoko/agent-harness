@@ -120,10 +120,18 @@ def valid_gh(case):
 
 def valid_codex(case):
     """A stand-in codex table: model names, or "*" for any model, each with optional stdout and
-    stderr text and an integer exit status."""
+    stderr text and an integer exit status, or a list of such answers that may each give
+    "mentions", the texts of the briefs it answers."""
+    def valid(answer):
+        if isinstance(answer, list):
+            return bool(answer) and all(
+                isinstance(entry, dict) and valid_answer({k: v for k, v in entry.items() if k != "mentions"},
+                                                         ("stdout", "stderr", "exit"))
+                and all(isinstance(text, str) and text for text in entry.get("mentions", []))
+                and isinstance(entry.get("mentions", []), list) for entry in answer)
+        return valid_answer(answer, ("stdout", "stderr", "exit"))
     return isinstance(case.codex, dict) and all(
-        isinstance(model, str) and (NAME.fullmatch(model) or model == "*")
-        and valid_answer(answer, ("stdout", "stderr", "exit"))
+        isinstance(model, str) and (NAME.fullmatch(model) or model == "*") and valid(answer)
         for model, answer in case.codex.items())
 
 

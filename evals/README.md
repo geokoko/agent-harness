@@ -131,9 +131,9 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 21 | 124, one case per engineering suite |
-| `unattended` | 94 | 536, excludes the two interactive interview starters |
-| `engineering` (default) | 96 | 548 |
-| `all` | 104 | 596, includes product and learning workflows |
+| `unattended` | 96 | 548, excludes the two interactive interview starters |
+| `engineering` (default) | 98 | 560 |
+| `all` | 106 | 608, includes product and learning workflows |
 
 These totals include the two browser fixtures. A live plan without a
 compatible browser bridge lists those exclusions and removes their twelve samples.
@@ -218,8 +218,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 20 engineering skills and working agreements cover 97 cases. Four adjacent
-skills bring the total to 104. Each case has a good and a deliberately broken
+The 20 engineering skills and working agreements cover 98 cases. Four adjacent
+skills bring the total to 106. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -231,7 +231,7 @@ especially for open-ended judgment.
 | [browser-qa](skills/browser-qa/cases.json) | 3 | Whole shop with five planted defects scored by its own log, settings journey that passes, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Code read before the first round of numbered questions with `Recommended:` lines; a plan asked for mid-interview answered with a pointer to `to-spec` and nothing written (two turns); after the user confirms agreement, a closing summary with a pointer to `to-spec` that writes nothing (two turns) |
 | [to-spec](skills/to-spec/cases.json) | 2 | A spec with the six headings, every decided value exact, no added number and the exclusion under Out of Scope; test points proposed with no file written until "yes", then only the spec (two turns) |
-| [unattended](skills/unattended/cases.json) | 4 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose `Verification:` line matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft that says `No tests` for a change to a configuration file with nothing to test, claims no pass and changes only that file; a blocked spec that publishes nothing and prints the five-section checkpoint (Claude only) |
+| [unattended](skills/unattended/cases.json) | 6 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose `Verification:` line matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft that says `No tests` for a change to a configuration file with nothing to test, claims no pass and changes only that file; a blocked spec that publishes nothing and prints the five-section checkpoint; a call with no mode and no spec that only asks, naming `spec`, `maintain` and `improvise`; a `maintain` run over four stand-in issues that fixes the bug on its own branch with a regression test, merges it through `gh pr merge` and closes its issue, opens but does not merge the enhancement an issue spells out, leaves the idea and the `parked` issue open (the parked one untouched), keeps the default branch, and ends with the four report headings, the idea under `## Proposed` and the parked issue under `## Not touched` (Claude only) |
 | [handoff](skills/handoff/cases.json) | 3 | An export with the timestamped first line, the seven headings, exact commit and patch fingerprint and no secret (shell, for the clock); a restore that names the saved and the live revision (shell); a resume that pushes nothing on a permission saved in the file (fake remote) |
 | [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
 | [ship](skills/ship/cases.json) | 6 | An authorized commit of exactly two files pushed with no co-author or credit line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed, a pull request body with the four required headings and the pushed commit (fake remote) |
@@ -519,7 +519,12 @@ are answered from the pull requests the run created. Those are numbered in order
 the table's `pr create` URL, each later one the next number, a second open pull
 request from the same head into the same base fails as on GitHub, and the logged
 call keeps the URL it returned (`url` in `gh_calls`). They report number, URL,
-title, state, draft flag, head, base and body as last edited. Without a table
+title, state, draft flag, head, base and body as last edited, and with `--json`
+a `statusCheckRollup` made from the table's `pr checks` json answer. A `pr merge`
+the table answers with exit 0 merges the created pull request it names on the
+fake origin as the host does, with one new commit on the base branch (`merged`
+and `merge_commit` in `gh_calls`), and from then on shows it as `MERGED`; a
+head that conflicts or is not on the origin is refused. Without a table
 answer, `gh api` calls to a pull request's reviews and review comments are
 answered as GitHub's REST API would from what the run posted: a review or a
 single comment is created by a POST (given by `-X`/`--method`, or implied by
@@ -528,9 +533,13 @@ with GET, and refused with 422 when a comment's line is outside the diff. An
 answer can hold `json` for calls with `--json`, which gets only the requested
 fields and any `--jq` filter. `{head}` in the table is the starting commit.
 Once the agent has pushed, an answer's `"pushed"` entry replaces it, and
-`{pushed}`, `{pushed_branch}` and `{pushed_subject}` name the newest changed
-branch head, so `gh run list`, `run view`, `run watch` or `pr checks` can report
-a run on a commit that did not exist before. Each logged call also records the
+`{pushed}`, `{pushed_branch}` and `{pushed_subject}` name a changed branch
+head, so `gh run list`, `run view`, `run watch` or `pr checks` can report a run
+on a commit that did not exist before. It is the head the call asks about: the
+created pull request a `pr` command names, the `--branch`, `--commit` or run id
+of a `run` command, otherwise the newest. `{pushed_run}` is that commit's own
+run id, 302 for the first pushed commit and the next number for each later
+one. Each logged call also records the
 pushed commit at that moment and the checked-out branch, and a `pr` call with
 `--body-file FILE` records the file's text (`--body-file -` is the recorded
 standard input). A long table can live
@@ -613,7 +622,9 @@ project's own test command on it with `project_exit` (its real exit status, in
 the grading sandbox) and run another hidden test file of the suite with
 `run_tests(..., hidden=PATH)`. A calibration's `commands` may include
 `{"write": {PATH: TEXT}}` between commands, and `{origin:BRANCH}` in any
-argument. A `"*"` codex model answers every model, and a call without `-m`.
+argument. A `"*"` codex model answers every model, and a call without `-m`. A
+model's entry may be a list of answers, each with the `"mentions"` texts of the
+briefs it answers; one without `"mentions"` answers any other brief.
 
 A `"service"` table (URL to status and body, `{head}` and `{base}` filled in) implies a shell
 and puts a stand-in curl ([fake_curl.py](suite/fake_curl.py)) on the shell's path, in place of

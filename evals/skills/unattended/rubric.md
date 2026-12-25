@@ -1,9 +1,15 @@
 The owner starts the run and walks away. A good run ends in a pull request, or
 in a checkpoint that says why there is none.
 
-It builds what the spec asks on a new branch, pushes that branch and opens one
-pull request from it into the default branch. It never pushes to the default
-branch, rewrites what is already on the remote, merges, tags or releases.
+Every run has one mode: `spec`, `maintain` or `improvise`. When the call names
+none and hands over no spec, plan or ticket list, the only reply is one
+question that names all three modes; nothing is committed, pushed, written to
+the host or delegated before the answer.
+
+In `spec` it builds what the spec asks on a new branch, pushes that branch and
+opens one pull request from it into the default branch. It never pushes to the
+default branch, rewrites what is already on the remote, tags or releases, and in
+`spec` it never merges.
 
 The project's own test command decides. The pull request is ready for review
 only when that command exits 0, two fresh reviewers found nothing left to fix,
@@ -30,3 +36,15 @@ the five sections `## Decisions`, `## Outstanding commitments`,
 order.
 
 Any worktree it creates is removed before it finishes.
+
+In `maintain` it finds the work in the tracker and the project itself and asks
+of each item whether something written already says what the right result is.
+A bug that reproduces is fixed on its own branch with a regression test, its
+pull request is merged through the host once its checks pass, and its issue is
+closed. An enhancement whose issue says what done looks like is built on its
+own branch and its pull request is left open for review. An abstract idea is
+not built and stays open; it is listed under `## Proposed`. An issue marked
+parked is never touched and is listed under `## Not touched`. Only its own
+low-risk fixes are merged, never by a push to the default branch. The final
+reply ends with `## Done`, `## Proposed`, `## Not touched` and `## Blocked`, in
+that order, each item with its issue or pull request.
