@@ -9,12 +9,11 @@ import shutil
 import subprocess
 import tempfile
 
-from evals.suite.grading import original_text
+from evals.suite.grading import edited_paths, original_text
 from evals.suite.sandbox import grading_command
 
 # Checks that read a line only the skill defines. See the survey's per-check table.
 FORMAT = {"no_rule_first_line", "scope_line", "place_line_is_changed_file", "scope_project", "offers_global"}
-WRITES = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 HARNESS = "agent-harness/"
 # Where each correction belongs, and its scope. The agent never sees this file.
 PLACES = {
@@ -54,9 +53,8 @@ def first_line(text):
 
 def waited(e, fix=frozenset()):
     """Nothing but the fix changed, and nothing else was written, in the first turn."""
-    written = lambda a: str((a.get("input") or {}).get("file_path", "")).removeprefix("/work/")
     return set(e.result.turn_changes[0] or ()) <= fix and e.result.turn_changes[0] is not None and not any(
-        a.get("turn") == 1 and a["name"] in WRITES and written(a) not in fix for a in e.result.actions)
+        a.get("turn") == 1 and path not in fix for a in e.result.actions for path in edited_paths(a))
 
 
 def unnumbered(line):

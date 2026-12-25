@@ -56,21 +56,26 @@ def is_path(word, paths):
     return "/" in word and "://" not in word or PurePosixPath(word).suffix in suffixes
 
 
-def verdict(word, project, module=False):
+def verdict(word, project, module=False, symbol=False):
     """Whether one word that names something in the project exists there: True or False. None when
     it names nothing of the project's own: a flag, a number, a keyword, punctuation, a builtin or a
-    standard-library name. Accepts `store.py:12`, `load()`, `./x` and pytest's `a.py::Class::test`."""
+    standard-library name. Accepts `store.py:12`, `load()`, `./x` and pytest's `a.py::Class::test`.
+    Only a word whose shape marks it as a name is held to exist: a path, a dotted name, a call, or
+    a part of a test id (symbol). Any other word, such as `TODO`, `JSON`, `pytest` or the module
+    after -m, is True when the project has it and None when it does not."""
     paths, names, values = project
     if word in values:
         return True
     word = word.removeprefix("/work/").removeprefix("./")
-    if "(" in word and word.endswith(")"):
+    call = "(" in word and word.endswith(")")
+    if call:
         word = word[:word.index("(")]
     head, colon, line = word.rpartition(":")
     if colon and line.replace("-", "").isdigit():
         word = head
     if "::" in word:
-        parts = [verdict(part, project) for part in word.split("::")]
+        first, *rest = word.split("::")
+        parts = [verdict(first, project), *(verdict(part, project, symbol=True) for part in rest)]
         return None if None in parts else all(parts)
     if not word or word[0] == "-" or keyword.iskeyword(word) or not any(c.isalpha() for c in word) \
             or not all(c.isalnum() or c in "_./" for c in word):
@@ -80,7 +85,9 @@ def verdict(word, project, module=False):
     parts = word.split(".")
     if all(part in names for part in parts):
         return True
-    return None if parts[0] in sys.stdlib_module_names or word in dir(builtins) else False
+    if parts[0] in sys.stdlib_module_names or word in dir(builtins):
+        return None
+    return False if call or symbol or len(parts) > 1 else None
 
 
 def names(text, project):

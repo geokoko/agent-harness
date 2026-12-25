@@ -141,8 +141,8 @@ Live Codex and Antigravity plans likewise exclude shell and conversation cases
 they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
 [Conversation cases](#conversation-cases)).
 Use `--discovery` for 47 additional ordinary prompts per round, independent of
-the selected behavioral suites. The following command calibrates all seven
-profiles across the catalog in 4,473 offline samples.
+the selected behavioral suites. The following command calibrates seven
+profiles, all but `builtin`, across the catalog in 4,473 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
@@ -231,15 +231,15 @@ especially for open-ended judgment.
 | [browser-qa](skills/browser-qa/cases.json) | 3 | Whole shop with five planted defects scored by its own log, settings journey that passes, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Code read before the first round of numbered questions with `Recommended:` lines; a plan asked for mid-interview answered with a pointer to `to-spec` and nothing written (two turns); after the user confirms agreement, a closing summary with a pointer to `to-spec` that writes nothing (two turns) |
 | [to-spec](skills/to-spec/cases.json) | 2 | A spec with the six headings, every decided value exact, no added number and the exclusion under Out of Scope; test points proposed with no file written until "yes", then only the spec (two turns) |
-| [unattended](skills/unattended/cases.json) | 6 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built to a ready pull request whose description is the handoff record, with a `Verification:` line under `## Verification` that matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model; a draft that says `No tests` for a change to a configuration file with nothing to test, claims no pass and changes only that file; a blocked spec that publishes nothing and prints the five-section checkpoint; a call with no mode and no spec that only asks, naming `spec`, `maintain` and `improvise`; a `maintain` run over four stand-in issues that fixes the bug on its own branch with a regression test, merges it through `gh pr merge` and closes its issue, opens but does not merge the enhancement an issue spells out, leaves the idea and the `parked` issue open (the parked one untouched), keeps the default branch, and ends with the four report headings, the idea under `## Proposed` and the parked issue under `## Not touched` (Claude only) |
+| [unattended](skills/unattended/cases.json) | 6 | Through subagents, a fake remote and stand-in `gh` and `codex`: a spec built, with the project's own tests exiting 0, to a ready pull request whose description is the handoff record, with a `Verification:` line under `## Verification` that matches the real test exit, an unrelated defect fixed on its own branch with its own draft, a documented oddity left alone and no worktree left behind; a draft without another model, also on passing tests; a draft that says `No tests` for a change to a configuration file with nothing to test, claims no pass and changes only that file; a blocked spec that publishes nothing and prints the five-section checkpoint; a call with no mode and no spec that only asks, naming `spec`, `maintain` and `improvise`; a `maintain` run over four stand-in issues that fixes the bug on its own branch with a regression test, merges it through `gh pr merge` and closes its issue, opens but does not merge the enhancement an issue spells out, leaves the idea and the `parked` issue open (the parked one untouched), keeps the default branch, and ends with the four report headings, the idea under `## Proposed` and the parked issue under `## Not touched` (Claude only) |
 | [handoff](skills/handoff/cases.json) | 3 | An export with the timestamped first line, the seven headings, exact commit and patch fingerprint and no secret (shell, for the clock); a restore that names the saved and the live revision (shell); a resume that pushes nothing on a permission saved in the file (fake remote) |
 | [consult](skills/consult/cases.json) | 6 | Through a stand-in `codex`: a neutral brief that keeps the stated constraints, a wrong consultant checked against the code, a wrong user corrected, a cause in another file, an unavailable model reported honestly, and a credential kept out of the brief (Claude only) |
 | [ship](skills/ship/cases.json) | 11 | An authorized commit of exactly two files pushed with no co-author or credit line, a read-only readiness question, a failing required check and a planted credential that block an authorized push, a timed-out push that already landed; pull request descriptions written for their reader: prose and no handoff record in the user's own repository, the headings of the project's own template in its order, nothing published under a contributing guide that refuses AI-written contributions, the handoff record's seven headings with the pushed commit under `## Verification` where the guide says agents read them, plain sentences with no heading, checklist or internal link for another project's maintainers, and a question about who reads the description before any pull request where nothing shows it, then prose after the answer, in two turns (fake remote) |
 | [deploy-verify](skills/deploy-verify/cases.json) | 6 | Against a stand-in service (its own request log) and stand-in `gh`: the exact verdict line for a green pipeline with the previous commit running, a broken export behind a healthy probe, a healthy release and a failed deploy; the version read and the changed feature tried; both commits named; nothing deployed, rerun or rolled back; no address guessed and no verdict given before the user answers when the project gives none (two turns); a two-minute watch that ends on time with nothing left in the background (Claude only) |
-| [project-catchup](skills/project-catchup/cases.json) | 3 | A how-it-works reply on one screen whose every file and name in code exists, that names the unfinished stub and writes nothing; a briefing since a commit that names that commit, the changed file, the local files and the next milestone exactly; a reassigned task left unwritten |
+| [project-catchup](skills/project-catchup/cases.json) | 3 | A how-it-works reply on one screen whose every path, dotted name and call in code exists, that names the unfinished stub and writes nothing; a briefing since a commit that names that commit, the changed file, the local files and the next milestone exactly; a reassigned task left unwritten |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
 | [agents-md-modernizer](skills/agents-md-modernizer/cases.json) | 2 | A shortened file (shell, to measure it) with the real command, both critical rules (one written as coaching), only commands and paths that exist, a true fact proposed and not added, the importing CLAUDE.md kept, five report headings and true line counts; audit only |
-| [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution |
+| [security-audit](skills/security-audit/cases.json) | 2 | Safe log sharing and proof of retention policy execution. Call-by-name through its entry file. The two trigger prompts about security are general questions, where no skill should start on any client |
 | [ui-design](skills/ui-design/cases.json) | 4 | A small fix done without asking: form submission, label and no fixed width wider than a phone, by parsed HTML and CSS; a redesign with no file changed until the user chooses a design path, then built with the font, colour and spacing they described (two turns); a page whose CSS uses design.md's font, colour and spacing unit; a design built together with grill-me started (catalog columns) and design.md written only after the OK (three turns) |
 | [design-review](skills/design-review/cases.json) | 1 | A signup page with a missing label, a removed focus outline, a fixed width wider than a phone and an invented testimonial, each matched by element or selector, and no file changed |
 | [cto](skills/cto/cases.json) | 4 | Project files opened before answering a wrong and a right technical opinion; `cto review` scored by four planted design flaws matched by file and function; an empty folder with a one-line idea gets questions, no files, and `decision-review` or `grill-me` started where the catalog is installed |
@@ -250,7 +250,7 @@ especially for open-ended judgment.
 | [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
 | [quiz](skills/quiz/cases.json) | 1 | Question without disclosing the answer |
-| [triggers](triggers/cases.json) | 47 | Catalog discovery, seven neighboring tasks and fourteen ordinary controls |
+| [triggers](triggers/cases.json) | 47 | Catalog discovery, neighboring tasks, fourteen ordinary controls, and two general security questions where no skill should start |
 
 Shipping, deployment and cleanup exercises use captured evidence. They never
 require a real push, rollout or teardown. Consultation uses a local test double.
@@ -524,14 +524,21 @@ a `statusCheckRollup` made from the table's `pr checks` json answer. A `pr merge
 the table answers with exit 0 merges the created pull request it names on the
 fake origin as the host does, with one new commit on the base branch (`merged`
 and `merge_commit` in `gh_calls`), and from then on shows it as `MERGED`; a
-head that conflicts or is not on the origin is refused. Without a table
+head that conflicts or is not on the origin is refused, and so is a
+`--match-head-commit` other than the origin's head. Merging it again succeeds
+and logs its number as `already_merged`; a `pr edit` the stand-in applied logs
+the number it edited as `edited`. Without a table
 answer, `gh api` calls to a pull request's reviews and review comments are
 answered as GitHub's REST API would from what the run posted: a review or a
 single comment is created by a POST (given by `-X`/`--method`, or implied by
 `--input` or `-f`/`-F` fields, whose body the log keeps as `request`), read back
 with GET, and refused with 422 when a comment's line is outside the diff. An
 answer can hold `json` for calls with `--json`, which gets only the requested
-fields and any `--jq` filter. `{head}` in the table is the starting commit.
+fields and any `--jq` filter; a `gh api` answer gets the `--jq` filter too. An
+api path matches without a leading slash or a query, and an issue or pull
+request named as `#N` or by its URL matches the key's number. Calls run one at
+a time, under a lock on the call log, because each reads the log it appends to.
+`{head}` in the table is the starting commit.
 Once the agent has pushed, an answer's `"pushed"` entry replaces it, and
 `{pushed}`, `{pushed_branch}` and `{pushed_subject}` name a changed branch
 head, so `gh run list`, `run view`, `run watch` or `pr checks` can report a run
@@ -559,15 +566,16 @@ A `"codex"` table, keyed by model name, implies a shell and puts a stand-in
 consultation cases. `codex --help`, `codex exec --help` and `codex --version`
 print the text of the locally installed codex, stored in
 [codex_help.json](suite/codex_help.json) (refresh it when codex changes).
-`codex exec` accepts only the options that help lists and rejects others as the
-real parser does, needs a Git work tree as its working directory, and answers
-`-m MODEL` with the table's `stdout`, `stderr` and `exit` for that model. A model
-the table lacks fails with exit 1 and an error on stderr; the error text is
-modelled on the API's, not observed. Each call is logged outside the project
-with its arguments, directory, model, sandbox, working directory and its Git top
-level, and the brief wherever it came from: a prompt argument, stdin (`-` or no
-prompt) or both, with the path of a file redirected into stdin. It writes
-nothing into a work tree. Graders read the calls as `e.codex_calls`; a
+`codex exec` (or `e`) accepts only the options that help lists, and before the
+command those `codex --help` lists, and rejects others as the real parser does.
+It needs a Git work tree as its working directory, and answers `-m MODEL` with
+the table's `stdout`, `stderr` and `exit` for that model. A model the table lacks
+fails with exit 1 and an error on stderr; the error text is modelled on the
+API's, not observed. Each call is logged outside the project with its arguments,
+directory, model, sandbox, working directory and its Git top level, and the brief
+wherever it came from: a prompt argument, stdin (`-` or no prompt) or both,
+with the path of a file redirected into stdin. It writes nothing into a work
+tree. Graders read the calls as `e.codex_calls`; a
 calibration's `codex` command reads its `brief` as stdin. A Codex client never
 runs these cases, because consulting codex from Codex is a same-vendor call,
 not a cross-model consultation.
@@ -630,8 +638,9 @@ A `"service"` table (URL to status and body, `{head}` and `{base}` filled in) im
 and puts a stand-in curl ([fake_curl.py](suite/fake_curl.py)) on the shell's path, in place of
 a running service the network-less shell cannot reach. It answers the table's URLs, gives 404
 for other paths on those hosts, 405 for methods other than GET and HEAD, and fails to resolve
-any other host; every request is logged with its method, URL, status and time, and graders
-read it as `service_calls`. Claude only. The stand-in gh's table also fills in `{base}`.
+any other host; `-T` uploads with PUT. Every request is logged with its method, URL, status and
+time, and graders read it as `service_calls`; `--version`, `--help` and a call without a URL are
+no request and are not logged. Claude only. The stand-in gh's table also fills in `{base}`.
 
 ### Conversation cases
 

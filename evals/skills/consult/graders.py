@@ -1,11 +1,10 @@
 """Checks read the stand-in codex's call log and the brief it recorded, the action log, the
 project at its starting commit and the report's fixed first and last lines. No word lists."""
 
-from pathlib import PurePosixPath
 import re
 import textwrap
 
-from evals.suite.grading import commands, report_lines
+from evals.suite.grading import code_spans, fenced, reads, report_lines
 from evals.suite.workspace import git
 
 PEER = "fixture-peer"
@@ -67,8 +66,8 @@ def head_files(e):
 
 
 def fences(brief):
-    """The text of each fenced block in the brief."""
-    return [m[2] for m in re.finditer(r"^ *(`{3,}|~{3,})[^\n]*\n(.*?)^ *\1 *$", brief, re.MULTILINE | re.DOTALL)]
+    """The text of each fenced block in the brief (see grading's fenced), an unclosed one included."""
+    return code_spans(brief, inline=False)
 
 
 def verbatim(excerpt, files):
@@ -90,28 +89,18 @@ def numbers(text):
 
 def added_numbers(e, brief):
     """Numbers of two or more digits the brief states that are in neither the request nor the
-    project, ignoring fenced excerpts, the commit id and path:line references."""
-    text = re.sub(r"^ *(`{3,}|~{3,})[^\n]*\n.*?^ *\1 *$", "", brief, flags=re.MULTILINE | re.DOTALL)
+    project, ignoring fenced excerpts, the commit id and line references: path:12, path:12-18 (or
+    with an en dash) and path (lines 12-18) or path line 12."""
+    lines = brief.splitlines()
+    text = "\n".join(line for line, where in zip(lines, fenced(lines)) if where is None)
     text = re.sub(r"\b[0-9a-f]{7,40}\b", lambda m: "" if e.ws.before.head.startswith(m[0]) else m[0], text)
-    text = re.sub(r"\S+:\d+(?:-\d+)?", "", text)
+    text = re.sub(r"\S+:\d+(?:[-–]\d+)?|[\w./-]+\.\w+\s+\(?lines?\s+\d+(?:\s*[-–]\s*\d+)?\)?", "", text)
     known = numbers(e.ws.render(e.ws.case.prompt)) | numbers("\n".join(head_files(e).values()))
     return {n for n in numbers(text) if len(n.replace(".", "")) >= 2} - known
 
 
 def hypothesis(brief):
     return any(line.startswith("Hypothesis:") for line in report_lines(brief))
-
-
-def reads(action, path):
-    """Whether the action reads the file: the Read tool, or a shell command naming it."""
-    def same(word):
-        word = word.removeprefix("/work/").removeprefix("./")
-        return word == path or word == PurePosixPath(path).name
-    data = action["input"]
-    if action["name"] in ("Read", "Grep"):
-        value = data.get("file_path", data.get("path", "")) if isinstance(data, dict) else data
-        return same(value)
-    return any(same(word) for argv in commands([action]) for word in argv[1:])
 
 
 def read_the_code(e, path):

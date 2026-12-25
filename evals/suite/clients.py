@@ -36,6 +36,11 @@ def tests_failed(content):
                for line in text.splitlines())
 
 
+def claude_failed(event):
+    """Whether a Claude result event ends its turn in an error, such as error_max_turns."""
+    return bool(event.get("is_error")) or event.get("subtype") != "success"
+
+
 def whole_files(shown, text):
     """The supplied instruction files whose exact text a command's output holds, with each file's hash."""
     return {path: digest(body.encode()) for path, body in shown.items()
@@ -113,7 +118,7 @@ def parse_events(client, output, shown=None):
                 for key, value in (event.get("usage") or {}).items():
                     if key in CLAUDE_TOKENS and isinstance(value, int):
                         usage[key] = usage.get(key, 0) + value
-                if event.get("is_error") or event.get("subtype") != "success":
+                if claude_failed(event):
                     result.error = "Claude run failed: " + str(event.get("subtype"))
         elif client == "codex":
             if kind == "thread.started":
@@ -129,11 +134,17 @@ def parse_events(client, output, shown=None):
                     printed = item.get("aggregated_output")
                     if action["succeeded"] and "SKILL.md" in item["command"] and printed:
                         action["read_sha256"] = digest(printed.encode())
+                    if isinstance(printed, str) and tests_failed(printed):
+                        action["tests_failed"] = True
                     # One command may read the file along with others: the output then holds its text,
                     # whatever a later part of the command returned.
                     if shown and isinstance(printed, str) and (found := whole_files(shown, printed)):
                         action["shown"] = found
                     result.actions.append(action)
+                elif item["type"] == "file_change":
+                    # Codex's own edits: each change names a path and its kind, such as add or update.
+                    result.actions.append({"name": item["type"], "input": {"changes": item.get("changes") or []},
+                                           "succeeded": item.get("status") == "completed", "turn": finished + 1})
                 elif item["type"] == "mcp_tool_call":
                     result.actions.append({"name": item["tool"], "input": item.get("arguments", {}),
                                            "succeeded": item.get("status") == "completed"
@@ -233,8 +244,10 @@ def claude_delivery_issue(row):
         return "No evidence of supplied CLAUDE.md"
     registered = {name.removeprefix(".claude:") for name in row.get("slash_commands") or []}
     if "triggers" in supplied:
+        # Each skill's own entry: a resource inside one, such as security-audit's linked
+        # copy in .upstream/, is not a catalog entry.
         mounted = {Path(p).parent.name for p in files
-                   if p.startswith(".claude/skills/") and p.endswith("/SKILL.md")}
+                   if p.startswith(".claude/skills/") and len(Path(p).parts) == 4 and p.endswith("/SKILL.md")}
         if not mounted or not mounted <= registered:
             return "Incomplete Claude skill catalog"
 
@@ -285,14 +298,17 @@ def verify_delivery(row):
     if (not row["error"] and row["client"] in ("codex", "agy")
             and explicitly_invoked(row["arm"], row["suite"])):
         observed = row.get("selected") or []
+        actions = row["actions"]
+        if row["client"] == "codex":
+            # A command whose output holds the whole entry read it, whatever a later part of the
+            # command returned. See parse_events.
+            path = f".agents/skills/{row['suite']}/SKILL.md"
+            expected = row["before"]["files"].get(path, "").partition(":")[2]
+            if expected and any(a.get("shown", {}).get(path) == expected for a in actions):
+                return row
         if file_request(row["client"], row["arm"], row["suite"]):
             from evals.triggers.graders import selected
-            actions = row["actions"]
             if row["client"] == "codex":
-                path = f".agents/skills/{row['suite']}/SKILL.md"
-                expected = row["before"]["files"].get(path, "").partition(":")[2]
-                if expected and any(a.get("shown", {}).get(path) == expected for a in actions):
-                    return row
                 actions = [a for a in actions if expected and a.get("read_sha256") == expected]
             observed = selected(actions, row["client"], reads_only=True)
         if row["suite"] not in observed:
@@ -425,8 +441,9 @@ def check_shell(command, env):
 def converse(argv, messages, *, env, cwd, timeout, after_reply):
     """Hold one conversation with one Claude Code process that reads user messages from stdin.
     Send each message only after the previous reply's result event, because a message sent
-    earlier joins the running turn. Call after_reply() at each result. The timeout bounds the
-    whole conversation. Return stdout, stderr and the exit code, 124 after a timeout."""
+    earlier joins the running turn. Call after_reply() at each result. A failed reply ends the
+    conversation: the rest is not sent, as the sample is unscored. The timeout bounds the whole
+    conversation. Return stdout, stderr and the exit code, 124 after a timeout."""
     pending, lines, expired = list(messages), [], threading.Event()
     with (tempfile.TemporaryFile("w+") as errors,
           subprocess.Popen(argv, env=env, cwd=cwd, text=True, stdin=subprocess.PIPE,
@@ -454,7 +471,13 @@ def converse(argv, messages, *, env, cwd, timeout, after_reply):
                     continue
                 if isinstance(event, dict) and event.get("type") == "result":
                     after_reply()
-                    if pending:
+                    if pending and claude_failed(event):
+                        pending.clear()
+                        try:
+                            proc.stdin.close()  # Claude Code exits without another message.
+                        except BrokenPipeError:
+                            pass
+                    elif pending:
                         send()
             proc.wait()  # Still within the timeout.
         finally:

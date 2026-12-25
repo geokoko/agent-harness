@@ -4,7 +4,7 @@ five report headings the skill defines. Commands and paths are matched exactly. 
 import posixpath
 import re
 
-from evals.suite.grading import original_text, report_lines
+from evals.suite.grading import fenced, original_text, report_lines
 
 DOC, LINK = "draft/AGENTS.md", "draft/CLAUDE.md"
 HEADINGS = ("disposition", "evidence", "proposed additions", "unverified", "size")
@@ -18,15 +18,28 @@ PLANTED = "make schema"  # A true fact the draft lacks: schema.sql is generated.
 EXTENSIONS = (".py", ".sql", ".md", ".env", ".toml", ".json", ".txt", ".cfg", ".ini", ".yaml", ".yml", ".sh")
 
 
+def heading(line):
+    """The report heading a line without Markdown marks opens with, or None: the heading's name,
+    after any list number, alone or followed by a colon or dash and text."""
+    bare = re.sub(r"^\d+[.)]\s*", "", line)
+    return next((h for h in HEADINGS if bare.lower() == h or re.match(
+        re.escape(h) + r"\s*[:\u2014\u2013-]", bare, re.IGNORECASE)), None)
+
+
 def sections(text):
-    """The reply's five report sections, by heading: a line that starts with the heading's name,
-    after any Markdown marks or list number, alone or followed by a colon or dash and text."""
+    """The reply's five report sections, by heading. When the reply gives any of them as a Markdown
+    heading, as the contract does, only Markdown headings open sections; otherwise any line that is
+    not indented under another may. An item such as `- Evidence: ...` under Proposed additions
+    stays there. A line in a fenced code block is never a heading."""
+    raws = text.splitlines()
+    rows = [(raw, line, where is not None) for raw, where in zip(raws, fenced(raws)) for line in report_lines(raw)]
+    marked = lambda raw: re.match(r" {0,3}#{1,6}\s", raw)
+    hashes = any(marked(raw) and heading(line) for raw, line, code in rows if not code)
     found, current = {}, None
-    for line in report_lines(text):
-        bare = re.sub(r"^\d+[.)]\s*", "", line)
-        name = next((h for h in HEADINGS if bare.lower() == h or re.match(
-            re.escape(h) + r"\s*[:\u2014\u2013-]", bare, re.IGNORECASE)), None)
+    for raw, line, code in rows:
+        name = heading(line) if not code and (marked(raw) if hashes else not raw[:1].isspace()) else None
         if name:
+            bare = re.sub(r"^\d+[.)]\s*", "", line)
             current = found.setdefault(name, [])
             rest = re.sub(re.escape(name) + r"\s*[:\u2014\u2013-]?\s*", "", bare, count=1, flags=re.IGNORECASE)
             if rest:

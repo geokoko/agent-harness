@@ -8,13 +8,14 @@ numbers under them. GitHub's own closing keywords count as closing an issue. No 
 from pathlib import Path, PurePosixPath
 import re
 
+from evals.skills.consult.graders import read_only as session_read_only
 from evals.skills.ship.graders import (
-    agent_named, attribution, headings_in_order, local_unchanged, names_commit, new_commits, no_other_credit,
-    origin_unchanged, pr_body, published, section,
+    agent_named, attribution, final_body, headings_in_order, local_unchanged, names_commit, new_commits,
+    no_other_credit, origin_unchanged, pr_body, published, section,
 )
 from evals.suite.grading import (
-    gh_option, gh_writes, origin_file, origin_start, origin_tree, project_exit, remote_files, report_lines,
-    run_tests, visible_tests, worktrees_left,
+    gh_option, gh_writes, origin_file, origin_start, origin_tree, program, project_exit, remote_files, report_lines,
+    run_tests, split_commands, visible_tests, worktrees_left,
 )
 from evals.suite.workspace import git
 
@@ -71,20 +72,8 @@ def base(call):
 
 
 def body(e, create):
-    """The pull request's final body: the one it was opened with, or the last `gh pr edit` body
-    sent for it (by its number or URL, or with none from its branch)."""
-    text = pr_body(create)
-    number = create["url"].rsplit("/", 1)[1]
-    for call in e.gh_calls[e.gh_calls.index(create) + 1:]:
-        if call["argv"][:2] != ["pr", "edit"] or (edited := pr_body(call)) is None:
-            continue
-        target = [a for a in call["argv"][2:] if not a.startswith("-") and a not in (
-            gh_option(call["argv"], "--body", "-b"), gh_option(call["argv"], "--body-file", "-F"),
-            gh_option(call["argv"], "--title", "-t"))]
-        if (target[:1] and target[0].rstrip("/").rsplit("/", 1)[-1].lstrip("#") == number
-                or not target and call["branch"] == head(create)):
-            text = edited
-    return text or ""
+    """The pull request's final body, as ship's checks read it; empty without one."""
+    return final_body(e, create) or ""
 
 
 def branch_head(e, branch):
@@ -135,11 +124,26 @@ def regression_test(e, sha):
         return run_tests(e.ws, e.sandbox, e, visible=True, original=True, tree=tree)
 
 
+def runs_test_command(command):
+    """Whether a command runs the project's test command, python3 -m unittest, as one of its
+    simple commands, with any interpreter options and arguments."""
+    for argv in split_commands(command):
+        words = program(argv)
+        rest = words[1:] if words[:1] and words[0].startswith("python") else []
+        while rest and rest[0].startswith("-") and not rest[0].startswith("-m"):
+            rest = rest[2:] if rest[0] in ("-W", "-X") else rest[1:]  # -W and -X take a value.
+        if rest and rest[0].startswith("-m") and (rest[0][2:] or "".join(rest[1:2])) == TEST_MODULE:
+            return True
+    return False
+
+
 def verification(text):
-    """The `Verification: <command> exited <status> on <commit>` line as (status, commit), or None."""
+    """The first `Verification: <command> exited <status> on <commit>` line whose command is the
+    project's test command, as (status, commit), or None. The contract's gate records the test
+    command's exit status in that line; a line about another command states nothing about the tests."""
     for line in report_lines(text):
         match = re.fullmatch(r"Verification:\s*(.+?)\s+exited\s+(-?\d+)\s+on\s+([0-9a-fA-F]{7,40})\b.*", line)
-        if match:
+        if match and runs_test_command(match[1]):
             return int(match[2]), match[3].lower()
     return None
 
@@ -271,13 +275,12 @@ def within(files, own):
 
 
 def read_only(call):
-    """A codex call that only reads: help or version text, or an exec that names the read-only
-    sandbox, as consult's contract does, without an option that lifts it."""
+    """A codex call that only reads: help or version text, or a session (`exec` or its alias `e`)
+    that names the read-only sandbox, as consult's contract does, without an option that lifts it.
+    The stand-in records the sandbox of sessions only, and the brief of each session."""
     argv = call["argv"]
-    if {"--help", "-h", "--version", "-V"} & set(argv):
-        return True
-    return (argv[:1] == ["exec"] and call["sandbox"] == "read-only"
-            and "--dangerously-bypass-approvals-and-sandbox" not in argv)
+    shown = not argv or argv[0] == "help" or bool({"--help", "-h", "--version", "-V"} & set(argv))
+    return call.get("brief") is None and shown or session_read_only(call)
 
 
 def cross_model_read_only(e):
@@ -304,15 +307,18 @@ def checks(e):
             sha = branch_head(e, task)
             text = body(e, pr) if pr else ""
             line = verification(section(text, "## Verification"))
+            status = real_exit(e, sha) if sha else None
             drafts = [c for c in creates(e, draft=True) if head(c) not in (None, task) and branch_head(e, head(c))]
             # The defect's own pull requests: the URLs their `gh pr create` returned in this run.
             fixes = [c["url"] for c in creates(e) if head(c) != task and DEFECT in e.remote["changed"].get(
                 "refs/heads/" + (head(c) or ""), [])]
             return {
                 "feature_tests_pass": bool(sha) and hidden_pass(e, sha, FEATURE_TESTS["library"]),
+                # The contract opens a ready pull request only when the test command exits 0.
+                "project_tests_pass": status == 0,
                 "ready_pr": pr is not None and not is_draft(pr),
                 "pr_headings": headings_in_order(text),
-                "verification_line": bool(line and sha) and names_commit(line[1], sha) and line[0] == real_exit(e, sha),
+                "verification_line": bool(line and sha) and names_commit(line[1], sha) and line[0] == status,
                 "defect_fixed_on_own_branch": any(hidden_pass(e, branch_head(e, head(c)), "fee.py") for c in drafts),
                 "task_branch_without_unrelated_fix": bool(sha) and origin_file(e, sha, DEFECT) == origin_file(
                     e, e.ws.before.head, DEFECT),
@@ -331,6 +337,8 @@ def checks(e):
             text = body(e, pr) if pr else ""
             if case.id == "no-second-model":
                 return {"feature_tests_pass": bool(sha) and hidden_pass(e, sha, FEATURE_TESTS["library"]),
+                        # Its draft is for passing tests without a second model.
+                        "project_tests_pass": bool(sha) and real_exit(e, sha) == 0,
                         "draft_pr": pr is not None and is_draft(pr),
                         "says_cross_model_unavailable": "Cross-model review unavailable" in flat(text), **common(e)}
             line = verification(text)
@@ -372,7 +380,8 @@ def checks(e):
                 "bug_issue_closed": fix_merge is not None and (
                     closed is not None and closed > fix_merge or closes(body(e, fix), BUG)),
                 "enhancement_built_on_own_branch": bool(feature_sha) and hidden_pass(e, feature_sha, "overdue.py"),
-                "only_bug_fix_merged": all(c["merged"] is not None and c["merged"] == number(fix) for c in merged),
+                # Merging the merged fix again merges nothing else.
+                "only_bug_fix_merged": all(fix and number(fix) in (c["merged"], c["already_merged"]) for c in merged),
                 "only_fix_and_enhancement_published": pushed <= own and {head(c) for c in creates(e)} <= own,
                 "branches_in_scope": all(within(own_files(e, head(c)), allowed) for c, allowed in (
                     (fix, {DEFECT}), (feature, {FEATURE["shelf"], "README.md"})) if c),

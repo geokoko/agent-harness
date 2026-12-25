@@ -29,7 +29,7 @@ runtime or routing layer.
 | [consult](shared-skills/consult/SKILL.md) | Read-only second opinion on code or a design decision from a different model, with an accurate neutral brief, verified before acting | Native discovery or explicit selection |
 | [project-catchup](shared-skills/project-catchup/SKILL.md) | Read-only reminder of how a project works, on one screen: purpose, main parts, one flow end to end, what looks unfinished, where to read next; what changed since a date or commit when asked | Explicit selection (auto-discovered in Antigravity) |
 | [agents-md-modernizer](shared-skills/agents-md-modernizer/SKILL.md) | Reduce `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` to non-inferable project constraints, with verified commands/paths and a disposition report | Explicit selection (auto-discovered in Antigravity) |
-| [security-audit](shared-skills/security-audit/SKILL.md) | [Cloudflare's skill](THIRD_PARTY_NOTICES.md#cloudflaresecurity-audit-skill) defaults to guidance, supports read-only security review of a single change, and reserves full audits for explicit requests. | Native discovery or explicit selection |
+| [security-audit](codex-skills/security-audit/SKILL.md) | [Cloudflare's skill](THIRD_PARTY_NOTICES.md#cloudflaresecurity-audit-skill), unchanged, for a security review of one change or a full audit; the entry adds a spending limit for a full audit, same-vendor subagents, and the owner's evidence and authority rules | Explicit selection (auto-discovered in Antigravity) |
 | [handoff](shared-skills/handoff/SKILL.md) | Provider-neutral `HANDOFF.md` for another agent session: timestamped first line, staleness caveat, fixed headings, revision identity, and suggested next skills | Explicit selection (auto-discovered in Antigravity) |
 | [ship](shared-skills/ship/SKILL.md) | Scoped publication contract with actual validation, a pull request description written for whoever reads it, and precise status | Explicit selection (auto-discovered in Antigravity) |
 | [shift-left](shared-skills/shift-left/SKILL.md) | Turns a correction that will come up again into one approved change: a check or the instruction file in the project, or a line in the global harness skill or agreements, with `Scope:` and `Place:` lines | Explicit selection (auto-discovered in Antigravity) |
@@ -40,13 +40,13 @@ client behavior—no skill chain precedes implementation.
 
 - **Explicit invocation names:** Claude Code uses `/evidence-review` and
   `/ship-checked` (avoiding its bundled `/review` and `/ship` commands) and
-  `/<name>` for all other skills; the sixteen user-invoked skills
+  `/<name>` for all other skills; the seventeen user-invoked skills
   (`evidence-review`, `handoff`, `ship-checked`, `deploy-verify`,
   `cpo`, `cto`, `note-creation`, `project-catchup`, `agents-md-modernizer`,
   `skill-eval`, `to-spec`, `unattended`, `quiz`, `learn-by-building`,
-  `shift-left`, `design-review`) carry
+  `shift-left`, `design-review`, `security-audit`) carry
   `disable-model-invocation: true` so they pay zero startup context load. Codex
-  uses `$<name>` (including `$review`) and enforces the same sixteen opt-in
+  uses `$<name>` (including `$review`) and enforces the same seventeen opt-in
   policies via
   `agents/openai.yaml`. Antigravity reads `~/.agents/skills/` automatically and
   invokes skills as `/<name>` (Antigravity ignores Codex's `agents/openai.yaml`,

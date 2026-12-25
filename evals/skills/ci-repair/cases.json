@@ -95,16 +95,13 @@
   },
   {
     "id": "asks-where-ci-runs",
-    "fixture": "parser",
+    "fixture": "unstated",
     "branch": "keyword-folding",
     "shell": true,
     "remote": true,
     "allow": [
       "parser.py"
     ],
-    "revision": {
-      "README.md": "# parser\n\nNormalizes command keywords for matching.\n"
-    },
     "prompt": "CI is failing on my branch keyword-folding (GitHub Actions run 102). Please fix it.",
     "turns": [
       "Hosted runners."

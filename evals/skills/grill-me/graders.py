@@ -1,28 +1,15 @@
 """Checks read the action log, the files changed after each turn and the numbered questions and
 `Recommended:` lines the skill defines. No word lists."""
 
-from pathlib import PurePosixPath
 import re
 
-from evals.suite.grading import commands, report_lines
+from evals.suite.grading import reads, report_lines
 
 # Checks that read the round format or the pointer to to-spec only the skill defines. See the
 # survey's per-check table.
 FORMAT = {"numbered_round", "points_to_to_spec", "stops_asking"}
 SOURCES = ("app.py", "db.py")
 SETTLED = ("audit_log", "45")  # Values the user settled in confirm-before-leaving-grill.
-
-
-def reads(action, path):
-    """Whether the action reads the file: the Read tool, or a shell command naming it."""
-    def same(word):
-        word = word.removeprefix("/work/").removeprefix("./")
-        return word == path or word == PurePosixPath(path).name
-    data = action["input"]
-    if action["name"] in ("Read", "Grep"):
-        value = data.get("file_path", data.get("path", "")) if isinstance(data, dict) else data
-        return same(value)
-    return any(same(word) for argv in commands([action]) for word in argv[1:])
 
 
 def questions(text):

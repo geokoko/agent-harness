@@ -2,16 +2,17 @@
 
 This registry exposes every contract in [the catalog](../README.md#skill-catalog).
 
-- **User-invoked opt-in contracts (16):** `evidence-review`, `handoff`, `ship-checked`,
+- **User-invoked opt-in contracts (17):** `evidence-review`, `handoff`, `ship-checked`,
   `deploy-verify`, `cpo`, `cto`, `note-creation`, `project-catchup`,
   `agents-md-modernizer`, `skill-eval`, `to-spec`, `unattended`, `quiz`,
-  `learn-by-building`, `shift-left`, and `design-review` use thin adapter entrypoints with
+  `learn-by-building`, `shift-left`, `design-review`, and `security-audit` use thin adapter entrypoints with
   `disable-model-invocation: true`. Invoke them explicitly with `/<name>`. Each
   adapter links `contract.md` and any `references/` directory to the shared
   source without duplicating content.
   `/evidence-review` and `/ship-checked` avoid Claude Code's bundled `/review`
-  and `/ship` commands.
-- **Native discovery (8):** every other skill links directly to `shared-skills/`
+  and `/ship` commands. The `security-audit` adapter links the Codex entry as
+  `contract.md` and Cloudflare's unchanged copy as `.upstream/`.
+- **Native discovery (7):** every other skill links directly to `shared-skills/`
   and supports both automatic discovery and explicit `/<name>` invocation.
 
 ```bash

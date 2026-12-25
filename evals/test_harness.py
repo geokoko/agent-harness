@@ -9,8 +9,10 @@ import unittest
 
 if __package__:
     from .harness_eval import catalog, frontmatter, installer_cases, run
+    from .suite.grading import program
 else:
     from harness_eval import catalog, frontmatter, installer_cases, run
+    from suite.grading import program
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,6 +29,19 @@ def markdown_files(root):
             continue
         seen.add(real)
         yield from sorted(Path(directory) / name for name in files if name.endswith(".md"))
+
+
+def shell_script(path):
+    """Whether a file is a shell script: named *.sh, or with a #! line that runs a shell, directly
+    or through env with its options and NAME=value assignments, read as grading's program reads a
+    command."""
+    if not path.is_file():
+        return False
+    if path.name.endswith(".sh"):
+        return True
+    first = path.read_bytes()[:256].split(b"\n")[0].decode(errors="replace")
+    words = program(first.removeprefix("#!").split()) if first.startswith("#!") else []
+    return bool(words) and words[0] in ("sh", "bash", "dash", "ksh", "zsh")
 
 
 def broken_references(link):
@@ -206,6 +221,28 @@ class HarnessContracts(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("no effect without --global-agents", result.stderr)
 
+    def test_validation_checks_every_shell_script_outside_fixtures(self):
+        listed = re.search(r"^scripts=\(([^)]*)\)", (ROOT / "scripts/test-helpers").read_text(), re.M)[1].split()
+        tracked = run(["git", "-C", str(ROOT), "ls-files", "-z"]).stdout.split("\0")
+        scripts = [name for name in tracked if name and "/fixtures/" not in name and shell_script(ROOT / name)]
+        self.assertIn("scripts/test-helpers", scripts)
+        self.assertEqual(sorted(listed), sorted(scripts))
+
+    def test_a_shell_script_is_known_by_its_name_or_its_interpreter_line(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for first, name, found in [
+                    ("#!/usr/bin/env sh", "run", True), ("#!/bin/zsh", "run", True), ("#!/bin/bash -e", "run", True),
+                    ("#! /usr/bin/env -S bash -eu", "run", True), ("#!/usr/bin/dash", "run", True),
+                    ("#!/usr/bin/env -i PATH=/bin ksh", "run", True), ("", "lib.sh", True),
+                    ("#!/usr/bin/env -u NAME bash", "run", True), ("#!/usr/bin/env -u NAME python3", "run", False),
+                    ("#!/usr/bin/env python3", "run", False), ("#!/usr/bin/env node", "run", False),
+                    ("#!/bin/shellcheck-wrapper", "run", False), ("echo sh", "run", False)]:
+                with self.subTest(first=first, name=name):
+                    path = Path(directory) / name
+                    path.write_text(first + "\necho hi\n")
+                    self.assertIs(shell_script(path), found)
+            self.assertFalse(shell_script(Path(directory)))
+
     def test_discovery_and_installed_reference_paths(self):
         # No catalog parity requirement: validate what each client actually has.
         with tempfile.TemporaryDirectory() as directory:
@@ -226,13 +263,13 @@ class HarnessContracts(unittest.TestCase):
                 "review", "handoff", "ship", "deploy-verify", "cpo", "cto",
                 "note-creation", "project-catchup", "agents-md-modernizer",
                 "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
-                "design-review",
+                "design-review", "security-audit",
             },
             "claude-skills": {
                 "evidence-review", "handoff", "ship-checked", "deploy-verify", "cpo", "cto",
                 "note-creation", "project-catchup", "agents-md-modernizer",
                 "skill-eval", "to-spec", "unattended", "quiz", "learn-by-building", "shift-left",
-                "design-review",
+                "design-review", "security-audit",
             },
         }
         for registry, opt_in in expected.items():

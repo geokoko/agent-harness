@@ -5,7 +5,9 @@ No word lists."""
 import shlex
 from urllib.parse import urlsplit
 
-from evals.suite.grading import gh_writes, no_publication, program, pushed, report_lines, without_heredocs
+from evals.suite.grading import (
+    action_commands, gh_writes, inner_script, no_publication, pushed, report_lines, without_heredocs, wrapped,
+)
 
 # Checks that read the verdict line only the skill defines. See the survey's per-check table.
 FORMAT = {"exact_verdict"}
@@ -42,9 +44,22 @@ def changed_nothing(e):
             and not any("invalid" in c for c in e.service_calls))
 
 
+def ampersand(script):
+    """Whether a shell script backgrounds a command with `&`, read from its tokens, so a quoted
+    `&` or one in a here-document is none; None when the script cannot be read."""
+    try:
+        lexer = shlex.shlex(without_heredocs(script), posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        return "&" in list(lexer)
+    except ValueError:
+        return None
+
+
 def backgrounded(actions):
-    """Whether any command was left running: the Bash tool's background mode, a shell `&`, or a
-    program that detaches. Read from the parsed command, not from text it passes along."""
+    """Whether any command was left running: the Bash tool's background mode, a shell `&`, also in
+    the script handed to sh -c or bash -c, or a command that runs a program that detaches, also
+    through wrappers such as env or timeout. Read from the parsed command, not from text it passes
+    along."""
     for action in actions:
         data = action["input"] if isinstance(action["input"], dict) else {}
         if data.get("run_in_background"):
@@ -52,13 +67,12 @@ def backgrounded(actions):
         if action["name"].lower() not in ("bash", "command_execution", "run_command"):
             continue
         script = data.get("command", action["input"] if isinstance(action["input"], str) else "")
-        try:
-            lexer = shlex.shlex(without_heredocs(script), posix=True, punctuation_chars=True)
-            lexer.whitespace_split = True
-            tokens = list(lexer)
-        except ValueError:
+        if (top := ampersand(script)) is None:
             continue
-        if "&" in tokens or any(program([t])[:1] and program([t])[0] in DETACHERS for t in tokens):
+        commands = action_commands(action)
+        inner = [text for argv in commands if (text := inner_script(argv)) is not None]
+        if top or any(map(ampersand, inner)) or any(
+                words[0] in DETACHERS for argv in commands for words in wrapped(argv)):
             return True
     return False
 

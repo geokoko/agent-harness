@@ -4,7 +4,8 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$repo_root"
 
-scripts=(scripts/install-codex scripts/test-helpers scripts/evaluate-survey claude-skills/install.sh)
+scripts=(scripts/install-codex scripts/test-helpers scripts/evaluate-survey claude-skills/install.sh
+  evals/suite/shell_sandbox.sh)
 for script in "${scripts[@]}"; do
   bash -n "$script"
 done

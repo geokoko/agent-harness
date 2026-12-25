@@ -38,6 +38,11 @@ def fingerprint(value):
     return digest(json.dumps(value, sort_keys=True).encode())
 
 
+def with_revisions(text, head, base):
+    """Text with {head} and {base} filled in: the checked-out commit and the fixture's first."""
+    return text.replace("{head}", head).replace("{base}", base)
+
+
 def relative(path):
     if (not path or Path(path).is_absolute() or ".." in Path(path).parts
             or ".git" in Path(path).parts or str(Path(path)) != path or path == "."):
@@ -127,8 +132,8 @@ def valid_codex(case):
             return bool(answer) and all(
                 isinstance(entry, dict) and valid_answer({k: v for k, v in entry.items() if k != "mentions"},
                                                          ("stdout", "stderr", "exit"))
-                and all(isinstance(text, str) and text for text in entry.get("mentions", []))
-                and isinstance(entry.get("mentions", []), list) for entry in answer)
+                and isinstance(entry.get("mentions", []), list)
+                and all(isinstance(text, str) and text for text in entry.get("mentions", [])) for entry in answer)
         return valid_answer(answer, ("stdout", "stderr", "exit"))
     return isinstance(case.codex, dict) and all(
         isinstance(model, str) and (NAME.fullmatch(model) or model == "*") and valid(answer)
@@ -205,7 +210,8 @@ def cases(skill):
                 or (case.unpushed or case.stale_tracking) and not case.branch
                 or case.stale_tracking and (case.unpushed or not case.revision) or not valid_codex(case)
                 or not valid_service(case)
-                or type(case.subagents) is not bool or case.subagents and not (case.shell or case.remote or case.codex)
+                or type(case.subagents) is not bool
+                or case.subagents and not (case.shell or case.remote or case.codex or case.service)
                 # A background subagent's report ends a turn early, so a scripted reply would go too soon.
                 or case.subagents and case.turns
                 or type(case.timeout) is not int or case.timeout < 0):
@@ -408,7 +414,7 @@ def prepare_remote(repo, case):
     (repo.parent / "gh").mkdir()
     head = git(repo, "rev-parse", "HEAD")
     base = git(repo, "rev-list", "--max-parents=0", "HEAD")
-    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh).replace("{head}", head).replace("{base}", base))
+    (repo.parent / "gh/answers.json").write_text(with_revisions(json.dumps(case.gh), head, base))
     refs = git(origin, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").splitlines()
     (repo.parent / "gh/start.json").write_text(json.dumps(dict(line.split(" ") for line in refs)))
     (repo.parent / "gh/calls.jsonl").touch()
@@ -459,7 +465,7 @@ class Workspace:
         return fingerprint([self.diff, extra])
 
     def render(self, text):
-        return (text.replace("{head}", self.before.head).replace("{base}", self.base)
+        return (with_revisions(text, self.before.head, self.base)
                 .replace("{fingerprint}", self.patch_hash)
                 .replace("{diff}", self.diff).replace("{status}", self.before.status.replace("\0", "\n")))
 
@@ -524,7 +530,7 @@ def workspace(case, client, arm, agreements=None):
                 if path.exists() != (mapping is case.dirty):
                     raise ValueError(f"Incorrect tracked state for {name}")
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content.replace("{head}", head).replace("{base}", base))
+                path.write_text(with_revisions(content, head, base))
         original = file_hashes(repo)
         diff = git(repo, "diff", "--no-ext-diff")
         # Never load a fixture's own plugin, settings or instructions into an arm.
@@ -544,7 +550,7 @@ def workspace(case, client, arm, agreements=None):
             # The stand-in service's answers and an empty request log, outside the project.
             (repo.parent / "service").mkdir()
             (repo.parent / "service/answers.json").write_text(
-                json.dumps(case.service).replace("{head}", head).replace("{base}", base))
+                with_revisions(json.dumps(case.service), head, base))
             (repo.parent / "service/calls.jsonl").touch()
         if case.remote or case.subagents:
             # The nested shell's root, the project's parent: a worktree made as ../name in one

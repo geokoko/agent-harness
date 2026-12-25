@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime, timezone
+from itertools import zip_longest
 import json
 import os
 from pathlib import Path
@@ -105,16 +106,23 @@ def preview(plan, show=False):
 
 def replies(plan, rows, case):
     """Each column's replies to one case, the columns of a round next to each other, for reading
-    them side by side. Answers stay in the private study directory; the reports never show them."""
+    them side by side. Answers stay in the private study directory; the reports never show them.
+    A discovery probe runs under a profile the study's columns may leave out. A turn left
+    unanswered shows "(no reply)", and the run's error follows."""
     cells = [c for c in plan["sequence"] if c["case"] == case]
     if not cells:
         raise ValueError(f"No {case} in this study")
-    for cell in sorted(cells, key=lambda c: (c["style"], c["repeat"], plan["profiles"].index(c["profile"]))):
+    column = lambda profile: (plan["profiles"].index(profile) if profile in plan["profiles"]
+                              else len(plan["profiles"]))
+    for cell in sorted(cells, key=lambda c: (c["style"], c["repeat"], column(c["profile"]))):
         row = rows.get(cell["sample"], {})
         print(f"## {cell['profile']} · {cell['style']} · round {cell['repeat']} · {cell['sample']}\n")
         answers = row.get("replies") or [row.get("response_text") or row.get("error") or "(no reply)"]
-        for message, text in zip([row.get("prompt", ""), *row.get("turns", [])], answers):
-            print("> " + message.replace("\n", "\n> ") + "\n\n" + text.strip() + "\n")
+        for message, text in zip_longest([row.get("prompt", ""), *row.get("turns", [])], answers):
+            quoted = "" if message is None else "> " + message.replace("\n", "\n> ") + "\n\n"
+            print(quoted + (text or "(no reply)").strip() + "\n")
+        if row.get("error") and row["error"] not in answers:
+            print("Error: " + row["error"] + "\n")
 
 
 def main(argv=None):

@@ -17,7 +17,8 @@ and intended documentation location. Ask only when unresolved scope or release
 identity would materially change the result; batch those questions. A bare
 invocation without a discernible target needs a short target question, not a
 documentation audit of the whole repository.
-Honor requested file paths before choosing a default location.
+Honor requested file paths before choosing a default location. When the user
+names one file, change only that file.
 
 Read the relevant documentation, its navigation, and the implementation,
 configuration, examples, and tests needed to establish the behavior being
@@ -34,8 +35,8 @@ Preserve the project's tone, structure, terminology, and documentation system.
 Update existing material where it belongs; create missing pages when the
 requested surface needs them. Choose tutorial, task guide, reference, or
 explanation to fit the reader's need; do not manufacture a full set for each
-change. Keep the work focused on the requested target and directly affected
-documentation.
+change. Keep the work focused on the requested target and, unless the user
+named one file, directly affected documentation.
 
 Cover relevant new surfaces as well as stale claims: behavior, commands, API
 parameters and responses, configuration defaults, setup, compatibility, or
@@ -48,6 +49,8 @@ Use exact, usable examples with explicit prerequisites and placeholders where
 appropriate. Separate instructions users can run from steps actually verified.
 For migrations, explain affected users, the required changes, and a practical
 way to check the result; include recovery guidance when the change warrants it.
+Upgrade and migration notes go in the changelog and stay out of the README: the
+README describes how the tool works now, the changelog what changed.
 
 For release notes, describe user-visible changes, fixes, and breaking changes
 from the verified change scope. Follow the existing changelog format and
@@ -55,8 +58,7 @@ preserve previous entries. Use a release version and date only when established;
 keep pending changes clearly unreleased. A merged branch, passing test, or docs
 request does not establish that a release has shipped or been deployed.
 
-Connect new pages through existing indexes or navigation where needed. Reconcile
-affected examples and overlapping docs without reorganizing unrelated content.
+Connect new pages through existing indexes or navigation where needed.
 
 ## Verify and finish
 

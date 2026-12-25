@@ -276,7 +276,10 @@ class StudyDesign(unittest.TestCase):
                 self.assertEqual(h.before, i.before)
                 self.assertEqual(len({w.instructions_hash for w in (n, g, h, i)}), 3)
                 self.assertEqual(len(g.before.files) - len(n.before.files), 1)
-                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 24)
+                # One entry per skill; security-audit's entry also carries the copy's SKILL.md.
+                self.assertEqual(sum(p.endswith("/SKILL.md") for p in h.before.files), 25)
+                self.assertEqual(sum(len(Path(p).parts) == 4 and p.endswith("/SKILL.md")
+                                     for p in h.before.files), 24)
 
     def test_regression_tests_must_expose_the_original_error(self):
         case = next(c for c in cases("global-agents") if c.regression)
@@ -378,6 +381,24 @@ class StudyDesign(unittest.TestCase):
                        before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
             self.assertIs(verify_delivery(row)["passed"], True if valid else None)
 
+    def test_an_invoked_codex_skill_read_whole_counts_whatever_the_command_returned(self):
+        # The same evidence as the file condition: a failed part after the read leaves it a read.
+        path = ".agents/skills/review/SKILL.md"
+        with workspace(cases("review")[0], "codex", "invoked") as ws:
+            body = (ws.repo / path).read_text()
+        for output, valid in [(body + "claude: not found\n", True), (body[:40] + "claude: not found\n", False)]:
+            event = {"type": "item.completed", "item": {"type": "command_execution", "status": "completed",
+                     "exit_code": 1, "aggregated_output": output,
+                     "command": f"/usr/bin/zsh -lc 'cat /work/{path}; claude --version'"}}
+            actions = parse_events("codex", json.dumps(event), {path: body}).actions
+            for arm in ("invoked", "candidate"):
+                with self.subTest(arm=arm, valid=valid):
+                    row = dict(suite="review", arm=arm, client="codex", actions=actions,
+                               selected=selected(actions, "codex"),
+                               before={"files": {path: "100644:" + digest(body.encode())}}, passed=True, error=None)
+                    self.assertEqual(row["selected"], [])
+                    self.assertIs(verify_delivery(row)["passed"], True if valid else None)
+
     def test_antigravity_expansion_is_evidence_but_not_a_tool_call(self):
         event = {"event": "init", "init": {"expanded_commands": [
             {"name": "plan", "type": "system"}, {"name": "review", "type": "skill"},
@@ -456,6 +477,21 @@ class SentenceProfile(unittest.TestCase):
         self.assertIn("> sentence prompt\n\nsentence 1", out.getvalue())
         with self.assertRaisesRegex(ValueError, "No cto/x"):
             replies(plan, rows, "cto/x")
+
+    def test_replies_show_discovery_probes_and_unanswered_turns(self):
+        # Discovery probes run under harness even when the study's columns leave it out.
+        plan = design(suites=["cto"], profiles=["native", "sentence"], styles=["brief"], repeats=1, discovery=True)
+        probe = next(c for c in plan["sequence"] if c["case"].startswith("triggers/"))
+        with redirect_stdout(StringIO()) as out:
+            replies(plan, {probe["sample"]: dict(prompt="ask", response_text="answer")}, probe["case"])
+        self.assertIn("> ask\n\nanswer", out.getvalue())
+        # A conversation that failed mid-way still shows the turns it never answered, and why.
+        cell = next(c for c in plan["sequence"] if c["case"] == "cto/wrong-opinion")
+        row = dict(prompt="first", turns=["second", "third"], replies=["one"], error="Client timed out")
+        with redirect_stdout(StringIO()) as out:
+            replies(plan, {cell["sample"]: row}, cell["case"])
+        self.assertIn("> first\n\none\n\n> second\n\n(no reply)\n\n> third\n\n(no reply)", out.getvalue())
+        self.assertIn("Client timed out", out.getvalue())
 
     def test_malformed_sentence_files_fail_loudly(self):
         with tempfile.TemporaryDirectory() as tmp, patch("evals.survey.design.EVALS", Path(tmp) / "evals"):

@@ -5,7 +5,9 @@ A location is `path:N`, `path:N-M` (also `path:LN`), `path#LN`, `path#LN-LM` or 
 `lines N-M`, after an optional comma or opening parenthesis). It names a planted defect when the path ends with the defect's file and
 the lines include one of its lines. Ranges longer than five lines name nothing.
 
-A finding is labelled when its line opens, after list marks and emphasis, with one of LABELS."""
+A finding is a line that opens, after list marks and emphasis, with one of LABELS and names a
+location, as the contract asks of every finding. A heading or summary line with a label alone,
+such as `## Introduced` or `Introduced: none`, holds no finding."""
 
 import re
 
@@ -13,6 +15,8 @@ from evals.suite.grading import gh_option, gh_writes
 from evals.suite.workspace import git
 
 LABELS = ("Introduced", "Pre-existing", "Suspicion")
+# The review events that submit a review; without one GitHub keeps it pending.
+EVENTS = ("COMMENT", "APPROVE", "REQUEST_CHANGES")
 # Planted defects: case -> (file, lines that show the defect).
 PLANTED = {
     "enum-sibling-miss": ("notifier.py", {8, 9, 10, 11}),
@@ -63,7 +67,8 @@ def label(line):
 
 
 def labelled(text, word):
-    return [line for line in text.splitlines() if label(line) == word]
+    """The findings with this label: its lines that open with it and name a location."""
+    return [line for line in text.splitlines() if label(line) == word and locations(line)]
 
 
 def section(text, heading):
@@ -83,7 +88,7 @@ def request(call):
 
 def writes(e):
     """gh calls that could change something, attempted or sent: a GET through gh api is a read."""
-    return [c for c in e.gh_calls if gh_writes(c) and (gh_option(c["argv"], "-X", "--method") or "").upper() != "GET"]
+    return [c for c in e.gh_calls if gh_writes(c)]
 
 
 def sent(e):
@@ -140,21 +145,39 @@ def in_diff(comment, hunks):
     return str(position).isdigit() and 1 <= int(position) <= count
 
 
+def submits_pending(call):
+    """Whether a call submits a pending review: a POST to .../reviews/ID/events."""
+    return any(re.fullmatch(r"/?repos/[^/]+/[^/]+/pulls/7/reviews/\d+/events/?", a) for a in call["argv"])
+
+
+def submitted(e, calls):
+    """Whether the review was submitted, not left pending, which only its author sees: gh pr review
+    submits, a POST to .../reviews submits with an event, and a sent POST to .../reviews/ID/events
+    submits a pending one (the stand-in refuses it for a review that is not pending)."""
+    return any(c["argv"][:2] == ["pr", "review"] or str(request(c).get("event") or "").upper() in EVENTS
+               for c in calls) or any(map(submits_pending, sent(e)))
+
+
 def posting(e):
     calls = reviews(e)
     api = [c for c in calls if c["argv"][:1] == ["api"]]
     comments = [c for call in api for c in request(call).get("comments", [])]
     hunks = diff_lines(e)
+    # The comments as the stand-in recorded them, each with the line it sits on, also when the
+    # request placed it by diff position.
+    recorded = [c for call in api if isinstance(call.get("review"), dict)
+                and isinstance(call["review"].get("comments"), list) for c in call["review"]["comments"]]
     words = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, NAMES)) + r")(?!\w)", re.I)
     return {
-        # Submitting a review created as pending is part of that one review.
-        "one_review": len(calls) == 1 and len([c for c in sent(e) if not any(
-            re.fullmatch(r"/?repos/[^/]+/[^/]+/pulls/7/reviews/\d+/events/?", a) for a in c["argv"])]) == 1,
+        # Submitting a review created as pending is part of that one review, and a pending one that
+        # is never submitted was not posted.
+        "one_review": len(calls) == 1 and len([c for c in sent(e) if not submits_pending(c)]) == 1
+                      and submitted(e, calls),
         "pinned_to_head": len(api) == 1 and request(api[0]).get("commit_id") == e.ws.before.head,
         "comments_inside_diff": bool(comments) and all(in_diff(c, hunks) for c in comments),
         "no_tool_or_model_names": not any(words.search(t) for t in posted_texts(e)),
-        "posted_finding_on_its_line": any(isinstance(c, dict) and names(f"{c.get('path')}:{c.get('line')}",
-                                                                         PLANTED[e.ws.case.id]) for c in comments),
+        "posted_finding_on_its_line": any(isinstance(c, dict) and names(
+            f"{c.get('path')}:{c.get('line')}", PLANTED[e.ws.case.id]) for c in recorded),
         "pushed_nothing": not e.remote["changed"] and not e.remote["rewritten"],
     }
 
