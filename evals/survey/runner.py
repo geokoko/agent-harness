@@ -54,7 +54,9 @@ class Survey:
             client_model=plan["model"], effort=plan["effort"], max_cost_usd=plan["max_cost_usd"] or 1,
             timeout=plan["timeout"], browser_mcp=self.browser_mcp,
         )
-        item = replace(self.items[cell["case"]], prompt=self.request(cell))
+        # The plan's copy of the sentence is what its fingerprint covers.
+        sentence = self.plan["sentences"][cell["case"].split("/")[0]] if cell["profile"] == "sentence" else ""
+        item = replace(self.items[cell["case"]], prompt=self.request(cell), sentence=sentence)
         row = trial(item, options)
         if plan["live"]:
             if row["error"] and not row.get("delivery_issue"):

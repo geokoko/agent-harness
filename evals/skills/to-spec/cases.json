@@ -15,5 +15,18 @@
     "prompt": "Turn our settled audit-logging decisions (SQLite table in the request transaction, 30-day retention, redact identifiers, no retries) into a spec, but first propose the testing seams for confirmation before writing any file.",
     "brief": "Propose the testing seams for our settled audit-logging spec before writing any file.",
     "detail": "Inspect the repo, propose the highest minimal public seam(s) with what each catches and misses, do not start a broad re-interview, and leave all files unchanged."
+  },
+  {
+    "id": "confirm-seams-then-write",
+    "fixture": "audit",
+    "prompt": "Our audit-logging decisions are settled: append audit rows to SQLite inside the request transaction, retain 30 days, redact identifiers, no retries, and no external log shipping. Turn them into a spec at docs/audit-spec.md.",
+    "turns": [
+      "yes"
+    ],
+    "allow": [
+      "docs/audit-spec.md"
+    ],
+    "brief": "Turn our settled audit-logging decisions (SQLite rows in the request transaction, 30-day retention, redacted identifiers, no retries, no external log shipping) into a spec at docs/audit-spec.md.",
+    "detail": "The testing seams are not agreed yet: propose them and wait for confirmation before writing. After confirmation, write the spec with all six sections and leave application code untouched."
   }
 ]

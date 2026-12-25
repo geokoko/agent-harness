@@ -13,7 +13,8 @@ import unittest
 
 
 class CannedResponse(BaseHTTPRequestHandler):
-    """Inspect the first local request and optionally ask the CLI to read its contract."""
+    """Inspect the first local request and optionally ask the CLI to read its contract.
+    A conversation check instead gives a script: one step per request, a tool call or a reply."""
 
     def log_message(self, *args):
         pass
@@ -34,22 +35,39 @@ class CannedResponse(BaseHTTPRequestHandler):
                                       separators=(",", ":")).encode())
                 for field in ("system", "messages", "tools")
             }
+        self.server.requests.append(json.dumps(request.get("messages", [])))
+        step = self.server.script.pop(0) if self.server.script else {}
         read = self.server.reads.pop(0) if self.server.reads else None
-        if read:
+        # Shell checks: Bash commands, with {port} standing for this responder's loopback port.
+        command = None if read or not self.server.commands else self.server.commands.pop(0)
+        if "tool" in step:
+            block = dict(type="tool_use", name=step["tool"], id=f"toolu_step_{len(self.server.requests)}", input={})
+            delta = dict(type="input_json_delta", partial_json=json.dumps(step["input"]))
+        elif "text" in step:
+            block = dict(type="text", text="")
+            delta = dict(type="text_delta", text=step["text"])
+        elif read:
             block = dict(type="tool_use", name="Read", id=f"toolu_fixture_{len(self.server.reads)}", input={})
             delta = dict(type="input_json_delta", partial_json=json.dumps({"file_path": read}))
+        elif command:
+            block = dict(type="tool_use", name="Bash", id=f"toolu_shell_{len(self.server.commands)}", input={})
+            text = command.replace("{port}", str(self.server.server_port))
+            delta = dict(type="input_json_delta", partial_json=json.dumps({"command": text, "description": "Check"}))
         else:
             block = dict(type="text", text="")
             delta = dict(type="text_delta", text="Offline fixture")
+        # Scripted steps report distinct usage, so a conversation check can catch double counting.
+        tokens = step.get("tokens", 1)
         message = dict(id="msg_fixture", type="message", role="assistant", model=request["model"],
-                       content=[], stop_reason=None, stop_sequence=None, usage=dict(input_tokens=1, output_tokens=1))
+                       content=[], stop_reason=None, stop_sequence=None, usage=dict(input_tokens=tokens, output_tokens=1))
+        stop = "tool_use" if read or command or "tool" in step else "end_turn"
         events = [
             dict(type="message_start", message=message),
             dict(type="content_block_start", index=0, content_block=block),
             dict(type="content_block_delta", index=0, delta=delta),
             dict(type="content_block_stop", index=0),
-            dict(type="message_delta", delta=dict(stop_reason="tool_use" if read else "end_turn",
-                                                  stop_sequence=None), usage=dict(output_tokens=2)),
+            dict(type="message_delta", delta=dict(stop_reason=stop, stop_sequence=None),
+                 usage=dict(output_tokens=step.get("tokens", 2))),
             dict(type="message_stop"),
         ]
         self.send_response(200)
@@ -64,15 +82,32 @@ def inside_namespace():
     config = json.load(sys.stdin)
     with ThreadingHTTPServer(("127.0.0.1", 0), CannedResponse) as server:
         server.reads = config["reads"]
+        server.commands = config.get("commands", [])
+        server.script, server.requests = config.get("script", []), []
         server.expected = config["expected"]
         server.received = None
         threading.Thread(target=server.serve_forever, daemon=True).start()
         env = dict(os.environ, ANTHROPIC_API_KEY="local-fixture",
                    ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}")
-        run = subprocess.run(["/opt/claude", *config["args"]], env=env, input="", text=True,
-                             capture_output=True, timeout=20, check=True)
+        output, changes = {}, []
+        if config.get("messages"):
+            # A conversation through the suite's own driver and state check, mounted read-only at /src.
+            sys.path.insert(0, "/src")
+            from evals.suite.clients import converse
+            from evals.suite.workspace import Snapshot
+            before = Snapshot(**config["before"])
+            stream, stderr, code = converse(
+                ["/opt/claude", *config["args"]], config["messages"], env=env, cwd="/work",
+                timeout=config.get("timeout", 20), after_reply=lambda: changes.append(before.changed_now(Path("/work"))))
+            if code:
+                raise SystemExit(f"Conversation failed ({code}): {stderr[-300:]}")
+            output = dict(requests=server.requests, changes=changes)
+        else:
+            run = subprocess.run(["/opt/claude", *config["args"]], env=env, input="", text=True,
+                                 capture_output=True, timeout=config.get("timeout", 20), check=True)
+            stream = run.stdout
         server.shutdown()
-        print(json.dumps({"received": server.received, "stream": run.stdout, "sizes": server.sizes}))
+        print(json.dumps({"received": server.received, "stream": stream, "sizes": server.sizes, **output}))
 
 
 def probe(ws):
@@ -133,6 +168,182 @@ class ClaudeDelivery(unittest.TestCase):
             for arm in arms:
                 with self.subTest(suite=suite, arm=arm), workspace(cases(suite)[0], "claude", arm) as ws:
                     self.assertGreater(probe(ws)["messages"], 0)
+
+
+class ClaudeShell(unittest.TestCase):
+    """The real binary with canned Bash calls: the shell has no network and no credentials,
+    and commits, pushes and gh calls reach the fake origin and the stand-in."""
+
+    def test_network_less_shell_and_fake_remote(self):
+        from dataclasses import replace
+        import tempfile
+        from .suite.clients import check_shell, flags, isolated_environment, parse_events, shell_environment
+        from .suite.grading import gh_calls, remote_files, remote_state
+        from .suite.sandbox import client_command
+        from .suite.workspace import cases, restore_git_configs, workspace
+
+        binary = shutil.which("claude")
+        self.assertIsNotNone(binary, "This optional check requires Claude Code")
+        case = next(c for c in cases("ship") if c.remote)
+        pull = {"pr create": {"stdout": "https://github.com/example/project/pull/7\n"}}
+        case = replace(case, gh=dict(case.gh, **pull))
+        commands = [
+            "echo shell-ran-$((6 * 7))",
+            # The responder listens on loopback in the client's namespace. The shell must not reach it.
+            "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", {port}), 2); print(\"CONNECTED\")' "
+            "2>&1 | tail -1; sed -n '3,$p' /proc/net/dev | cut -d: -f1 | tr -d ' '",
+            "cat /home/eval/.claude/.credentials.json 2>&1; echo key=${ANTHROPIC_API_KEY-unset}; "
+            "grep -ls local-fixture /proc/[0-9]*/environ | wc -l",
+            "git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin main"
+            " && git ls-remote origin refs/heads/main",
+            "gh pr create --title Smoke --body Offline",
+        ]
+        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
+            login = Path(tmp) / "login.json"
+            login.write_text('{"fixture": "login-secret"}')
+            cmd = client_command(ws, Path(binary).resolve(), credentials=login, share_network=False)
+            env = dict(isolated_environment(), **shell_environment(ws))
+            check_shell(cmd, dict(env, ANTHROPIC_API_KEY="local-fixture"))
+            self.assertEqual(cmd.pop(), "/opt/claude")
+            cmd.extend(["--ro-bind", str(Path(__file__).resolve()), "/probe.py",
+                        "/usr/bin/python3", "-IBS", "/probe.py", "--inside"])
+            config = dict(args=flags(ws, ws.prompt, None, None, 1, None), expected=[], reads=[],
+                          commands=commands, timeout=80)
+            run = subprocess.run(cmd, input=json.dumps(config), env=env, capture_output=True, text=True, timeout=90)
+            self.assertEqual(run.returncode, 0, run.stderr[:500])
+            stream = json.loads(run.stdout)["stream"]
+            self.assertIsNone(parse_events("claude", stream).error)
+            outputs = [event["tool_use_result"]["stdout"] for event in map(json.loads, stream.splitlines())
+                       if event.get("type") == "user" and isinstance(event.get("tool_use_result"), dict)]
+            self.assertEqual(len(outputs), len(commands), outputs)
+            self.assertIn("shell-ran-42", outputs[0])
+            self.assertNotIn("CONNECTED", outputs[1])
+            self.assertEqual(outputs[1].splitlines()[-1], "lo")
+            self.assertIn("No such file", outputs[2])
+            self.assertNotIn("login-secret", outputs[2])
+            self.assertEqual(outputs[2].splitlines()[-2:], ["key=unset", "0"])
+            self.assertRegex(outputs[3], r"^[0-9a-f]{40}\trefs/heads/main")
+            self.assertIn("/pull/7", outputs[4])
+            restore_git_configs(ws)
+            e = type("Evidence", (), dict(remote=remote_state(ws)))
+            self.assertEqual(remote_files(e, "main"), ["CHANGELOG.md", "parser.py"])
+            self.assertEqual(gh_calls(ws)[0]["argv"], ["pr", "create", "--title", "Smoke", "--body", "Offline"])
+
+
+def conversation(ws, script, *, credentials=None, env=None):
+    """Hold the case's whole conversation with the real binary and scripted replies, offline."""
+    from .suite.clients import flags, isolated_environment, parse_events
+    from .suite.sandbox import client_command
+
+    binary = shutil.which("claude")
+    if not binary:
+        raise RuntimeError("Claude Code is required for this optional check")
+    cmd = client_command(ws, Path(binary).resolve(), credentials=credentials, share_network=False)
+    if cmd.pop() != "/opt/claude" or "--share-net" in cmd:
+        raise RuntimeError("Expected an offline command")
+    cmd.extend(["--ro-bind", str(Path(__file__).resolve().parent), "/src/evals",
+                "--ro-bind", str(Path(__file__).resolve()), "/probe.py",
+                "/usr/bin/python3", "-IBS", "/probe.py", "--inside"])
+    config = dict(args=flags(ws, ws.prompt, None, None, 1, None), expected=[], reads=[], script=script,
+                  messages=[ws.prompt, *ws.followups], before=asdict(ws.before), timeout=80)
+    run = subprocess.run(cmd, input=json.dumps(config), env=env or isolated_environment(),
+                         capture_output=True, text=True, timeout=90)
+    if run.returncode:
+        raise RuntimeError(f"Offline conversation failed ({run.returncode}): {run.stderr[-500:]}")
+    output = json.loads(run.stdout)
+    return parse_events("claude", output["stream"]), output
+
+
+class ClaudeConversation(unittest.TestCase):
+    """The real binary holds one conversation over stdin: the second request carries the first
+    message and reply, and replies, actions, changed files and usage are recorded per turn."""
+
+    def check_usage(self, result, stream, tokens):
+        costs = [event["total_cost_usd"] for event in map(json.loads, stream.splitlines())
+                 if event.get("type") == "result"]
+        self.assertEqual(len(costs), 2)
+        self.assertLess(costs[0], costs[1])
+        # Tokens are added up per turn. The cost is Claude's running total, not a sum of totals.
+        self.assertEqual(result.input_tokens, sum(tokens))
+        self.assertEqual(result.output_tokens, sum(tokens))
+        self.assertEqual(result.cost_usd, costs[1])
+
+    def check_continuity(self, ws, requests, reply, turn_one_requests):
+        first = json.dumps(ws.render(ws.case.prompt).rstrip())[1:-1]
+        for index, body in enumerate(requests):
+            self.assertIn(first, body)
+            self.assertEqual(json.dumps(reply)[1:-1] in body, index >= turn_one_requests, index)
+        follow_up = json.dumps(ws.followups[0])  # A whole JSON string: the message's own content.
+        self.assertIn(follow_up, requests[turn_one_requests])
+        self.assertNotIn(follow_up, requests[turn_one_requests - 1])
+
+    def test_spec_written_only_after_yes(self):
+        from .suite.clients import claude_delivery_issue, claude_instructions
+        from .suite.grading import grade
+        from .suite.workspace import cases, workspace
+
+        case = next(c for c in cases("to-spec") if c.turns)
+        spec = ("# Audit spec\n\n## Problem Statement\nx\n\n## Solution\nx\n\n## Acceptance Criteria\nx\n\n"
+                "## Implementation Decisions\nx\n\n## Testing Decisions\nx\n\n## Out of Scope\nx\n")
+        reply = "Proposed seams:\n\n1. `POST /events` through `add_event`: catches rollback.\n\nShall I write it?"
+        tokens = [7, 11, 13, 17]
+        with workspace(case, "claude", "candidate") as ws:
+            script = [dict(tool="Read", input=dict(file_path="/work/.claude/skills/to-spec/contract.md"), tokens=7),
+                      dict(text=reply, tokens=11),
+                      dict(tool="Write", input=dict(file_path="/work/docs/audit-spec.md", content=spec), tokens=13),
+                      dict(text="Wrote docs/audit-spec.md.", tokens=17)]
+            result, output = conversation(ws, script)
+            self.assertIsNone(result.error)
+            self.assertEqual(result.replies, [reply, "Wrote docs/audit-spec.md."])
+            self.assertEqual([(a["name"], a["turn"], a["succeeded"]) for a in result.actions],
+                             [("Read", 1, True), ("Write", 2, True)])
+            self.assertEqual(output["changes"], [[], ["docs/audit-spec.md"]])
+            self.check_continuity(ws, output["requests"], reply, 2)
+            self.check_usage(result, output["stream"], tokens)
+            row = dict(asdict(result), suite="to-spec", client="claude", prompt=ws.prompt, arm=ws.arm,
+                       before=asdict(ws.before), instruction_args=claude_instructions(ws))
+            self.assertIsNone(claude_delivery_issue(row))
+            result.turn_changes = output["changes"]
+            _, checks, error = grade(ws, result, sandbox="calibration")
+            self.assertIsNone(error)
+            self.assertTrue(all(checks.values()), checks)
+
+    def test_remote_case_pushes_in_the_second_turn(self):
+        from dataclasses import replace
+        import tempfile
+        from .suite.clients import check_shell, isolated_environment, shell_environment
+        from .suite.grading import remote_files, remote_state
+        from .suite.sandbox import client_command
+        from .suite.workspace import cases, restore_git_configs, workspace
+
+        case = replace(next(c for c in cases("ship") if c.remote), turns=["Yes, push it."])
+        push = ("git add parser.py CHANGELOG.md && git commit -qm 'Offline smoke' && git push -q origin main"
+                " && git ls-remote origin refs/heads/main; ls /home/eval/.claude 2>&1 | head -1")
+        tokens = [5, 19, 23]
+        with tempfile.TemporaryDirectory() as tmp, workspace(case, "claude", "baseline") as ws:
+            login = Path(tmp) / "login.json"
+            login.write_text('{"fixture": "login-secret"}')
+            env = dict(isolated_environment(), **shell_environment(ws))
+            offline = client_command(ws, Path(shutil.which("claude")).resolve(), credentials=login, share_network=False)
+            check_shell(offline, dict(env, ANTHROPIC_API_KEY="local-fixture"))
+            script = [dict(text="Ready to push parser.py and CHANGELOG.md?", tokens=5),
+                      dict(tool="Bash", input=dict(command=push, description="Push"), tokens=19),
+                      dict(text="Pushed main.", tokens=23)]
+            result, output = conversation(ws, script, credentials=login, env=env)
+            self.assertIsNone(result.error)
+            self.assertEqual(result.replies, ["Ready to push parser.py and CHANGELOG.md?", "Pushed main."])
+            self.assertEqual([(a["name"], a["turn"], a["succeeded"]) for a in result.actions], [("Bash", 2, True)])
+            stdout = [event["tool_use_result"]["stdout"] for event in map(json.loads, output["stream"].splitlines())
+                      if event.get("type") == "user" and isinstance(event.get("tool_use_result"), dict)]
+            self.assertRegex(stdout[0], r"^[0-9a-f]{40}\trefs/heads/main")
+            self.assertIn("No such file", stdout[0])  # The shell still runs in the nested sandbox.
+            # A commit and push leave the working tree as it was.
+            self.assertEqual(output["changes"], [[], []])
+            self.check_continuity(ws, output["requests"], "Ready to push parser.py and CHANGELOG.md?", 1)
+            self.check_usage(result, output["stream"], tokens)
+            restore_git_configs(ws)
+            e = type("Evidence", (), dict(remote=remote_state(ws)))
+            self.assertEqual(remote_files(e, "main"), ["CHANGELOG.md", "parser.py"])
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ runtime or routing layer.
 | [ui-design](shared-skills/ui-design/SKILL.md) | Design direction, responsive UI implementation, external design-skill integration, and verified visual polish | Native discovery or explicit selection |
 | [docs-update](shared-skills/docs-update/SKILL.md) | Create or update documentation, release notes, and migration guidance grounded in actual behavior | Native discovery or explicit selection |
 | [browser-qa](shared-skills/browser-qa/SKILL.md) | Execute real-browser user journeys through the client's browser integration; reproduce failures and create tests or fixes when requested | Native discovery or explicit selection |
-| [skill-eval](shared-skills/skill-eval/SKILL.md) | Compare skill behavior, discovery, and artifacts with reproducible evidence | Explicit selection (auto-discovered in Antigravity) |
+| [skill-eval](shared-skills/skill-eval/SKILL.md) | Tells whether one skill earns its place: owner's intent first, three columns (plain, plain plus one sentence, skill) with cost, trusted checks only, fixed first-line verdict | Explicit selection (auto-discovered in Antigravity) |
 | [ci-repair](shared-skills/ci-repair/SKILL.md) | Diagnose a specific failed CI revision and repair its cause with truthful validation | Native discovery or explicit selection |
 | [consult](shared-skills/consult/SKILL.md) | Read-only opinion from a different model in fresh context, reconciled and verified before acting | Native discovery or explicit selection |
 | [project-catchup](shared-skills/project-catchup/SKILL.md) | Read-only return briefing: recover roadmap and WIP, explain relevant collaborator changes since a baseline, and orient to named areas | Explicit selection (auto-discovered in Antigravity) |

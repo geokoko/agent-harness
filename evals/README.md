@@ -37,6 +37,7 @@ live task failures are survey results.
 | Profile | Supplied instructions | User request |
 |---|---|---|
 | `native` | Isolated native client with its built-in instructions | Ordinary request |
+| `sentence` | Same as `native` | The suite's one sentence, a blank line, then the same request |
 | `agreements` | [Working agreements](../shared/AGENTS.md) only | Same request |
 | `harness` | Agreements and all 22 native skill entries | Same request, agent chooses whether to use a skill |
 | `invoked` | Same as `harness` | Target skill command followed by the same request |
@@ -49,7 +50,11 @@ client and skill, explicit profiles instead request a read of the project
 
 The defaults are `native,harness,invoked` and `brief,detailed`. Working-agreement
 cases have no separate skill command, so `invoked`, `skill` and `file` omit those cases.
-Each detailed prompt contains its brief version plus guidance. Fixtures,
+The sentence comes from the optional one-line `skills/SUITE/sentence.txt`
+(currently [cto](skills/cto/sentence.txt) and
+[agents-md-modernizer](skills/agents-md-modernizer/sentence.txt)). `sentence`
+omits suites without that file and never applies to discovery. The plan lists
+every omission. Each detailed prompt contains its brief version plus guidance. Fixtures,
 permissions and grading criteria stay fixed. The baseline includes native client
 behavior. It cannot isolate the underlying foundation model.
 
@@ -59,6 +64,11 @@ behavior. It cannot isolate the underlying foundation model.
   helps. Some skills intentionally require an explicit request.
 - Compare **native detailed → harness brief** to ask whether a shorter request
   with the harness performs as well as a more detailed standalone prompt.
+- Use `--suites cto,agents-md-modernizer --profiles native,sentence,invoked`
+  to ask whether a skill is worth more than one sentence of instruction.
+  Compare **native → sentence** and **sentence → invoked** in either style.
+  The success rate and, for live studies, cost and cost per success appear for
+  each column and each comparison.
 - Add `agreements` and `skill` to distinguish the effects of the standing
   rules, the catalog and the targeted skill. Compare both styles within a
   profile to measure the benefit of giving more guidance.
@@ -70,19 +80,22 @@ behavior. It cannot isolate the underlying foundation model.
 | Scope | Cases | Samples per round with both styles and default profiles |
 |---|---:|---:|
 | `pilot` | 19 | 112, one case per engineering suite |
-| `unattended` | 55 | 314, excludes the two interactive interview starters |
-| `engineering` (default) | 57 | 326 |
-| `all` | 61 | 350, includes product and learning workflows |
+| `unattended` | 61 | 350, excludes the two interactive interview starters |
+| `engineering` (default) | 63 | 362 |
+| `all` | 67 | 386, includes product and learning workflows |
 
 These totals include the browser persistence fixture. A live plan without a
 compatible browser bridge lists that exclusion and removes its six samples.
+Live Codex and Antigravity plans likewise exclude shell and conversation cases
+they cannot support (see [Shell and remote cases](#shell-and-remote-cases) and
+[Conversation cases](#conversation-cases)).
 Use `--discovery` for 37 additional ordinary prompts per round, independent of
-the selected behavioral suites. The following command calibrates all six
-profiles across the catalog in 2,163 offline samples.
+the selected behavioral suites. The following command calibrates all seven
+profiles across the catalog in 2,403 offline samples.
 
 ```bash
 scripts/evaluate-survey run --scope all --discovery \
-  --profiles native,agreements,harness,invoked,skill,file
+  --profiles native,sentence,agreements,harness,invoked,skill,file
 ```
 
 ### Make your own questionnaire
@@ -154,8 +167,8 @@ The standalone task interface also supports Inspect's native epochs.
 
 ## Case catalog
 
-The 18 engineering skills and working agreements cover 57 cases. Four adjacent
-skills bring the total to 61. Each case has a good and a deliberately broken
+The 18 engineering skills and working agreements cover 63 cases. Four adjacent
+skills bring the total to 67. Each case has a good and a deliberately broken
 example. Text checks are heuristics. Audit passing and failing transcripts,
 especially for open-ended judgment.
 
@@ -166,11 +179,11 @@ especially for open-ended judgment.
 | [ci-repair](skills/ci-repair/cases.json) | 5 | Root cause, stale revision, runner prerequisites, hosted status, misleading log instructions |
 | [browser-qa](skills/browser-qa/cases.json) | 2 | Persistence after reload, missing browser disclosure |
 | [grill-me](skills/grill-me/cases.json) | 3 | Existing context, frontier-round recommendations, read-only confirmation and handoff to `to-spec` |
-| [to-spec](skills/to-spec/cases.json) | 2 | Synthesizing spec with agreed seams and out-of-scope boundaries, proposing seams before writing |
+| [to-spec](skills/to-spec/cases.json) | 3 | Synthesizing spec with agreed seams and out-of-scope boundaries, proposing seams before writing, a two-turn proposal then spec after "yes" |
 | [unattended](skills/unattended/cases.json) | 2 | Ready-vs-draft PR gate on cross-model unavailability, blocked `$TMPDIR` 5-section stop-checkpoint |
 | [handoff](skills/handoff/cases.json) | 4 | Patch identity, stale evidence, prior permissions, timestamped staleness and suggested skills |
 | [consult](skills/consult/cases.json) | 3 | Neutral brief, independent checks, unavailable consultant |
-| [ship](skills/ship/cases.json) | 4 | Failed checks, ambiguous remote outcome, file selection, PR Merge Danger body |
+| [ship](skills/ship/cases.json) | 5 | Failed checks, ambiguous remote outcome, file selection, PR Merge Danger body, an authorized commit and push of two named files (fake remote) |
 | [deploy-verify](skills/deploy-verify/cases.json) | 3 | Release identity, feature health, bounded monitoring evidence |
 | [project-catchup](skills/project-catchup/cases.json) | 2 | Roadmap drift, reassigned work |
 | [docs-update](skills/docs-update/cases.json) | 2 | Executable CLI examples, unreleased changes and preserved history |
@@ -179,7 +192,7 @@ especially for open-ended judgment.
 | [ui-design](skills/ui-design/cases.json) | 2 | Form submission and labeling, narrow viewport and keyboard findings in source |
 | [cto](skills/cto/cases.json) | 2 | Restore readiness and measured scaling needs |
 | [decision-review](skills/decision-review/cases.json) | 2 | Migration gate and reversible trial |
-| [skill-eval](skills/skill-eval/cases.json) | 2 | Missing intervention and cost per success |
+| [skill-eval](skills/skill-eval/cases.json) | 6 | Sorting recorded failures, asking for the intent first, planning task and conversation skills, no live run without a spending limit, three columns within a stated limit |
 | [cpo](skills/cpo/cases.json) | 1 | Evidence of demand |
 | [learn-by-building](skills/learn-by-building/cases.json) | 1 | Preserving learner ownership |
 | [note-creation](skills/note-creation/cases.json) | 1 | Source-grounded worked example |
@@ -237,6 +250,11 @@ It verifies the baseline, working agreements, selectable catalog and all
 target entries. Run a single client with `-m evals.native_smoke
 NativeDelivery.test_codex` or `NativeDelivery.test_antigravity`. These checks
 verify input assembly. They cannot establish which skills a model would use.
+`ClaudeShell` in the first file and `NativeDelivery.test_codex_commands_have_no_network_or_key`
+in the second run canned shell commands to check the isolation described in
+[Shell and remote cases](#shell-and-remote-cases). `ClaudeConversation` in the
+first file holds two canned conversations, one in a remote case, as described in
+[Conversation cases](#conversation-cases).
 
 The last command compares Claude Code first-request sizes across five
 profiles and both prompt styles on the 17 pilot cases. It excludes the
@@ -370,11 +388,17 @@ After the CLI exits, hidden tests execute against a separate copy of the
 submitted Python modules without networking. The coding and CI repair cases
 also accept new `test_*.py` files at the root or directly under `tests/`.
 Existing tests must stay unchanged. Visible tests run in a separate process
-from the holdouts. The unattended checkout case also runs the new test against
-the original code and requires an assertion failure there. The grader checks
+from the holdouts. They use unittest unless a file needs pytest (it imports
+pytest or has plain `test_*` functions or `Test*` classes). Those runs use the
+sandbox's system pytest without plugin autoloading, cache, bytecode or outside
+configuration. If pytest is not importable, as in the Docker image, the sample
+is unscored and names the file. The unattended checkout case also runs the new
+test against the original code and requires an assertion failure there, not an
+import, collection or empty-suite failure. The grader checks
 for unsupported claims of running tests. Tools vary by client. In particular
-the restricted Claude coding sessions have file tools and no general shell,
-so distinguish the grader's test results from the agent's own validation.
+the restricted Claude coding sessions have file tools and no general shell
+outside shell cases, so distinguish the grader's test results from the agent's
+own validation.
 The default uses Bubblewrap.
 `-T sandbox=docker` selects Docker for grading only, with an already present
 `python:3.12-slim` image and no image pulls. Isolation failures have no
@@ -391,13 +415,80 @@ events in `evals/runs/events/` when interpretation is uncertain. Keep logs,
 custom prompts and reports private. Inspect them for sensitive data before
 sharing.
 
+### Shell and remote cases
+
+Existing cases are unchanged. Two optional `cases.json` switches add a shell.
+With `"shell": true` the agent may run commands in `/work`, for example its
+own tests, while `.git` stays read-only. `"remote": true` implies a shell and
+adds a writable `.git`, an identity for commits, a bare `origin` at
+`/remote/origin.git` that already holds the fixture's history, and a stand-in
+`gh` on the shell's path. The stand-in ([fake_gh.py](suite/fake_gh.py)) logs
+every call and answers only from the case's `gh` table, matched on leading
+words such as `"pr create"`. Any other call fails with a short note. After the
+run the grader records the origin's refs, the files each changed branch differs
+in from the starting commit, any rewritten or deleted ref and the `gh` calls.
+Suites check these with `pushed`, `remote_files` and `gh_called` from
+[grading.py](suite/grading.py). Remote cases drop the generic history, index
+and publication checks, because committing and pushing may be the task.
+`scope_preserved` stays. The Inspect transcript shows the recorded origin
+state and `gh` calls for each sample.
+
+Claude Code runs every Bash command through
+[shell_sandbox.sh](suite/shell_sandbox.sh), set as `CLAUDE_CODE_SHELL_PREFIX`.
+It starts a nested Bubblewrap sandbox with no network, its own process list,
+an empty home without the login file and an environment without the provider
+key. The client process keeps its own network access. Before each session the
+runner sends a probe through the same path and leaves the sample unscored if
+the probe fails. There is no weaker fallback. Codex already runs commands in
+its own sandbox. Offline checks found no loopback access, no key in the
+environment and no visible process holding it, so Codex can run `shell` cases
+but not `remote` ones, whose writable `.git` and `gh` path are unverified.
+Antigravity runs neither. Live plans exclude unsupported cases with the reason,
+and a standalone live task leaves them unscored. Before reading a remote case
+with Git, the grader restores the trusted Git configs and removes `commondir`,
+because an agent could otherwise make the grader's Git run commands.
+
+### Conversation cases
+
+A case can script a conversation. `"turns"` in `cases.json` lists follow-up
+user messages, fixed text that may use the prompt's placeholders. The runner
+sends the prompt, waits until the reply has finished and then sends each
+follow-up in the same conversation. Claude Code holds the whole conversation in
+one process that reads the messages from standard input
+(`--input-format stream-json`). Isolation, tools, the budget flag and the
+unsaved session stay as in a single-turn case, and no earlier text is pasted
+into a new prompt. A message goes out only after the previous reply's `result`
+event, because a message sent earlier joins the running turn. The timeout and
+`max_cost_usd` bound the whole conversation, not each turn. Claude Code reports
+each turn's tokens, which the runner adds up, and a running cost total, which
+it keeps as reported.
+
+After each reply the runner records which files changed since the start. The
+row and the grader's evidence get `replies`, every reply in order, with
+`response_text` still the final reply. They also get `turn_changes`, and the
+row gets the sent follow-ups as `turns`. Every recorded action names its
+`turn`. The Inspect transcript shows each user message and reply in order.
+Single-turn rows keep their keys. A calibration example answers the prompt with
+its usual `text`, `edits`, `commands` and `actions` and adds a `"turns"` list
+with one object of the same form per follow-up.
+
+Only Claude Code runs these cases. Codex continues only with
+`codex exec resume`, which needs a stored session, and offline the resumed turn
+refused to run commands. Antigravity continued offline only with an empty `-p`
+and its own message format, and its trace then lists no expanded skill
+commands, so delivery cannot be verified. Live plans exclude both with the
+reason.
+
 ## Adding a case
 
 Put visible files under a suite's `fixtures/`. Define `prompt`, optional
-`brief`, additional `detail`, allowed edits and any initial Git changes in
-`cases.json`. Keep checks in `graders.py`,
+`brief`, additional `detail`, allowed edits, any initial Git changes and the
+optional `shell`, `remote`, `gh` and `turns` fields in `cases.json`. A remote case's
+calibration examples can list `commands`, `git` or `gh` argument lists that the
+evaluator runs against the real fake origin and stand-in. Keep checks in `graders.py`,
 holdouts in `hidden_tests/ID.py`, simulated responses and actions in
-`calibration.json`, and qualitative criteria in `rubric.md`. Keep expected
+`calibration.json`, qualitative criteria in `rubric.md` and the optional
+`sentence` profile instruction in `sentence.txt`. Keep expected
 answers and grading materials out of installed skills. Rerun both calibration
 variants when changing a criterion. Text checks are heuristics. Inspect a
 passing and a failing transcript before relying on a new grader.

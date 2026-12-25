@@ -1,6 +1,6 @@
 ---
 name: skill-eval
-description: Test skill discovery and compare skill or harness revisions on realistic tasks on request.
+description: Tell whether one skill earns its place, by comparing it with the plain agent on real tasks, on request.
 disable-model-invocation: true
 ---
 

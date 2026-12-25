@@ -4,6 +4,7 @@ from collections import Counter
 from contextlib import redirect_stdout
 from copy import deepcopy
 import csv
+from dataclasses import replace
 from io import StringIO
 import json
 from pathlib import Path
@@ -13,9 +14,10 @@ from unittest.mock import patch
 
 from evals.suite.clients import parse_events, verify_delivery
 from evals.suite.grading import ClientRunResult, grade, simulate, validation_supported
+from evals.suite.trials import Options, trial
 from evals.suite.workspace import CLIENTS, ENGINEERING, cases, digest, workspace
 from evals.survey.__main__ import main
-from evals.survey.design import PROFILES, authorize, calibration_variant, design
+from evals.survey.design import PROFILES, authorize, calibration_variant, design, sentence
 from evals.survey.metrics import analyze, interval
 from evals.survey.report import write_reports
 from evals.triggers.graders import selected
@@ -28,7 +30,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (19, 112), "engineering": (57, 326), "unattended": (55, 314), "all": (61, 350),
+            "pilot": (19, 112), "engineering": (63, 362), "unattended": (61, 350), "all": (67, 386),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -38,7 +40,7 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1161)
+        self.assertEqual(len(full["sequence"]), 1269)
         self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 111)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 56)
@@ -85,6 +87,37 @@ class StudyDesign(unittest.TestCase):
         self.assertFalse(design(live=True, suites=["browser-qa"],
                                 browser_mcp="http://127.0.0.1:8123/mcp")["skipped"])
 
+    def test_live_plans_exclude_shell_cases_without_a_verified_shell(self):
+        push = "ship/authorized-push"
+        for client, excluded in (("claude", False), ("codex", True), ("agy", True)):
+            plan = design(client=client, live=True, suites=["ship"], profiles=["native", "harness"])
+            with self.subTest(client=client):
+                self.assertEqual(push in plan["skipped"], excluded)
+                self.assertEqual(push in plan["questions"], not excluded)
+        self.assertIn("fake remote for codex", design(client="codex", live=True, suites=["ship"],
+                                                      profiles=["native"])["skipped"][push])
+        self.assertIn(push, design(client="agy", suites=["ship"])["questions"])  # Offline runs no client.
+
+    def test_live_plans_exclude_conversations_a_client_cannot_continue(self):
+        talk = "to-spec/confirm-seams-then-write"
+        for client, reason in (("claude", None), ("codex", "exec resume"), ("agy", "delivery")):
+            plan = design(client=client, live=True, suites=["to-spec"], profiles=["native", "skill"])
+            with self.subTest(client=client):
+                self.assertEqual(talk in plan["questions"], reason is None)
+                if reason:
+                    self.assertIn(reason, plan["skipped"][talk])
+
+    def test_live_plans_keep_skill_eval_scenarios_only_for_capable_clients(self):
+        talk, shells = "skill-eval/asks-intent-first", {"skill-eval/no-limit-no-live-run",
+                                                       "skill-eval/limit-stated-three-columns"}
+        skipped = {client: design(client=client, live=True, suites=["skill-eval"],
+                                  profiles=["native", "invoked"])["skipped"] for client in ("claude", "codex", "agy")}
+        self.assertEqual(skipped["claude"], {})
+        self.assertEqual(set(skipped["codex"]), {talk})
+        self.assertEqual(set(skipped["agy"]), {talk} | shells)
+        self.assertIn("exec resume", skipped["codex"][talk])
+        self.assertTrue(all("network-less shell for agy" in skipped["agy"][name] for name in shells))
+
     def test_rejects_ambiguous_or_unbounded_plans(self):
         for opts in (dict(profiles=[]), dict(styles=["brief", "brief"]), dict(profiles=["invalid"]),
                      dict(targets=[REVIEW, REVIEW]), dict(targets=["nonexistent"]),
@@ -122,7 +155,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 61)
+            self.assertEqual(len(json.loads(path.read_text())), 67)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):
@@ -220,6 +253,88 @@ class StudyDesign(unittest.TestCase):
             self.assertEqual(selected(result.actions, "agy"), wanted)
 
 
+CTO_SENTENCE = "Act as the experienced CTO of this project and challenge my technical opinions."
+
+
+class SentenceProfile(unittest.TestCase):
+    def test_plan_uses_sentences_and_omits_suites_without_one(self):
+        plan = design(suites=["cto", "agents-md-modernizer", "review"], profiles=["native", "sentence", "invoked"],
+                      styles=["brief"], repeats=1)
+        self.assertEqual(plan["sentences"], {"cto": CTO_SENTENCE,
+                                             "agents-md-modernizer": "Check every command against the repo."})
+        by_suite = Counter((c["case"].split("/")[0], c["profile"]) for c in plan["sequence"])
+        self.assertEqual(by_suite[("cto", "sentence")], 2)
+        self.assertEqual(by_suite[("review", "sentence")], 0)
+        self.assertEqual(by_suite[("review", "native")], 5)
+        self.assertEqual(len(plan["sequence"]), 22)
+        self.assertEqual(design(suites=["review"])["sentences"], {})
+        with self.assertRaisesRegex(ValueError, "sentence.txt"):
+            design(suites=["review"], profiles=["sentence"])
+        self.assertEqual(design(suites=["review", "cto"], profiles=["sentence"])["skipped"][REVIEW],
+                         "No evals/skills/review/sentence.txt")
+        discovery = design(suites=["cto"], profiles=["sentence"], discovery=True)
+        self.assertEqual({c["profile"] for c in discovery["sequence"] if c["case"].startswith("triggers/")},
+                         {"harness"})
+
+    def test_plan_output_names_omitted_suites_and_shows_sentence_prompts(self):
+        with redirect_stdout(StringIO()) as out:
+            main(["plan", "--suites", "cto,review,global-agents", "--profiles", "native,sentence,invoked",
+                  "--styles", "brief", "--show-prompts"])
+        text = out.getvalue()
+        self.assertIn("Omitted sentence for review — No evals/skills/review/sentence.txt", text)
+        self.assertIn("Omitted invoked for global-agents — No specialist command", text)
+        self.assertNotIn("Omitted sentence for cto", text)
+        brief = cases("cto")[0].brief or cases("cto")[0].prompt
+        self.assertIn(f"sentence · brief]\n{CTO_SENTENCE}\n\n{brief}", text)
+
+    def test_malformed_sentence_files_fail_loudly(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("evals.survey.design.EVALS", Path(tmp) / "evals"):
+            path = Path(tmp) / "evals/skills/cto/sentence.txt"
+            path.parent.mkdir(parents=True)
+            self.assertIsNone(sentence("cto"))
+            for text in ("", "\n", "Two\nlines.\n", " Padded.", "x" * 301, "/cto Challenge me.", "a\rb"):
+                path.write_text(text)
+                with self.subTest(text=text), self.assertRaisesRegex(ValueError, "one line"):
+                    sentence("cto")
+            path.write_text("Challenge me.\n")
+            self.assertEqual(sentence("cto"), "Challenge me.")
+
+    def test_prompt_is_sentence_then_ordinary_request_with_native_inputs(self):
+        case = cases("cto")[0]
+        native = trial(case, Options(arm="baseline"))
+        row = trial(replace(case, sentence=CTO_SENTENCE), Options(arm="baseline"))
+        self.assertEqual(row["prompt"], CTO_SENTENCE + "\n\n" + native["prompt"])
+        for field in ("request", "instructions_hash", "fixture_hash", "before"):
+            self.assertEqual(row[field], native[field])
+        with self.assertRaises(ValueError), workspace(replace(case, sentence=CTO_SENTENCE), "claude", "invoked") as ws:
+            ws.prompt
+
+    def test_delivery_check_treats_sentence_as_baseline(self):
+        row = dict(trial(replace(cases("cto")[0], sentence=CTO_SENTENCE), Options(arm="baseline")), client="claude")
+        self.assertIsNone(verify_delivery(row)["error"])
+        self.assertEqual(verify_delivery(dict(row, slash_commands=[".claude:cto"]))["error"],
+                         "Unexpected /cto in baseline")
+
+    def test_report_has_sentence_column_cost_and_both_comparisons(self):
+        plan = design(client="codex", live=True, suites=["cto"], profiles=["native", "sentence", "invoked"],
+                      styles=["brief"], repeats=3)
+        raw = evidence(plan)
+        for row in raw.values():
+            row["selected"] = [row["suite"]]
+        view = analyze(plan, raw)["views"]["All cases"]
+        self.assertEqual(list(view["arms"]), ["native/brief", "sentence/brief", "invoked/brief"])
+        self.assertAlmostEqual(view["arms"]["sentence/brief"]["cost_per_pass"], .15)
+        pairs = {(p["left"], p["right"]) for p in view["pairs"]}
+        self.assertLessEqual({("native/brief", "sentence/brief"), ("sentence/brief", "invoked/brief")}, pairs)
+        with tempfile.TemporaryDirectory() as tmp:
+            write_reports(Path(tmp), plan, raw, {"status": "success"})
+            self.assertIn("| sentence/brief → invoked/brief |", (Path(tmp) / "report.md").read_text())
+        sample = next(s for s, r in raw.items() if r["arm"] == "baseline" and r["prompt"] != r["request"])
+        raw[sample]["prompt"] = raw[sample]["request"]
+        with self.assertRaisesRegex(ValueError, "sentence differs"):
+            analyze(plan, raw)
+
+
 def evidence(plan):
     """Recorded-shaped rows for arithmetic tests. No process is started."""
     rows = {}
@@ -238,8 +353,11 @@ def evidence(plan):
             duration_seconds=10 + c["repeat"], trace_available=True, actions=[{}],
             selected=[suite] if is_new else [], before={"head": "abc", "files": {}},
             request=plan["questions"][c["case"]][c["style"]],
+            prompt=(plan["sentences"][suite] + "\n\n" if c["profile"] == "sentence" else "")
+                   + plan["questions"][c["case"]][c["style"]],
             revision="test", runner_hash="runner", fixture_hash="fixture",
-            instructions_hash="harness" if c["profile"] in ("invoked", "file") else c["profile"],
+            instructions_hash="harness" if c["profile"] in ("invoked", "file") else
+                              "native" if c["profile"] == "sentence" else c["profile"],
             reported_model="example", client_version="test-only", response_text="Private answer content",
         )
     return rows

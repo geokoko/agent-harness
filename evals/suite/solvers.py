@@ -20,10 +20,18 @@ def record_output(state, record):
     state.metadata["harness"] = record
     for action in record["actions"]:
         transcript().info(action, source=record["client"])
-    transcript().info({key: record[key] for key in ("changed", "artifacts", "test_output", "checks")},
-                      source="grader")
+    # Remote cases also show what reached the fake origin and every stand-in gh call. Cases with
+    # turns show the files changed after each reply. Each action names its turn.
+    keys = ("changed", "artifacts", "test_output", "checks", "remote", "gh_calls", "turn_changes")
+    transcript().info({key: record[key] for key in keys if key in record}, source="grader")
     text = record["response_text"]
-    state.messages[:] = [ChatMessageUser(content=record["prompt"]), ChatMessageAssistant(content=text)]
+    # The whole conversation in order. One that ended early shows its later messages unanswered.
+    replies = record.get("replies", [text])
+    state.messages[:] = []
+    for turn, message in enumerate([record["prompt"], *record.get("turns", [])]):
+        state.messages.append(ChatMessageUser(content=message))
+        if turn < len(replies):
+            state.messages.append(ChatMessageAssistant(content=replies[turn]))
     state.output = ModelOutput.from_content(
         model=record["reported_model"] or record["client"], content=text,
     )

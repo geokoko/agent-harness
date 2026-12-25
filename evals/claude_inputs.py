@@ -16,7 +16,8 @@ from .suite.workspace import EVALS, ROOT, git, workspace
 from .survey.design import PROFILES, design, key, select
 
 # The file profile deliberately defers its input until a subsequent tool call.
-FIRST_REQUEST_PROFILES = [p for p in PROFILES if p != "file"]
+# The sentence profile adds only the bytes of its sentence to the native request.
+FIRST_REQUEST_PROFILES = [p for p in PROFILES if p not in ("file", "sentence")]
 
 
 def report(rows, version, revision):

@@ -105,7 +105,7 @@ class InspectIntegration(unittest.TestCase):
                 rows, k = self.run_stub(path, "candidate", "good", 1)
                 self.assertEqual(k, 1)
                 total += len(rows)
-            self.assertEqual(total, 61 + 37)
+            self.assertEqual(total, 67 + 37)
             review = EVALS / "skills/review/task.py"
             epochs = Epochs(3, ["pass_at_3", "pass_k_3"])
             old, _ = self.run_stub(review, "baseline", "bad", epochs)
@@ -131,6 +131,25 @@ class InspectIntegration(unittest.TestCase):
             self.assertTrue(math.isnan(score.value))
             self.assertEqual(sample.output.completion, row["response_text"])
             self.assertTrue(all(sample.metadata["harness"]["checks"].values()))
+
+    def test_conversation_transcript_shows_every_message_in_order(self):
+        case = next(c for c in cases("to-spec") if c.turns)
+        with tempfile.TemporaryDirectory(prefix="inspect-check-") as directory:
+            logs = inspect_eval(
+                str(case.directory / "task.py"), model="mockllm/model", display="none", ctl_server=False,
+                task_args={"client": "stub", "case": case.id}, log_dir=directory, log_format="eval",
+            )
+            self.assertEqual(logs[0].status, "success", logs[0].error)
+            sample = read_eval_log(logs[0].location).samples[0]
+        row = sample.metadata["harness"]
+        self.assertEqual([(m.role, m.text) for m in sample.messages],
+                         [("user", row["prompt"]), ("assistant", row["replies"][0]),
+                          ("user", "yes"), ("assistant", row["replies"][1])])
+        self.assertEqual(sample.output.completion, row["replies"][1])
+        grader = [e.data for e in sample.events if e.event == "info" and e.source == "grader"]
+        self.assertEqual(grader[0]["turn_changes"], [[], ["docs/audit-spec.md"]])
+        self.assertEqual([e.data["turn"] for e in sample.events if e.event == "info" and e.source == "stub"],
+                         [1, 1, 2])
 
 
 if __name__ == "__main__":

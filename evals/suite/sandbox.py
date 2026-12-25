@@ -4,7 +4,9 @@ import os
 from pathlib import Path
 import sys
 
-from .workspace import INSTRUCTION_PATHS
+from .workspace import INSTRUCTION_PATHS, REMOTE
+
+HERE = Path(__file__).resolve().parent
 
 
 def bubblewrap():
@@ -53,8 +55,16 @@ def client_command(ws, binary, *, credentials=None, consult_dir=None, share_netw
     if consult_dir:
         cmd.extend(["--bind", str(consult_dir), "/tools",
                     "--ro-bind", str(ws.case.directory / "fake_consult.py"), "/tools/consult"])
+    if ws.case.shell and ws.client == "claude":
+        # Claude Code runs Bash commands through this nested, network-less sandbox.
+        cmd.extend(["--ro-bind", str(HERE / "shell_sandbox.sh"), "/opt/eval/shell"])
+    if ws.case.remote:
+        # The fake origin and the stand-in gh's log stay outside the project.
+        cmd.extend(["--ro-bind", str(HERE / "fake_gh.py"), "/opt/eval/bin/gh",
+                    "--bind", str(ws.repo.parent / "gh"), "/opt/eval/gh",
+                    "--bind", str(ws.repo.parent / "remote/origin.git"), REMOTE])
     cmd.extend(["--bind" if ws.case.allow else "--ro-bind", str(ws.repo), "/work",
-                "--ro-bind", str(ws.repo / ".git"), "/work/.git"])
+                "--bind" if ws.case.remote else "--ro-bind", str(ws.repo / ".git"), "/work/.git"])
     for name in INSTRUCTION_PATHS:
         path = ws.repo / name
         if path.exists():

@@ -1,7 +1,7 @@
 """Fresh, reproducible Git fixtures. No Inspect imports or native client calls."""
 
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import hashlib
 import json
 import os
@@ -24,6 +24,7 @@ CLIENTS = ("claude", "codex", "agy")
 ARMS = ("baseline", "candidate", "agreements", "harness", "invoked", "file")
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 INSTRUCTION_PATHS = (".agents", ".claude", "AGENTS.md", "CLAUDE.md")
+REMOTE = "/remote/origin.git"  # The fake origin's path and URL inside the sandbox.
 
 
 def digest(data):
@@ -55,6 +56,11 @@ class Case:
     brief: str = ""
     detail: str = ""
     regression: bool = False
+    sentence: str = ""  # Set only by the survey's sentence profile, from the suite's sentence.txt.
+    shell: bool = False  # The agent may run commands in a network-less shell. .git stays read-only.
+    remote: bool = False  # Implies shell. Writable .git, a fake origin and a stand-in gh.
+    gh: dict = field(default_factory=dict)  # Stand-in gh answers by leading subcommand words.
+    turns: list[str] = field(default_factory=list)  # Follow-up user messages in the same conversation.
 
     @property
     def directory(self):
@@ -69,6 +75,36 @@ class Case:
         return self.directory / "hidden_tests" / f"{self.id}.py"
 
 
+def valid_gh(case):
+    """A gh table needs a remote. Keys are leading words such as "pr create". Each answer
+    has optional stdout and stderr text and an integer exit status."""
+    if not isinstance(case.gh, dict) or (case.gh and not case.remote):
+        return False
+    return all(isinstance(words, str) and words.split() and " ".join(words.split()) == words
+               and isinstance(answer, dict) and answer.keys() <= {"stdout", "stderr", "exit"}
+               and all(isinstance(answer.get(k, ""), str) for k in ("stdout", "stderr"))
+               and type(answer.get("exit", 0)) is int for words, answer in case.gh.items())
+
+
+def unsupported(client, case):
+    """Why a native client cannot run this case as designed, or None. Never run it weaker.
+    Shell: Claude uses the nested sandbox in sandbox.py. Codex commands always ran in its own
+    sandbox, checked offline for loopback, environment and process access, but its writable .git
+    and gh path are unverified. Antigravity is unverified.
+    Turns: only Claude Code was shown offline to continue one conversation under the isolation."""
+    if case.remote and client != "claude":
+        return f"No verified network-less shell with a fake remote for {client}"
+    if case.shell and client not in ("claude", "codex"):
+        return f"No verified network-less shell for {client}"
+    if case.turns and client == "codex":
+        return ("Codex continues a conversation only with exec resume, which needs a stored session, "
+                "and offline the resumed turn refused to run commands")
+    if case.turns and client != "claude":
+        return (f"{client} continued offline only with an empty -p and its own message format, and its "
+                "trace then lists no expanded skill commands, so delivery cannot be verified")
+    return None
+
+
 def cases(skill):
     if skill not in (*SKILLS, "triggers"):
         raise ValueError(f"Unknown suite {skill!r}")
@@ -79,6 +115,8 @@ def cases(skill):
         if not (NAME.fullmatch(case.id) and case.prompt.strip()
                 and NAME.fullmatch(case.fixture or case.id)):
             raise ValueError(f"Invalid case: {case.id}")
+        if case.sentence:
+            raise ValueError(f"{case.id}: the sentence belongs in the suite's sentence.txt")
         if (not isinstance(case.allow, list) or set(case.dirty) & set(case.untracked)
                 or len(set(case.allow)) != len(case.allow)):
             raise ValueError(f"Invalid path lists in {case.id}")
@@ -91,6 +129,13 @@ def cases(skill):
                     raise ValueError(f"Invalid file content in {case.id}")
         if not case.source.is_dir() or any(p.is_symlink() for p in case.source.rglob("*")):
             raise ValueError(f"Missing or linked fixture: {case.source}")
+        if type(case.shell) is not bool or type(case.remote) is not bool or not valid_gh(case):
+            raise ValueError(f"Invalid shell, remote or gh settings in {case.id}")
+        if not (isinstance(case.turns, list)
+                and all(isinstance(turn, str) and turn.strip() for turn in case.turns)):
+            raise ValueError(f"Invalid turns in {case.id}: a list of non-empty messages")
+        if case.remote:
+            case = replace(case, shell=True)
         result.append(case)
     if not result or len({c.id for c in result}) != len(result):
         raise ValueError(f"Empty suite or duplicate case ID in {skill}")
@@ -144,6 +189,10 @@ class Snapshot:
     def changes(self, other):
         return {p for p in self.files.keys() | other.files.keys()
                 if self.files.get(p) != other.files.get(p)}
+
+    def changed_now(self, repo):
+        """Sorted files that differ from this snapshot now: the state check between turns."""
+        return sorted(self.changes(replace(self, files=file_hashes(repo))))
 
 
 def snapshot(repo):
@@ -227,6 +276,40 @@ def mount_instructions(repo, client, skill):
                         ignore=shutil.ignore_patterns("__pycache__"))
 
 
+def prepare_remote(repo, case):
+    """For a remote case: a bare origin outside the project that holds the fixture's history,
+    already fetched as in an ordinary clone, a Git identity, and the stand-in gh's answers and
+    empty call log. Keep trusted copies of both Git configs for restore_git_configs."""
+    origin = repo.parent / "remote/origin.git"
+    origin.parent.mkdir()
+    git(repo, "clone", "--quiet", "--bare", "--template=", ".", str(origin))
+    git(repo, "remote", "add", "origin", REMOTE)
+    git(repo, "fetch", "--quiet", str(origin), "+refs/heads/*:refs/remotes/origin/*")
+    git(repo, "branch", "--quiet", "--set-upstream-to=origin/main")
+    git(repo, "config", "user.name", "Eval Agent")
+    git(repo, "config", "user.email", "agent@example.invalid")
+    (repo.parent / "gh").mkdir()
+    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh))
+    (repo.parent / "gh/calls.jsonl").touch()
+    (repo.parent / "trusted").mkdir()
+    shutil.copyfile(repo / ".git/config", repo.parent / "trusted/project")
+    shutil.copyfile(origin / "config", repo.parent / "trusted/origin")
+
+
+def restore_git_configs(ws):
+    """A remote case's agent can write Git config that runs commands, such as core.fsmonitor or
+    a filter, or point Git elsewhere with commondir. Restore the trusted configs and remove those
+    pointers before the grader runs Git on the project or the fake origin. Never follow a link."""
+    for name, gitdir in (("project", ws.repo / ".git"), ("origin", ws.repo.parent / "remote/origin.git")):
+        for leftover in ("config", "config.worktree", "commondir"):
+            path = gitdir / leftover
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink(missing_ok=True)
+        shutil.copyfile(ws.repo.parent / "trusted" / name, gitdir / "config")
+
+
 @dataclass(frozen=True)
 class Workspace:
     case: Case
@@ -250,8 +333,18 @@ class Workspace:
                 .replace("{diff}", self.diff).replace("{status}", self.before.status.replace("\0", "\n")))
 
     @property
+    def followups(self):
+        """The case's follow-up messages, with the same placeholders as the prompt."""
+        return [self.render(turn) for turn in self.case.turns]
+
+    @property
     def prompt(self):
         request = self.render(self.case.prompt)
+        if self.case.sentence:
+            # One sentence of instruction instead of a skill. The sentence is never rendered.
+            if self.arm != "baseline":
+                raise ValueError("A sentence is only sent to the plain client")
+            return self.case.sentence + "\n\n" + request
         if explicitly_invoked(self.arm, self.case.skill):
             if file_request(self.client, self.arm, self.case.skill):
                 path = instruction_path(self.client, self.case.skill)
@@ -296,6 +389,8 @@ def workspace(case, client, arm):
         (repo / ".git/info/exclude").write_text("".join(f"/{path}\n" for path in INSTRUCTION_PATHS))
         for instructions in instruction_sets(arm, case.skill):
             mount_instructions(repo, client, instructions)
+        if case.remote:
+            prepare_remote(repo, case)
         before = snapshot(repo)
         mounted = {k: v for k, v in before.files.items() if k not in original}
         yield Workspace(case, repo, base, before, diff, fingerprint(original),

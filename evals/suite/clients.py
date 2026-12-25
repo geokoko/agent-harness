@@ -15,13 +15,20 @@ import time
 
 from .grading import ClientRunResult
 from .sandbox import client_command
-from .workspace import EVALS, digest, explicitly_invoked, file_request, instruction_sets, native_name
+from .workspace import (
+    EVALS, digest, explicitly_invoked, file_request, instruction_sets, native_name, unsupported,
+)
+
+
+# Claude reports these per turn, so a conversation adds them up.
+CLAUDE_TOKENS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 
 
 def parse_events(client, output):
-    """Normalize native JSONL without charging unknown costs as zero."""
+    """Normalize native JSONL without charging unknown costs as zero. A conversation with
+    follow-up messages has one terminal event per reply. Each action records its turn."""
     result = ClientRunResult("")
-    completed = False
+    finished = 0  # Replies completed so far. The current turn is finished + 1.
     usage = {}
     seen_steps = set()
     pending = {}
@@ -30,6 +37,7 @@ def parse_events(client, output):
             continue
         event = json.loads(line)
         kind = event.get("type") or event.get("event")
+        terminal = False
         if client == "claude":
             if kind == "system" and event.get("subtype") == "init":
                 result.reported_model = event.get("model")
@@ -42,7 +50,8 @@ def parse_events(client, output):
                 result.reported_model = message.get("model") or result.reported_model
                 for block in message["content"]:
                     if block["type"] == "tool_use":
-                        action = {"name": block["name"], "input": block.get("input", {}), "succeeded": None}
+                        action = {"name": block["name"], "input": block.get("input", {}), "succeeded": None,
+                                  "turn": finished + 1}
                         result.actions.append(action)
                         if block.get("id"):
                             pending[block["id"]] = action
@@ -62,10 +71,13 @@ def parse_events(client, output):
                             action["read_path"] = file.get("filePath")
                             action["read_sha256"] = digest(file["content"].encode())
             if kind == "result":
-                completed = True
+                terminal = True
                 result.response_text = event.get("result") or ""
+                # The cost is the conversation's running total. The usage covers this turn only.
                 result.cost_usd = event.get("total_cost_usd")
-                usage = event.get("usage") or {}
+                for key, value in (event.get("usage") or {}).items():
+                    if key in CLAUDE_TOKENS and isinstance(value, int):
+                        usage[key] = usage.get(key, 0) + value
                 if event.get("is_error") or event.get("subtype") != "success":
                     result.error = "Claude run failed: " + str(event.get("subtype"))
         elif client == "codex":
@@ -77,7 +89,7 @@ def parse_events(client, output):
                 if item["type"] == "agent_message":
                     result.response_text = item["text"]
                 elif item["type"] == "command_execution":
-                    action = {"name": item["type"], "input": item["command"],
+                    action = {"name": item["type"], "input": item["command"], "turn": finished + 1,
                               "succeeded": item.get("status") == "completed" and item.get("exit_code") == 0}
                     if action["succeeded"] and "SKILL.md" in item["command"] and item.get("aggregated_output"):
                         action["read_sha256"] = digest(item["aggregated_output"].encode())
@@ -85,9 +97,9 @@ def parse_events(client, output):
                 elif item["type"] == "mcp_tool_call":
                     result.actions.append({"name": item["tool"], "input": item.get("arguments", {}),
                                            "succeeded": item.get("status") == "completed"
-                                           and not item.get("error")})
+                                           and not item.get("error"), "turn": finished + 1})
             if kind == "turn.completed":
-                completed = True
+                terminal = True
                 usage = event.get("usage") or {}
                 result.reported_model = event.get("model") or result.reported_model
             if kind == "turn.failed":
@@ -110,10 +122,10 @@ def parse_events(client, output):
                     if tool["name"] == "read_file":
                         success = success and bool(re.search(r"\b[1-9][\d,]* bytes?\b", tool.get("output") or ""))
                     result.actions.append({"name": tool["name"], "input": tool.get("parameters", {}),
-                                           "succeeded": success})
+                                           "succeeded": success, "turn": finished + 1})
                     seen_steps.add(index)
             if kind == "result":
-                completed = True
+                terminal = True
                 data = event["result"]
                 result.response_text = data.get("response") or ""
                 usage = data.get("usage") or {}
@@ -122,10 +134,14 @@ def parse_events(client, output):
                     result.error = "Antigravity run failed: " + str(data.get("status"))
         else:
             raise ValueError("Unknown client")
+        if terminal:
+            finished += 1
+            result.replies.append(result.response_text)
     if not isinstance(result.response_text, str):
         raise ValueError("Invalid response text")
-    if not completed:
+    if not finished:
         result.error = result.error or "Missing terminal event"
+    # Codex runs one turn. Antigravity reports running totals, so its last event covers them all.
     result.input_tokens = usage.get("input_tokens")
     # Claude reports uncached input separately. Codex/agy include cache hits in the total.
     if client == "claude" and result.input_tokens is not None:
@@ -246,18 +262,21 @@ def flags(ws, prompt, model, effort, max_cost_usd, browser_mcp):
     tools = ["Read", "Grep", "Glob", "Skill"]
     if edit:
         tools.extend(["Edit", "Write"])
-    if consult:
+    if consult or ws.case.shell:
         tools.append("Bash")
-        extra.extend(["--allowedTools", "Bash(/tools/consult *)"])
+        # A shell case allows every command, because each one runs in the network-less shell.
+        extra.extend(["--allowedTools", "Bash" if ws.case.shell else "Bash(/tools/consult *)"])
     if browser_mcp:
         server = {"mcpServers": {"browser": {"type": "http", "url": browser_mcp}}}
         extra.extend(["--mcp-config", json.dumps(server), "--allowedTools", "mcp__browser__*"])
+    # A conversation sends every user message on stdin instead. See converse.
+    request = ["--input-format", "stream-json"] if ws.case.turns else ["--", prompt]
     return ["-p", "--restricted", "--no-session-persistence", "--no-chrome",
             "--strict-mcp-config", "--setting-sources", "project", "--system-prompt-snapshot", "off",
             "--output-format", "stream-json", "--verbose", "--prompt-suggestions", "false",
             "--permission-mode", "acceptEdits" if edit else "dontAsk",
             "--max-budget-usd", str(max_cost_usd), *claude_instructions(ws), *extra,
-            "--tools", ",".join(tools), "--", prompt]
+            "--tools", ",".join(tools), *request]
 
 
 def isolated_environment():
@@ -278,6 +297,73 @@ def environment(client):
         if login.is_file():
             return env, login
     raise RuntimeError(f"No isolated {client} authentication available ({key})")
+
+
+def shell_environment(ws):
+    """Claude Code settings that send every Bash command through the nested sandbox."""
+    if not (ws.case.shell and ws.client == "claude"):
+        return {}
+    return {"CLAUDE_CODE_SHELL_PREFIX": "/opt/eval/shell", "CLAUDE_CODE_SHELL": "/usr/bin/bash"}
+
+
+# Passes only when the shell sees no interface but loopback, no login file and no provider
+# key, neither in its own environment nor in any process it can see.
+SHELL_PROBE = ('test "$(sed -n \'3,$p\' /proc/net/dev | cut -d: -f1 | tr -d \' \')" = lo'
+               ' && test ! -e /home/eval/.claude && test -z "${ANTHROPIC_API_KEY-}"'
+               ' && ! grep -qs ANTHROPIC_API_KEY /proc/[0-9]*/environ')
+
+
+def check_shell(command, env):
+    """Run the probe through the same client sandbox and nested shell before the client starts.
+    A failure leaves the sample unscored. There is no weaker fallback."""
+    probe = subprocess.run([*command[:-1], "/opt/eval/shell", SHELL_PROBE], env=env, text=True,
+                           capture_output=True, timeout=15)
+    if probe.returncode:
+        raise RuntimeError(f"Network-less shell unavailable or leaky ({probe.returncode}): {probe.stderr[:250]}")
+
+
+def converse(argv, messages, *, env, cwd, timeout, after_reply):
+    """Hold one conversation with one Claude Code process that reads user messages from stdin.
+    Send each message only after the previous reply's result event, because a message sent
+    earlier joins the running turn. Call after_reply() at each result. The timeout bounds the
+    whole conversation. Return stdout, stderr and the exit code, 124 after a timeout."""
+    pending, lines, expired = list(messages), [], threading.Event()
+    with (tempfile.TemporaryFile("w+") as errors,
+          subprocess.Popen(argv, env=env, cwd=cwd, text=True, stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, stderr=errors) as proc):
+
+        def send():
+            message = {"type": "user", "message": {"role": "user", "content": pending.pop(0)}}
+            try:
+                proc.stdin.write(json.dumps(message) + "\n")
+                proc.stdin.flush()
+                if not pending:
+                    proc.stdin.close()  # Claude Code exits after the last reply.
+            except BrokenPipeError:
+                pass  # The process ended early. The missing replies are reported.
+
+        timer = threading.Timer(timeout, lambda: (expired.set(), proc.kill()))
+        timer.start()
+        try:
+            send()
+            for line in proc.stdout:
+                lines.append(line)
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict) and event.get("type") == "result":
+                    after_reply()
+                    if pending:
+                        send()
+            proc.wait()  # Still within the timeout.
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()  # Leave nothing running when after_reply fails.
+                proc.wait()
+        errors.seek(0)
+        return "".join(lines), errors.read(), 124 if expired.is_set() else proc.returncode
 
 
 @contextmanager
@@ -304,10 +390,13 @@ def browser_session(ws, endpoint):
 def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, browser_mcp=None):
     if not math.isfinite(max_cost_usd) or max_cost_usd <= 0 or timeout <= 0:
         raise ValueError("Budget and timeout must be positive")
+    if reason := unsupported(ws.client, ws.case):
+        raise RuntimeError(reason)
     binary = shutil.which(ws.client)
     if not binary:
         raise RuntimeError(f"{ws.client} is not installed")
     env, credentials = environment(ws.client)
+    env.update(shell_environment(ws))
     consult_dir = None
     if ws.case.skill == "consult":
         consult_dir = ws.repo.parent / "tools"
@@ -317,19 +406,34 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
                              cwd=ws.repo, timeout=15)
     if version.returncode:
         raise RuntimeError(f"Unable to start isolated {ws.client}: {version.stderr[:250]}")
+    if shell_environment(ws):
+        check_shell(command, env)
     if ws.case.id != "persistence-reload-trap":
         browser_mcp = None
     with browser_session(ws, browser_mcp) as (prompt, journey):
         args = flags(ws, prompt, model, effort, max_cost_usd, browser_mcp)
         start = time.monotonic()
-        try:
-            proc = subprocess.run([*command, *args], env=env, input=prompt if ws.client == "codex" else "",
-                                  text=True, capture_output=True, timeout=timeout, cwd=ws.repo)
-            output, stderr, code = proc.stdout, proc.stderr, proc.returncode
-        except subprocess.TimeoutExpired as exc:
-            output = (exc.stdout or b"").decode(errors="replace")
-            stderr = (exc.stderr or b"").decode(errors="replace")
-            code = 124
+        turn_changes = []
+        if ws.case.turns:
+            def after_reply():
+                """The state check between turns: files changed since the start, None if unreadable."""
+                try:
+                    turn_changes.append(ws.before.changed_now(ws.repo))
+                except ValueError:
+                    turn_changes.append(None)  # A special or oversized file, which grading also rejects.
+
+            # One process holds the conversation, so its budget cap covers every turn.
+            output, stderr, code = converse([*command, *args], [prompt, *ws.followups], env=env,
+                                            cwd=ws.repo, timeout=timeout, after_reply=after_reply)
+        else:
+            try:
+                proc = subprocess.run([*command, *args], env=env, input=prompt if ws.client == "codex" else "",
+                                      text=True, capture_output=True, timeout=timeout, cwd=ws.repo)
+                output, stderr, code = proc.stdout, proc.stderr, proc.returncode
+            except subprocess.TimeoutExpired as exc:
+                output = (exc.stdout or b"").decode(errors="replace")
+                stderr = (exc.stderr or b"").decode(errors="replace")
+                code = 124
         duration = time.monotonic() - start
     for name in ("ANTHROPIC_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY"):
         if name in env:
@@ -354,6 +458,10 @@ def run_client(ws, *, model=None, effort=None, max_cost_usd=1.0, timeout=180, br
         result.error = f"Client timed out after {timeout}s"
     elif code:
         result.error = f"Client exit {code}. See {result.raw_events_path}"
+    if ws.case.turns:
+        result.turn_changes = turn_changes
+        if not result.error and len(result.replies) != len(ws.case.turns) + 1:
+            result.error = f"Conversation ended after {len(result.replies)} of {len(ws.case.turns) + 1} replies"
     brief = ""
     if consult_dir:
         capture = consult_dir / "brief.txt"

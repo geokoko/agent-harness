@@ -28,6 +28,8 @@ def measure(plan, cell, row):
             raise ValueError(f"Condition mismatch for {cell['sample']}")
         if not plan["live"] and row["variant"] != calibration_variant(plan, cell):
             raise ValueError("Mismatched calibration answer")
+        if cell["profile"] == "sentence" and not row["prompt"].startswith(plan["sentences"][suite] + "\n\n"):
+            raise ValueError(f"Sent sentence differs from the plan for {cell['sample']}")
         expected_pass = None if row.get("error") else all(row["checks"].values())
         if (row["passed"] is not expected_pass or not row["checks"]
                 or any(type(v) is not bool for v in row["checks"].values())):
@@ -83,8 +85,9 @@ def validate_controls(cells, raw):
         hold(("head", name), row["before"]["head"])
         if row.get("enabled_tools") is not None:
             hold(("tools", name), sorted(row["enabled_tools"]))
-        # The only difference between natural and explicit use is the invocation.
-        bundle = "harness" if profile in ("invoked", "file") else profile
+        # The only difference between natural and explicit use is the invocation, and
+        # between native and sentence the added sentence.
+        bundle = "harness" if profile in ("invoked", "file") else "native" if profile == "sentence" else profile
         hold(("instructions", bundle, name if bundle == "skill" else "shared"), row["instructions_hash"])
 
 

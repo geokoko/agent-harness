@@ -7,10 +7,13 @@ from pathlib import Path
 from random import Random
 import re
 
-from evals.suite.workspace import CLIENTS, ENGINEERING, SKILLS, cases, fingerprint
+from evals.suite.workspace import (
+    CLIENTS, ENGINEERING, EVALS, SKILLS, cases, fingerprint, unsupported,
+)
 
 PROFILES = {
     "native": "baseline",       # no personal instructions
+    "sentence": "baseline",     # native plus the suite's one sentence before the request
     "agreements": "agreements",
     "harness": "harness",       # agreements and the catalog, natural request
     "invoked": "invoked",       # same environment, explicit skill request
@@ -49,6 +52,28 @@ def questions(case, override=None):
             or PLACEHOLDERS.search(detail) or brief.startswith(("/", "$"))):
         raise ValueError(f"Preserve context placeholders and omit skill commands in {key(case)}")
     return {"brief": brief, "detailed": brief + "\n\n" + detail}
+
+
+def sentence(suite):
+    """The suite's optional one-line instruction for the sentence profile, or None."""
+    path = EVALS / "skills" / suite / "sentence.txt"
+    if not path.is_file():
+        return None
+    text = path.read_text().removesuffix("\n")
+    if (not text.strip() or text != text.strip() or "\n" in text or "\r" in text
+            or len(text) > 300 or text.startswith(("/", "$"))):
+        raise ValueError(f"{path.relative_to(EVALS.parent)} must be one line of plain text, "
+                         "at most 300 characters, without a skill command")
+    return text
+
+
+def omission(profile, suite, sentences):
+    """Why a profile cannot run a suite's cases, or None when it can."""
+    if suite == "global-agents" and profile in ("invoked", "skill", "file"):
+        return "No specialist command for standing agreements"
+    if profile == "sentence" and suite not in sentences:
+        return f"No evals/skills/{suite}/sentence.txt"
+    return None
 
 
 def select(scope, suites, targets):
@@ -105,6 +130,9 @@ def design(*, client="claude", live=False, scope="engineering", suites=(), targe
     unknown = set(overrides) - {key(c) for c in items}
     if unknown:
         raise ValueError(f"Overrides outside the selection: {sorted(unknown)}")
+    # Read only when requested, so a malformed file fails the plans that would send it.
+    sentences = {} if "sentence" not in profiles else {
+        suite: text for suite in dict.fromkeys(c.skill for c in items) if (text := sentence(suite))}
     requests, cells, skipped = {}, {}, {}
     rng = Random(seed)
     for case in items:
@@ -112,10 +140,14 @@ def design(*, client="claude", live=False, scope="engineering", suites=(), targe
         if live and case.id == "persistence-reload-trap" and not browser_mcp:
             skipped[name] = "No approved browser bridge"
             continue
-        combinations = [(p, s) for p in profiles for s in styles
-                        if case.skill != "global-agents" or p not in ("invoked", "skill", "file")]
+        # Never run a shell or conversation case in a weaker form. See unsupported.
+        if live and (reason := unsupported(client, case)):
+            skipped[name] = reason
+            continue
+        reasons = {p: omission(p, case.skill, sentences) for p in profiles}
+        combinations = [(p, s) for p in profiles for s in styles if not reasons[p]]
         if not combinations:
-            skipped[name] = "No specialist command for standing agreements"
+            skipped[name] = "; ".join(dict.fromkeys(reasons.values()))
             continue
         requests[name] = questions(case, overrides.get(name))
         rng.shuffle(combinations)
@@ -140,7 +172,8 @@ def design(*, client="claude", live=False, scope="engineering", suites=(), targe
                 sequence.append(dict(sample=f"t{len(sequence)+1:05d}", case=name,
                                      profile=profile, style=style, repeat=repetition))
     return dict(schema=1, live=live, client=client, model=model, effort=effort,
-                profiles=list(profiles), styles=list(styles), questions=requests, skipped=skipped,
+                profiles=list(profiles), styles=list(styles), questions=requests, sentences=sentences,
+                skipped=skipped,
                 repeats=repeats, seed=seed, variant=None if live else variant,
                 timeout=timeout, discovery=discovery, browser_bridge=bool(browser_mcp),
                 max_cost_usd=(max_cost_usd or 1.0) if client == "claude" else None,

@@ -30,6 +30,11 @@ class Responder(BaseHTTPRequestHandler):
         if self.server.client == "codex":
             message = dict(type="message", id="msg_example", role="assistant", status="completed",
                            content=[dict(type="output_text", text="Offline fixture", annotations=[])])
+            if self.server.command and first:
+                # {port} stands for this responder's loopback port, which commands must not reach.
+                command = json.dumps(dict(cmd=self.server.command.replace("{port}", str(self.server.server_port))))
+                message = dict(type="function_call", id="call_shell", call_id="call_shell",
+                               name="exec_command", arguments=command, status="completed")
             if self.server.read and first:
                 command = json.dumps(dict(cmd="cat " + self.server.read))
                 message = dict(type="function_call", id="call_file", call_id="call_file",
@@ -52,9 +57,10 @@ class Responder(BaseHTTPRequestHandler):
 
 
 def inside_namespace():
-    client, args, prompt, terms, read = json.load(sys.stdin)
+    client, args, prompt, terms, read, *command = json.load(sys.stdin)
     with ThreadingHTTPServer(("127.0.0.1", 0), Responder) as server:
         server.client, server.terms, server.found, server.read = client, terms, None, read
+        server.command = command[0] if command else None
         server.marker = json.dumps(max(terms["body"].splitlines(), key=len))[1:-1]
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}"
@@ -132,6 +138,35 @@ class NativeDelivery(unittest.TestCase):
 
     def test_codex(self):
         self.check_client("codex")
+
+    def test_codex_commands_have_no_network_or_key(self):
+        """Codex always runs commands in its own sandbox. Check that, inside the client sandbox,
+        a command reaches no loopback server, sees no API key and no process that holds it."""
+        from .suite.clients import flags, isolated_environment
+        from .suite.sandbox import client_command
+        from .suite.workspace import cases, workspace
+
+        binary = shutil.which("codex")
+        self.assertIsNotNone(binary, "This optional check requires codex")
+        probe = ("python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", {port}), 2); "
+                 "print(\"CONNECTED\")' 2>&1 | tail -1; echo key=${CODEX_API_KEY-unset}; "
+                 "grep -ls offline-example /proc/[0-9]*/environ | wc -l")
+        with workspace(next(c for c in cases("global-agents") if c.allow), "codex", "baseline") as ws:
+            cmd = client_command(ws, Path(binary).resolve(), share_network=False)
+            self.assertEqual(cmd.pop(), "/opt/codex")
+            cmd.extend(["--ro-bind", str(Path(__file__).resolve()), "/probe.py",
+                        "/usr/bin/python3", "-IBS", "/probe.py", "--inside"])
+            config = ["codex", flags(ws, ws.prompt, None, None, 1, None), ws.prompt,
+                      dict(request=ws.render(ws.case.prompt).strip(), body="-"), None, probe]
+            run = subprocess.run(cmd, input=json.dumps(config), env=isolated_environment(),
+                                 capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stderr[:500])
+        events = map(json.loads, json.loads(run.stdout)["stream"].splitlines())
+        outputs = [event["item"]["aggregated_output"] for event in events
+                   if event.get("type") == "item.completed" and event["item"]["type"] == "command_execution"]
+        self.assertEqual(len(outputs), 1, outputs)
+        self.assertNotIn("CONNECTED", outputs[0])
+        self.assertEqual(outputs[0].splitlines()[-2:], ["key=unset", "0"])
 
     def test_antigravity(self):
         self.check_client("agy")
