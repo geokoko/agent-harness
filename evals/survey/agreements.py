@@ -17,25 +17,22 @@ OLD = """\
   unless the task scopes a change. When changing a signature, return value, or
   behavior, inspect every caller.
 """
-# The two task-kind lines held back from the live file.
+# The task-kind line held back from the live file.
 HELD_BACK = """\
 - **Feature:** Derive observable acceptance and explicit non-goals from request
   and repository. Deliver coherent end-to-end path across responsible layers;
   never force work into one file, direct expression, or local patch. Refactor
   when patching duplicates behavior, weakens ownership, or hides root cause.
   Stop when acceptance passes.
-- **Refactor:** Define behavior-preservation boundary and establish verification
-  before structural edits. Keep feature changes outside refactor. Stop when
-  behavior matches and requested structure is achieved.
 """
 CODE = "Code changes"
-# The live code-change section's blocks by opening words: six paragraphs, then three bullets.
+# The live code-change section's blocks by opening words: six paragraphs, then four bullets.
 PARAGRAPHS = ["Build simplest complete system", "Consider in order", "Optimize total system complexity",
               "Avoid speculative features", "Simplicity never removes", "Run smallest sufficient proof"]
-BULLETS = ["**Cause unknown:**", "**Bug fix or small behavior change:**", "Preserve public interfaces"]
+BULLETS = ["**Cause unknown:**", "**Bug fix or small behavior change:**", "**Refactor:**", "Preserve public interfaces"]
 VARIANTS = {
     "old": [*({"drop": words} for words in PARAGRAPHS + BULLETS), {"add": OLD, "section": CODE}],
-    "core": [{"drop": BULLETS[0]}, {"drop": BULLETS[1]}],
+    "core": [{"drop": words} for words in BULLETS[:3]],
     "current": [],
     "all-four": [{"add": HELD_BACK, "after": BULLETS[1]}],
 }

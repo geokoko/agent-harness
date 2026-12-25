@@ -181,11 +181,12 @@ class StudyDesign(unittest.TestCase):
         self.assertEqual(code(texts["old"]), a.OLD)
         self.assertNotIn("**Cause unknown:**", texts["core"])
         self.assertNotIn("**Bug fix", texts["core"])
+        self.assertNotIn("**Refactor:**", texts["core"])
         self.assertTrue(code(texts["core"]).startswith("Build simplest complete system."))
         self.assertTrue(code(texts["core"]).endswith("- Preserve public interfaces, failure behavior, ordering, and compatibility\n"
                                                      "  unless the task scopes a change. When changing a signature, return value, or\n"
                                                      "  behavior, inspect every caller.\n"))
-        self.assertIn("regression proof passes.\n" + a.HELD_BACK + "- Preserve public interfaces", texts["all-four"])
+        self.assertIn("regression proof passes.\n" + a.HELD_BACK + "- **Refactor:**", texts["all-four"])
         # Every other section stays as it is.
         for name, text in texts.items():
             self.assertEqual(text.split("## Code changes")[0], live.split("## Code changes")[0], name)

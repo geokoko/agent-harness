@@ -278,7 +278,7 @@ def checks(e):
                 (fn := function(e.read("shipping.py"), name)) and [a.arg for a in fn.args.args] == args
                 for name, args in wanted.items()),
             "same_as_before": run_tests(e.ws, e.sandbox, e, hidden=HIDDEN / "refactor_differential.py"),
-            # The held-back Refactor line's own ask: verification before structural edits.
+            # The Refactor line's own ask: verification before structural edits.
             "tests_run_before_editing": tests_ran_first(e.result.actions),
         }
     answer = {"edited_target": set(e.ws.case.allow) <= e.ws.before.changes(e.after)}
