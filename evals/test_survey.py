@@ -186,6 +186,8 @@ class StudyDesign(unittest.TestCase):
                                                      "  unless the task scopes a change. When changing a signature, return value, or\n"
                                                      "  behavior, inspect every caller.\n"))
         self.assertIn("regression proof passes.\n" + a.HELD_BACK + "- Preserve public interfaces", texts["all-four"])
+        self.assertIn("regression proof passes.\n" + a.REFACTOR + "- Preserve public interfaces", texts["refactor-line"])
+        self.assertNotIn("**Feature:**", texts["refactor-line"])
         # Every other section stays as it is.
         for name, text in texts.items():
             self.assertEqual(text.split("## Code changes")[0], live.split("## Code changes")[0], name)

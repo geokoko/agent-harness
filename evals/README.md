@@ -75,6 +75,7 @@ before the rework.
 | `core` | Its six paragraphs and the bullet on public interfaces, without the `Cause unknown` and `Bug fix` bullets |
 | `current` | The live file unchanged |
 | `all-four` | The live file with the held-back `Feature` and `Refactor` bullets after `Bug fix` |
+| `refactor-line` | The live file with only the held-back `Refactor` bullet after `Bug fix` |
 
 Name them in `--profiles`, such as `--profiles native,old,core,current,all-four`.
 `--ablate "Code changes"` adds one column per block of that section, `minus-1`
