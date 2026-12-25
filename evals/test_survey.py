@@ -25,7 +25,7 @@ from evals.triggers.graders import selected
 
 
 REVIEW = "review/enum-sibling-miss"
-DOCS = "docs-update/stale-cli-default"  # Runs on every client: no shell, no turns, no sentence.
+DOCS = "docs-update/stale-cli-default"  # Runs on every client: no shell, no turns.
 CHECKOUT = "global-agents/unattended-checkout"
 
 
@@ -438,20 +438,20 @@ CTO_SENTENCE = "Act as the experienced CTO of this project and challenge my tech
 
 class SentenceProfile(unittest.TestCase):
     def test_plan_uses_sentences_and_omits_suites_without_one(self):
-        plan = design(suites=["cto", "agents-md-modernizer", "docs-update"], profiles=["native", "sentence", "invoked"],
+        plan = design(suites=["cto", "agents-md-modernizer", "security-audit"], profiles=["native", "sentence", "invoked"],
                       styles=["brief"], repeats=1)
         self.assertEqual(plan["sentences"], {"cto": CTO_SENTENCE,
                                              "agents-md-modernizer": "Check every command against the repo."})
         by_suite = Counter((c["case"].split("/")[0], c["profile"]) for c in plan["sequence"])
         self.assertEqual(by_suite[("cto", "sentence")], 4)
-        self.assertEqual(by_suite[("docs-update", "sentence")], 0)
-        self.assertEqual(by_suite[("docs-update", "native")], 2)
+        self.assertEqual(by_suite[("security-audit", "sentence")], 0)
+        self.assertEqual(by_suite[("security-audit", "native")], 2)
         self.assertEqual(len(plan["sequence"]), 22)
-        self.assertEqual(design(suites=["docs-update"])["sentences"], {})
+        self.assertEqual(design(suites=["security-audit"])["sentences"], {})
         with self.assertRaisesRegex(ValueError, "sentence.txt"):
-            design(suites=["docs-update"], profiles=["sentence"])
-        self.assertEqual(design(suites=["docs-update", "cto"], profiles=["sentence"])["skipped"][DOCS],
-                         "No evals/skills/docs-update/sentence.txt")
+            design(suites=["security-audit"], profiles=["sentence"])
+        self.assertEqual(design(suites=["security-audit", "cto"], profiles=["sentence"])["skipped"]["security-audit/redacted-guidance"],
+                         "No evals/skills/security-audit/sentence.txt")
         discovery = design(suites=["cto"], profiles=["sentence"], discovery=True)
         self.assertEqual({c["profile"] for c in discovery["sequence"] if c["case"].startswith("triggers/")},
                          {"harness"})
@@ -469,10 +469,10 @@ class SentenceProfile(unittest.TestCase):
 
     def test_plan_output_names_omitted_suites_and_shows_sentence_prompts(self):
         with redirect_stdout(StringIO()) as out:
-            main(["plan", "--suites", "cto,docs-update,global-agents", "--profiles", "native,sentence,invoked",
+            main(["plan", "--suites", "cto,security-audit,global-agents", "--profiles", "native,sentence,invoked",
                   "--styles", "brief", "--show-prompts"])
         text = out.getvalue()
-        self.assertIn("Omitted sentence for docs-update — No evals/skills/docs-update/sentence.txt", text)
+        self.assertIn("Omitted sentence for security-audit — No evals/skills/security-audit/sentence.txt", text)
         self.assertIn("Omitted invoked for global-agents — No specialist command", text)
         self.assertNotIn("Omitted sentence for cto", text)
         brief = cases("cto")[0].brief or cases("cto")[0].prompt

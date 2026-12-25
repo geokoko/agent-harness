@@ -118,6 +118,8 @@ before the rework.
 | `core` | Its six paragraphs and the bullet on public interfaces, without the `Cause unknown`, `Bug fix` and `Refactor` bullets |
 | `current` | The live file unchanged |
 | `all-four` | The live file with the held-back `Feature` bullet after `Bug fix` |
+| `no-core` | The live file without the six paragraphs of the code-change section |
+| `core-line` | The same, with one bullet on speculative additions in their place |
 
 Name them in `--profiles`, such as `--profiles native,old,core,current,all-four`.
 `--ablate "Code changes"` adds one column per block of that section, `minus-1`
