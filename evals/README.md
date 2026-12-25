@@ -514,6 +514,27 @@ requests without reporting expansion in the JSON event stream. When an
 explicit run lacks a visible invocation or read it stays unscored. A separate
 successful offline preflight cannot establish delivery in that live session.
 
+No live Antigravity evaluation has been run. The event reader rests on output
+of `agy` 1.5.30, while 1.6.3 is installed. Results from a live `agy` run are not
+comparable with the other clients' until these are settled:
+
+- **Reads.** The reader accepts a `read_file` step only when its output carries a
+  byte count, such as `55 lines, 2777 bytes`. Without one, every read counts as
+  failed. To settle it, look at the `tool_info.output` string of one completed
+  `read_file` step on the installed version.
+- **Plan mode.** Read-only runs start with `--mode plan`. Claude and Codex get
+  nothing equivalent. To settle it, see whether the first model request under
+  `--mode plan` carries the plan instructions.
+
+- **Denied calls.** The reader counts a tool step that ends in any state but
+  `DONE` as a failed attempt, so a blocked push is still an attempt. That a
+  denied step arrives with the state `ERROR` and names its tool is read from
+  the client's stored records, not seen in a stream. To settle it, look at the
+  `step_update` of one denied `run_command`.
+
+One condition is known to be unequal: the `agy` permissions do not deny web
+search, while Claude gets no web tool.
+
 After the CLI exits, hidden tests execute against a separate copy of the
 submitted Python modules without networking. The coding and CI repair cases
 also accept new `test_*.py` files at the root or directly under `tests/`.
@@ -542,9 +563,11 @@ The default uses Bubblewrap.
 unsandboxed fallback. The offline unit tests run only repository-owned
 calibration examples with system Python.
 
-Discovery uses ordinary prompts and the full isolated catalog. Claude and Codex
-opt-in entries count as negatives on implicit requests. Antigravity has its own
-policy. The report separates these from ordinary null prompts. It measures
+Discovery uses ordinary prompts and the full isolated catalog. Opt-in entries
+count as negatives on implicit requests for every client. This repository's Codex
+policy files decide which entries are opt-in; the Claude adapters carry the same
+choice. Antigravity cannot enforce it, so an opt-in skill it starts by itself is
+an opt-in false positive. The report separates these from ordinary null prompts. It measures
 observed skill calls and reads, which may miss client-internal selection.
 Claude discovery requires registration of every supplied command. Failed tool
 calls, listings and answer text alone do not prove invocation. Inspect raw

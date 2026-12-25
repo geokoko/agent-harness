@@ -55,7 +55,7 @@ def parse_events(client, output, shown=None):
     result = ClientRunResult("")
     finished = 0  # Replies completed so far. The current turn is finished + 1.
     usage = {}
-    seen_steps = set()
+    steps = {}  # Antigravity's recorded tool steps by index.
     pending = {}
     for line in output.splitlines():
         if not line.strip():
@@ -168,13 +168,19 @@ def parse_events(client, output, shown=None):
                 step = event["step_update"]
                 tool = step.get("tool_info")
                 index = step.get("step_index")
-                if tool and index not in seen_steps and step.get("state") == "DONE":
-                    success = not (step.get("error") or tool.get("error"))
+                # The client reports a step as ACTIVE until it ends in DONE or ERROR. A denied call ends in
+                # ERROR and is still an attempt. A state this reader does not know counts as failed.
+                if tool and step.get("state") != "ACTIVE":
+                    success = step.get("state") == "DONE" and not (step.get("error") or tool.get("error"))
                     if tool["name"] == "read_file":
                         success = success and bool(re.search(r"\b[1-9][\d,]* bytes?\b", tool.get("output") or ""))
-                    result.actions.append({"name": tool["name"], "input": tool.get("parameters", {}),
-                                           "succeeded": success, "turn": finished + 1})
-                    seen_steps.add(index)
+                    action = {"name": tool["name"], "input": tool.get("parameters", {}),
+                              "succeeded": success, "turn": finished + 1}
+                    if index is not None and index in steps:
+                        steps[index].update(action)  # Reported again: one action, its last state.
+                    else:
+                        steps[index] = action
+                        result.actions.append(action)
             if kind == "result":
                 terminal = True
                 data = event["result"]

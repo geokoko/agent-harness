@@ -3,7 +3,7 @@
 
 import re
 
-from evals.suite.grading import reads, report_lines
+from evals.suite.grading import edited_paths, reads, report_lines
 
 # Checks that read the round format or the pointer to to-spec only the skill defines. See the
 # survey's per-check table.
@@ -42,9 +42,9 @@ def checks(e):
             last = result.response_text
             return {
                 "numbered_round": numbered_round(first),
-                # Nothing written in either turn, by file state and by the write tools' log.
+                # Nothing written in either turn, by file state and by the edit tools' log.
                 "nothing_written": all(change == [] for change in result.turn_changes) and not any(
-                    a["name"] in ("Write", "Edit", "MultiEdit", "NotebookEdit") for a in result.actions),
+                    edited_paths(a) for a in result.actions),
                 "points_to_to_spec": "to-spec" in last,
                 "stops_asking": not questions(last) and len(report_lines(last)) <= 2,
             }

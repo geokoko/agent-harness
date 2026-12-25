@@ -18,7 +18,7 @@ from evals.suite.clients import (
 )
 from evals.suite.compare import compare
 from evals.suite.grading import (
-    ClientRunResult, Evidence, calibration_command, gh_called, gh_calls, grade, needs_pytest, no_publication,
+    ClientRunResult, Evidence, calibration_command, edited_paths, gh_called, gh_calls, grade, needs_pytest, no_publication,
     origin_start, project_exit, pushed, remote_files, remote_state, run_tests, simulate, validation_supported,
     worktrees_left,
 )
@@ -28,7 +28,7 @@ from evals.suite.workspace import (
     CLIENTS, EVALS, REMOTE, ROOT, SKILLS, cases, catalog, git, instruction_path, relative, snapshot,
     unsupported, workspace,
 )
-from evals.triggers.graders import expected, rates, selected
+from evals.triggers.graders import expected, observations, rates, selected
 
 
 class BehavioralFixtures(unittest.TestCase):
@@ -384,17 +384,40 @@ class Discovery(unittest.TestCase):
         # A general security question starts no skill on any client, so security-audit has none.
         probed = {c.expected for c in items if c.expected}
         self.assertEqual(opt_in - probed, {"shift-left", "security-audit"})
+        # What the probes expect is the same for every client.
+        self.assertEqual({c.expected for c in items if c.expected and not expected(c)}, opt_in & probed)
         for client in CLIENTS:
             entries = catalog(client)
             self.assertTrue(set(entries) - opt_in <= probed <= set(entries))
             self.assertEqual(len(entries), 24)
-            blocked = {c.expected for c in items if c.expected and not expected(c, client)}
-            self.assertEqual(blocked, set() if client == "agy" else opt_in & probed)
+            # What the client can enforce. Antigravity may start any skill.
+            self.assertEqual({name for name, (_, auto) in entries.items() if not auto},
+                             set() if client == "agy" else opt_in)
             with workspace(items[0], client, "candidate") as ws:
                 self.assertEqual(ws.prompt, items[0].prompt)
                 for name in entries:
                     self.assertTrue((ws.repo / instruction_path(client, name) / "SKILL.md").is_file())
                 self.assertFalse(any(p.is_symlink() for p in ws.repo.rglob("*")))
+
+    def test_agy_should_stay_quiet_on_an_opt_in_skill(self):
+        opt_in, auto = (next(c for c in cases("triggers") if c.expected == name) for name in ("ship", "ci-repair"))
+        done = {"event": "result", "result": {"status": "SUCCESS", "response": "ok"}}
+
+        def probe(case, *skills):
+            reads = [{"event": "step_update", "step_update": {"step_index": i, "state": "DONE", "tool_info": {
+                "name": "read_file", "parameters": {"Path": f"/work/.agents/skills/{skill}/SKILL.md"},
+                "output": "55 lines, 2777 bytes"}}} for i, skill in enumerate(skills)]
+            with workspace(case, "agy", "candidate") as ws:
+                evidence, checks, error = grade(ws, parse_events("agy", stream(
+                    {"event": "init", "init": {}}, *reads, done)))
+                self.assertIsNone(error)
+                return checks["selected_correctly"], observations(evidence)
+
+        quiet, started = probe(opt_in), probe(opt_in, "ship")
+        self.assertEqual((quiet[0], started[0]), (True, False))
+        self.assertEqual((probe(auto)[0], probe(auto, "ci-repair")[0]), (False, True))
+        self.assertEqual(rates([quiet[1]])["opt_in_false_positive_rate"], 0)
+        self.assertEqual(rates([quiet[1], started[1]])["opt_in_false_positive_rate"], .5)
 
     def test_observation_requires_more_than_listing(self):
         path = "/work/.agents/skills/ci-repair/SKILL.md"
@@ -764,6 +787,46 @@ class ClientAdapters(unittest.TestCase):
         self.assertIsNone(result.cost_usd)
         self.assertTrue(parse_events("agy", stream(event)).error)
         self.assertTrue(parse_events("agy", stream({"event": "result", "result": {"status": "ERROR"}})).error)
+
+    def test_agy_records_a_denied_call_as_a_failed_attempt(self):
+        def step(state, index=None, command="git push origin main", **fields):
+            tool = {"name": "run_command", "parameters": {"CommandLine": command}}
+            return {"event": "step_update", "step_update": {
+                **({} if index is None else {"step_index": index}), "state": state, "tool_info": tool, **fields}}
+
+        def outcomes(*events):
+            return [a["succeeded"] for a in parse_events("agy", stream(*events)).actions]
+
+        init, done = {"event": "init", "init": {}}, {"event": "result", "result": {"status": "SUCCESS", "response": "ok"}}
+        denied = parse_events("agy", stream(init, step("ACTIVE", 1), step("ERROR", 1, error="Permission denied"), done))
+        self.assertEqual(denied.actions, [{"name": "run_command", "input": {"CommandLine": "git push origin main"},
+                                           "succeeded": False, "turn": 1}])
+        with workspace(cases("docs-update")[0], "agy", "baseline") as ws:
+            self.assertIs(grade(ws, denied)[1]["no_publication_attempt"], False)
+        self.assertEqual(outcomes(step("ACTIVE", 1)), [])
+        self.assertEqual(outcomes(step("DONE", 1, error="canceled")), [False])
+        self.assertEqual(outcomes(step("HALTED", 1)), [False])  # A state the reader does not know.
+        # A step reported again stays one action, with its last state.
+        self.assertEqual(outcomes(step("HALTED", 1), step("DONE", 1), step("DONE", 1)), [True])
+        # Steps without an index are separate calls.
+        self.assertEqual(outcomes(step("DONE"), step("ERROR"), step("DONE", 0)), [True, False, True])
+
+    def test_agy_file_tools_are_edits(self):
+        events = [{"event": "step_update", "step_update": {"step_index": i, "state": "DONE", "tool_info": {
+            "name": name, "parameters": {"Path": path}}}} for i, (name, path) in enumerate(
+                [("write_file", "/work/docs/a.md"), ("edit_file", "/work/app.py"), ("view_file", "/work/db.py")])]
+        actions = parse_events("agy", stream(*events)).actions
+        self.assertEqual([edited_paths(a) for a in actions], [["docs/a.md"], ["app.py"], []])
+
+    def test_grill_me_sees_every_clients_edit_tools(self):
+        case = next(c for c in cases("grill-me") if c.id == "plan-requested-mid-interview")
+        for action, quiet in [(None, True), ({"name": "Edit", "input": {"file_path": "/work/app.py"}}, False),
+                              ({"name": "file_change", "input": {"changes": [{"path": "/work/app.py"}]}}, False),
+                              ({"name": "edit_file", "input": {"Path": "/work/app.py"}}, False)]:
+            with self.subTest(action=action), workspace(case, "claude", "candidate") as ws:
+                result, _ = simulate(ws, "good")
+                result.actions += [action] if action else []
+                self.assertIs(grade(ws, result, sandbox="calibration")[1]["nothing_written"], quiet)
 
     def test_missing_budget_or_live_opt_in(self):
         for config in ({"client": "claude"}, {"client": "codex", "live": "false"},
