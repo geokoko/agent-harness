@@ -172,7 +172,13 @@ runs (pairing native client modes with the user-invoked
 - **Codex:** `codex --sandbox workspace-write -c model_reasoning_effort='"high"'`
   with `$unattended` in the launch prompt.
 - **Claude Code:** `claude --permission-mode acceptEdits --effort high` with
-  `/unattended` in the launch prompt and `sandbox.enabled: true`.
+  `/unattended` in the launch prompt and `sandbox.enabled: true`. When
+  `attribution.commit` is empty in the user settings, also pass
+  `--settings '{"attribution":{"commit":"Co-Authored-By: <model name> <noreply@anthropic.com>"}}'`
+  for that session only. Without it, a background session resumed on another
+  model was told by the client to add no attribution line, and its commits
+  lacked the trailer the contract asks for; resumed with it, they carried it.
+  Seen on one run; fresh sessions added the trailer either way.
 
 ### Advisory `Stop` hook examples (unapplied)
 
