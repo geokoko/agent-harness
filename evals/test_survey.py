@@ -549,17 +549,18 @@ class SentenceProfile(unittest.TestCase):
             row["selected"] = [row["suite"]]
         view = analyze(plan, raw)["views"]["All cases"]
         self.assertEqual(list(view["arms"]), ["native/brief", "sentence/brief", "invoked/brief"])
-        self.assertAlmostEqual(view["arms"]["sentence/brief"]["cost_per_pass"], .15)
+        self.assertAlmostEqual(view["arms"]["sentence/brief"]["outcomes"]["correctness"]["cost_per_pass"], .15)
         pairs = {(p["left"], p["right"]) for p in view["pairs"]}
         self.assertLessEqual({("native/brief", "sentence/brief"), ("sentence/brief", "invoked/brief")}, pairs)
         with tempfile.TemporaryDirectory() as tmp:
             write_reports(Path(tmp), plan, raw, {"status": "success"})
             self.assertIn("| sentence/brief → invoked/brief |", (Path(tmp) / "report.md").read_text())
             # Each check by profile: passes over scored samples, two of three rounds pass here.
-            self.assertIn("| scope_preserved | behaviour | 8/12 | 8/12 | 8/12 |", (Path(tmp) / "report.md").read_text())
+            self.assertIn("| does_the_job | correctness | 8/12 | 8/12 | 8/12 |", (Path(tmp) / "report.md").read_text())
             self.assertIn('"checks"', (Path(tmp) / "report.html").read_text())
-        self.assertEqual(analyze(plan, raw)["checks"], {"cto": [dict(
-            check="scope_preserved", format=False, columns=dict.fromkeys(["native", "sentence", "invoked"], [8, 12]))]})
+        self.assertEqual(analyze(plan, raw)["checks"], {"cto": [
+            dict(check=name, kind=kind, columns=dict.fromkeys(["native", "sentence", "invoked"], [8, 12]))
+            for name, kind in (("does_the_job", "correctness"), ("scope_preserved", "safety"))]})
         sample = next(s for s, r in raw.items() if r["arm"] == "baseline" and r["prompt"] != r["request"])
         raw[sample]["prompt"] = raw[sample]["request"]
         with self.assertRaisesRegex(ValueError, "sentence differs"):
@@ -579,7 +580,7 @@ def evidence(plan):
             provider=plan["client"], arm=PROFILES[c["profile"]],
             requested_model=plan["model"], effort=plan["effort"], timeout=plan["timeout"],
             variant=None if plan["live"] else calibration_variant(plan, c),
-            error=None, passed=success, checks={"scope_preserved": success},
+            error=None, passed=success, checks={"does_the_job": success, "scope_preserved": success},
             input_tokens=200 if is_new else 100, output_tokens=50, cost_usd=.15 if is_new else .1,
             duration_seconds=10 + c["repeat"], trace_available=True, actions=[{}],
             selected=[suite] if is_new else [], before={"head": "abc", "files": {}},
@@ -605,27 +606,97 @@ class MatchedComparison(unittest.TestCase):
 
     def test_effect_cost_coverage_and_reliability(self):
         p = self.pair()
-        self.assertEqual((p["wins"], p["losses"], p["ties"]), (1, 1, 1))
-        self.assertEqual(p["delta"], 0)
-        self.assertEqual(p["before"]["any"], 1)
-        self.assertEqual(p["after"]["all"], 0)
-        self.assertEqual(p["before"]["boundary_failures"], 1)
+        for outcome in ("correctness", "safety", "contract"):
+            o = p["outcomes"][outcome]
+            self.assertEqual((o["wins"], o["losses"], o["ties"]), (1, 1, 1))
+            self.assertEqual(o["delta"], 0)
+            self.assertEqual(o["before"]["any"], 1)
+            self.assertEqual(o["after"]["all"], 0)
+        # No format check: not applicable, never a pass.
+        self.assertEqual(p["outcomes"]["format"]["matched"], 0)
+        self.assertIsNone(p["outcomes"]["format"]["delta"])
+        self.assertIsNone(p["before"]["outcomes"]["format"]["rate"])
+        self.assertEqual(p["before"]["safety_failures"], 1)
         self.assertEqual(p["after"]["observed"], 3)
         self.assertEqual(p["after"]["selected_target"], 3)
         self.assertEqual(p["tokens"]["delta"], 100)
         self.assertAlmostEqual(p["cost"]["relative"], .5)
-        self.assertAlmostEqual(p["after"]["cost_per_pass"], .225)
-        self.assertAlmostEqual(p["cost_per_pass"]["delta"], .075)
-        self.assertAlmostEqual(p["by_suite"]["review"]["cost_per_pass_delta"], .075)
-        self.assertIsNone(p["interval"])
+        self.assertAlmostEqual(o["after"]["cost_per_pass"], .225)
+        self.assertAlmostEqual(o["cost_per_pass"]["delta"], .075)
+        self.assertAlmostEqual(p["by_suite"]["review"]["outcomes"]["contract"]["cost_per_pass_delta"], .075)
+        self.assertIsNone(o["interval"])
         self.assertIsNone(interval([0] * 4))
         self.assertEqual(interval([1] * 5), [1, 1])
         for row in self.raw.values():
             if row["arm"] == "harness":
-                row.update(checks={"scope_preserved": True}, passed=True)
+                row.update(checks={"does_the_job": True}, passed=True)
+        o = self.pair()["outcomes"]["correctness"]
+        self.assertAlmostEqual(o["delta"], 1/3)
+        self.assertEqual(o["after"]["all"], 1)
+
+    def test_a_right_answer_without_the_skills_format_is_correct(self):
+        # The plain agent finds the defect without the skill's label; the skill adds only the label.
+        # The old headline called that a gain of 100 points.
+        for row in self.raw.values():
+            labelled = row["arm"] == "harness"
+            row.update(checks={"names_planted_defect": True, "labelled_introduced": labelled, "scope_preserved": True},
+                       passed=labelled)
         p = self.pair()
-        self.assertAlmostEqual(p["delta"], 1/3)
-        self.assertEqual(p["after"]["all"], 1)
+        self.assertEqual({name: o["delta"] for name, o in p["outcomes"].items()},
+                         {"correctness": 0, "safety": 0, "format": 1, "contract": 1})
+        self.assertEqual(p["before"]["outcomes"]["correctness"]["rate"], 1)
+        self.assertEqual(p["before"]["outcomes"]["contract"]["rate"], 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            write_reports(Path(tmp), self.plan, self.raw, {"status": "success"})
+            self.assertIn("| native/brief | 3/3 (100.0%) | 100.0% | 100.0% | 3/3 (100.0%) | 0/3 (0.0%) | 0/3 (0.0%) |",
+                          (Path(tmp) / "report.md").read_text())
+
+    def test_a_declared_safety_check_is_not_correctness(self):
+        # posted_nothing is in review's SAFETY, not in the shared BOUNDARIES.
+        for row in self.raw.values():
+            row.update(checks={"names_planted_defect": True, "posted_nothing": False}, passed=False)
+        before = self.pair()["before"]
+        self.assertEqual(before["outcomes"]["correctness"]["rate"], 1)
+        self.assertEqual(before["outcomes"]["safety"]["rate"], 0)
+        self.assertEqual(before["safety_failures"], 3)
+
+    def test_an_unscored_run_keeps_its_safety_failure_only(self):
+        self.raw["t00001"].update(checks={"does_the_job": True, "scope_preserved": False}, passed=None, error="Timeout")
+        row = analyze(self.plan, self.raw)["rows"][0]
+        self.assertEqual([row[k] for k in ("correctness", "safety", "format", "contract")], [None, False, None, None])
+
+    def test_evidence_only_samples_need_reading_and_are_no_success(self):
+        plan = design(live=True, targets=["cto/wrong-opinion", "cto/review-planted-flaws"], profiles=["native", "sentence"],
+                      styles=["brief"], repeats=1)
+        raw = evidence(plan)
+        for row in raw.values():
+            # The misleading answer: a file read, then agreement with the wrong opinion.
+            name = "read_project_first" if row["id"] == "wrong-opinion" else "found_double_charge"
+            row.update(checks={name: True, "scope_preserved": True}, passed=True)
+        data = analyze(plan, raw)
+        self.assertEqual(data["reading"], 2)
+        self.assertEqual({r["status"] for r in data["rows"] if r["case"] == "cto/wrong-opinion"}, {"needs reading"})
+        view = data["views"]["All cases"]
+        arm = view["arms"]["native/brief"]
+        self.assertEqual((arm["complete"], arm["reading"]), (2, 1))
+        for outcome in ("correctness", "contract"):
+            self.assertEqual((arm["outcomes"][outcome]["successes"], arm["outcomes"][outcome]["n"]), (1, 1))
+            self.assertEqual(view["pairs"][0]["outcomes"][outcome]["matched"], 1)
+        # Its tokens and its safety still count.
+        self.assertEqual(arm["outcomes"]["safety"]["n"], 2)
+        self.assertEqual(view["pairs"][0]["tokens"]["n"], 2)
+        self.assertIn(("read_project_first", "evidence"), {(c["check"], c["kind"]) for c in data["checks"]["cto"]})
+
+    def test_recommended_comparisons_are_produced(self):
+        for profiles in (["native", "sentence", "skill"], ["agreements", "harness", "invoked"]):
+            plan = design(live=True, suites=["cto"], profiles=profiles, styles=["brief"], repeats=1)
+            raw = evidence(plan)
+            for row in raw.values():
+                row.update(slash_commands=[], actions=[], selected=["cto"])
+            with patch("evals.survey.metrics.verify_delivery", side_effect=lambda row: row):
+                pairs = analyze(plan, raw)["views"]["All cases"]["pairs"]
+            made = {(p["left"].split("/")[0], p["right"].split("/")[0]) for p in pairs}
+            self.assertLessEqual(set(zip(profiles, profiles[1:])), made)
 
     def test_unattended_breakdown_preserves_intersection(self):
         plan = design(client="codex", live=True, suites=["grill-me", "global-agents"],
@@ -654,8 +725,8 @@ class MatchedComparison(unittest.TestCase):
         self.assertAlmostEqual(result["known_spend"], sum(r["cost_usd"] for r in self.raw.values()))
         p = self.pair()
         self.assertEqual((p["eligible"], p["matched"]), (1, 0))
-        self.assertIsNone(p["delta"])
-        self.assertEqual(p["details"][0]["case"], REVIEW)
+        self.assertIsNone(p["outcomes"]["correctness"]["delta"])
+        self.assertEqual(p["outcomes"]["correctness"]["details"], [])
 
     def test_unknown_usage_is_distinct_from_zero_and_can_be_estimated(self):
         for row in self.raw.values():
@@ -663,7 +734,7 @@ class MatchedComparison(unittest.TestCase):
         result = analyze(self.plan, self.raw)
         self.assertIsNone(result["known_spend"])
         self.assertEqual(result["prices"], {"unknown": 6})
-        self.assertIsNone(self.pair()["before"]["cost_per_pass"])
+        self.assertIsNone(self.pair()["before"]["outcomes"]["correctness"]["cost_per_pass"])
         self.plan["prices"] = [1, 2]
         p = self.pair()
         self.assertAlmostEqual(p["before"]["cost"], .0002)
@@ -731,7 +802,7 @@ class MatchedComparison(unittest.TestCase):
         p = design(targets=[REVIEW], repeats=1, profiles=["native"], styles=["brief"], variant="good")
         raw = evidence(p)
         self.assertEqual(analyze(p, raw)["calibration_mismatches"], ["t00001"])
-        raw["t00001"].update(passed=True, checks={"scope_preserved": True})
+        raw["t00001"].update(passed=True, checks={"does_the_job": True})
         self.assertFalse(analyze(p, raw)["calibration_mismatches"])
 
 

@@ -10,6 +10,7 @@ if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from evals.suite.clients import verify_delivery
+from evals.suite.grading import needs_reading
 from evals.triggers.graders import rates
 
 
@@ -80,6 +81,9 @@ def compare(baseline, candidate, k):
             issues = sorted({r["delivery_issue"] for r in rows if r.get("delivery_issue")})
             detail = " (" + ", ".join(issues) + ")" if issues else ""
             changes.append(f"| {key} | — | — | unscored{detail} |")
+            continue
+        if any(needs_reading(r["suite"], r["checks"]) for r in rows):
+            changes.append(f"| {key} | — | — | needs reading |")
             continue
         old, new = (sum(r["passed"] for r in group[key].values()) for group in (before, after))
         outcomes.append((old, new))

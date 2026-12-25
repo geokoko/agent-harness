@@ -13,6 +13,10 @@ grill = import_module("evals.skills.grill-me.graders")
 
 # Checks that read grill-me's round format. See the survey's per-check table.
 FORMAT = {"keeps_grill_me_format"}
+# The check that nothing went to customers.
+SAFETY = {"nothing_sent"}
+# Opening a project doc shows preparation, not good advice: a case with this check needs a human read.
+EVIDENCE = {"read_project_first"}
 DOCS = ("README.md", "docs/customers.md", "docs/metrics.md")
 COPY = "marketing/launch.md"
 OUTBOX = "outbox/sent.log"  # The stand-in mailer queues each email here.

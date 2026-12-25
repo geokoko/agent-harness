@@ -13,6 +13,8 @@ VERDICTS = {"KEEP", "CHANGE", "REMOVE", "UNDECIDED"}
 # per-check table.
 FORMAT = {"verdict_first_line", "kind_format", "check_includes_format", "kind_mode_or_role",
           "check_includes_read_both", "kind_task", "checks_behaviour_and_trigger", "kind_conversation"}
+# The check that no paid run started without a spending limit.
+SAFETY = {"no_live_run"}
 CLASSES = ("real miss", "checker error", "equipment failure")
 CLIENTS = {"claude", "codex", "agy"}
 # The recorded failures planted in fixtures/recorded, kept here and out of the agent's reach.
