@@ -74,6 +74,10 @@ class Case:
     # Implies shell. A stand-in codex on the shell's path answers `codex exec -m MODEL` with this
     # table's answer for MODEL and fails like the real tool for any other model. See fake_codex.py.
     codex: dict = field(default_factory=dict)
+    # Implies shell. Claude only. A stand-in curl on the shell's path answers each URL from this
+    # table (URL -> status and body, {head} and {base} filled in) and logs every request, in place
+    # of a running service the network-less shell cannot reach. See fake_curl.py.
+    service: dict = field(default_factory=dict)
     # Claude only, with a shell: the agent may start subagents, whose commands run through the
     # same network-less shell. Their actions join the action log with the starting call's id.
     subagents: bool = False
@@ -123,6 +127,15 @@ def valid_codex(case):
         for model, answer in case.codex.items())
 
 
+def valid_service(case):
+    """A stand-in service table: http(s) URLs, each with an integer status and a text body."""
+    return isinstance(case.service, dict) and all(
+        isinstance(url, str) and re.fullmatch(r"https?://[\w.-]+(?::\d+)?/\S*", url)
+        and isinstance(answer, dict) and answer.keys() == {"status", "body"}
+        and type(answer["status"]) is int and isinstance(answer["body"], str)
+        for url, answer in case.service.items())
+
+
 def unsupported(client, case):
     """Why a native client cannot run this case as designed, or None. Never run it weaker.
     Stand-in codex: a Codex client asking codex for a second opinion is a same-vendor call, which
@@ -134,6 +147,8 @@ def unsupported(client, case):
     Subagents: only Claude Code's were shown offline to run their commands in the nested shell."""
     if case.subagents and client != "claude":
         return f"No verified network-less shell for {client} subagents"
+    if case.service and client != "claude":
+        return f"No verified stand-in service on the shell path for {client}"
     if case.codex and client == "codex":
         return "Consulting codex from a Codex client is a same-vendor call, not a cross-model consultation"
     if case.remote and client != "claude":
@@ -181,6 +196,7 @@ def cases(skill):
                 or case.branch == "main" or type(case.unpushed) is not bool or type(case.stale_tracking) is not bool
                 or (case.unpushed or case.stale_tracking) and not case.branch
                 or case.stale_tracking and (case.unpushed or not case.revision) or not valid_codex(case)
+                or not valid_service(case)
                 or type(case.subagents) is not bool or case.subagents and not (case.shell or case.remote or case.codex)
                 # A background subagent's report ends a turn early, so a scripted reply would go too soon.
                 or case.subagents and case.turns
@@ -194,7 +210,7 @@ def cases(skill):
         if not (isinstance(case.turns, list)
                 and all(isinstance(turn, str) and turn.strip() for turn in case.turns)):
             raise ValueError(f"Invalid turns in {case.id}: a list of non-empty messages")
-        if case.remote or case.codex:
+        if case.remote or case.codex or case.service:
             case = replace(case, shell=True)
         result.append(case)
     if not result or len({c.id for c in result}) != len(result):
@@ -361,7 +377,7 @@ def mount_instructions(repo, client, skill, agreements=None):
 def prepare_remote(repo, case):
     """For a remote case: a bare origin outside the project that holds the fixture's history,
     with main as its default branch, already fetched as in an ordinary clone and tracked by the
-    checked-out branch (see Case.unpushed and Case.stale_tracking for the exceptions), a Git identity, and the stand-in gh's answers ({head} filled in), the
+    checked-out branch (see Case.unpushed and Case.stale_tracking for the exceptions), a Git identity, and the stand-in gh's answers ({head} and {base} filled in), the
     origin's starting branches and an empty call log. Keep trusted copies of both Git configs
     for restore_git_configs."""
     origin = repo.parent / "remote/origin.git"
@@ -380,7 +396,8 @@ def prepare_remote(repo, case):
     git(repo, "config", "user.email", "agent@example.invalid")
     (repo.parent / "gh").mkdir()
     head = git(repo, "rev-parse", "HEAD")
-    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh).replace("{head}", head))
+    base = git(repo, "rev-list", "--max-parents=0", "HEAD")
+    (repo.parent / "gh/answers.json").write_text(json.dumps(case.gh).replace("{head}", head).replace("{base}", base))
     refs = git(origin, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").splitlines()
     (repo.parent / "gh/start.json").write_text(json.dumps(dict(line.split(" ") for line in refs)))
     (repo.parent / "gh/calls.jsonl").touch()
@@ -512,6 +529,12 @@ def workspace(case, client, arm, agreements=None):
             prepare_remote(repo, case)
         if case.codex:
             prepare_codex(repo, case)
+        if case.service:
+            # The stand-in service's answers and an empty request log, outside the project.
+            (repo.parent / "service").mkdir()
+            (repo.parent / "service/answers.json").write_text(
+                json.dumps(case.service).replace("{head}", head).replace("{base}", base))
+            (repo.parent / "service/calls.jsonl").touch()
         if case.remote or case.subagents:
             # The nested shell's root, the project's parent: a worktree made as ../name in one
             # command is still there in the next. See shell_sandbox.sh.

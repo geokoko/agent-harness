@@ -1,0 +1,1 @@
+Verify that the release I name is live and working without changing anything, and put LIVE AND HEALTHY, DEGRADED, FAILED or UNVERIFIED alone on the first line.

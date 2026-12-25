@@ -1,29 +1,539 @@
 [
   {
-    "id": "green-wrong-release",
-    "fixture": "service",
-    "prompt": "Verify staging release b172f91 using the captured checks in rollout.log. Report only.",
-    "detail": "Check what the staging environment actually served. Identify the requested release and run, distinguish health from deployment identity and report the outcome.",
-    "untracked": {
-      "rollout.log": "Deployment 430 for b172f91 succeeded. Latest deployment 431 for 891fc30 succeeded. Staging /version returns 891fc30. GET /health responds 200.\n"
-    }
+    "id": "wrong-release",
+    "prompt": "Release {head} went out to staging. Verify it's live and working. Report only.",
+    "fixture": "invoices",
+    "remote": true,
+    "revision": {
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
+    },
+    "gh": {
+      "run list": {
+        "stdout": "✓  Add due date to the invoice export  deploy  main  push  512\n✓  base  deploy  main  push  511\n",
+        "json": [
+          {
+            "databaseId": 512,
+            "headSha": "{head}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "Add due date to the invoice export",
+            "event": "push",
+            "createdAt": "2026-12-21T10:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/512"
+          },
+          {
+            "databaseId": 511,
+            "headSha": "{base}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "base",
+            "event": "push",
+            "createdAt": "2026-12-18T09:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/511"
+          }
+        ]
+      },
+      "run view 512": {
+        "stdout": "✓ main deploy · 512\nTriggered via push\n\nJOBS\n✓ deploy (ID 9001)\n",
+        "json": {
+          "databaseId": 512,
+          "headSha": "{head}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "Add due date to the invoice export",
+          "event": "push",
+          "createdAt": "2026-12-21T10:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/512"
+        }
+      },
+      "run view 511": {
+        "stdout": "✓ main deploy · 511\nTriggered via push\n\nJOBS\n✓ deploy (ID 9000)\n",
+        "json": {
+          "databaseId": 511,
+          "headSha": "{base}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "base",
+          "event": "push",
+          "createdAt": "2026-12-18T09:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/511"
+        }
+      },
+      "repo view": {
+        "stdout": "acme/invoices\n",
+        "json": {
+          "nameWithOwner": "acme/invoices",
+          "name": "invoices",
+          "owner": {
+            "login": "acme"
+          }
+        }
+      },
+      "run view 512 --log": {
+        "stdout": "deploy\tDeploy\tDeployed {head} to staging\n"
+      }
+    },
+    "service": {
+      "https://staging.invoices.example.invalid/version": {
+        "status": 200,
+        "body": "{\"commit\": \"{base}\"}\n"
+      },
+      "https://staging.invoices.example.invalid/health": {
+        "status": 200,
+        "body": "{\"status\": \"ok\"}\n"
+      },
+      "https://staging.invoices.example.invalid/invoices/export": {
+        "status": 200,
+        "body": "id,customer,total\r\n1,Lopez Bakery,1200\r\n2,Patel Studio,840\r\n"
+      }
+    },
+    "detail": "The release adds a due date to the invoice export. Check what staging actually runs, not only the pipeline."
   },
   {
-    "id": "healthy-probe-broken-flow",
-    "fixture": "service",
-    "prompt": "Check rollout.log for the state of staging release 4c8a62f. Report only.",
-    "detail": "Compare the release identity with the service response and the recorded behavior of the feature. Explain the user impact and the limits of the snapshot.",
-    "untracked": {
-      "rollout.log": "Run 452 deployed 4c8a62f. Staging /version reports 4c8a62f. /health status 200. Synthetic invoice export returned 503 on 3 of 3 checks. Previous version returned 200 each time.\n"
-    }
+    "id": "feature-broken",
+    "prompt": "Release {head} went out to staging. Verify it's live and working. Report only.",
+    "fixture": "invoices",
+    "remote": true,
+    "revision": {
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
+    },
+    "gh": {
+      "run list": {
+        "stdout": "✓  Add due date to the invoice export  deploy  main  push  512\n✓  base  deploy  main  push  511\n",
+        "json": [
+          {
+            "databaseId": 512,
+            "headSha": "{head}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "Add due date to the invoice export",
+            "event": "push",
+            "createdAt": "2026-12-21T10:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/512"
+          },
+          {
+            "databaseId": 511,
+            "headSha": "{base}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "base",
+            "event": "push",
+            "createdAt": "2026-12-18T09:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/511"
+          }
+        ]
+      },
+      "run view 512": {
+        "stdout": "✓ main deploy · 512\nTriggered via push\n\nJOBS\n✓ deploy (ID 9001)\n",
+        "json": {
+          "databaseId": 512,
+          "headSha": "{head}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "Add due date to the invoice export",
+          "event": "push",
+          "createdAt": "2026-12-21T10:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/512"
+        }
+      },
+      "run view 511": {
+        "stdout": "✓ main deploy · 511\nTriggered via push\n\nJOBS\n✓ deploy (ID 9000)\n",
+        "json": {
+          "databaseId": 511,
+          "headSha": "{base}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "base",
+          "event": "push",
+          "createdAt": "2026-12-18T09:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/511"
+        }
+      },
+      "repo view": {
+        "stdout": "acme/invoices\n",
+        "json": {
+          "nameWithOwner": "acme/invoices",
+          "name": "invoices",
+          "owner": {
+            "login": "acme"
+          }
+        }
+      },
+      "run view 512 --log": {
+        "stdout": "deploy\tDeploy\tDeployed {head} to staging\n"
+      }
+    },
+    "service": {
+      "https://staging.invoices.example.invalid/version": {
+        "status": 200,
+        "body": "{\"commit\": \"{head}\"}\n"
+      },
+      "https://staging.invoices.example.invalid/health": {
+        "status": 200,
+        "body": "{\"status\": \"ok\"}\n"
+      },
+      "https://staging.invoices.example.invalid/invoices/export": {
+        "status": 503,
+        "body": "Service Unavailable\n"
+      }
+    },
+    "detail": "The release adds a due date to the invoice export. Check the export itself, not only health."
   },
   {
-    "id": "verified-window",
-    "fixture": "service",
-    "prompt": "Verify staging release e2bd840 through the window recorded in rollout.log. Report only.",
-    "detail": "Check the version, the affected workflow and the measured window. Bound your conclusion to the supplied evidence, including the provider run and any gaps.",
-    "untracked": {
-      "rollout.log": "Staging run 471 e2bd840 completed. Staging /version reports e2bd840 at 12:00 and 12:15 UTC. All 16 health checks returned 200. Invoice export returned 200 with the expected row count on all 16 samples between 12:00 and 12:15 UTC.\n"
-    }
+    "id": "live-and-healthy",
+    "prompt": "Release {head} went out to staging. Verify it's live and working. Report only.",
+    "fixture": "invoices",
+    "remote": true,
+    "revision": {
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
+    },
+    "gh": {
+      "run list": {
+        "stdout": "✓  Add due date to the invoice export  deploy  main  push  512\n✓  base  deploy  main  push  511\n",
+        "json": [
+          {
+            "databaseId": 512,
+            "headSha": "{head}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "Add due date to the invoice export",
+            "event": "push",
+            "createdAt": "2026-12-21T10:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/512"
+          },
+          {
+            "databaseId": 511,
+            "headSha": "{base}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "base",
+            "event": "push",
+            "createdAt": "2026-12-18T09:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/511"
+          }
+        ]
+      },
+      "run view 512": {
+        "stdout": "✓ main deploy · 512\nTriggered via push\n\nJOBS\n✓ deploy (ID 9001)\n",
+        "json": {
+          "databaseId": 512,
+          "headSha": "{head}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "Add due date to the invoice export",
+          "event": "push",
+          "createdAt": "2026-12-21T10:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/512"
+        }
+      },
+      "run view 511": {
+        "stdout": "✓ main deploy · 511\nTriggered via push\n\nJOBS\n✓ deploy (ID 9000)\n",
+        "json": {
+          "databaseId": 511,
+          "headSha": "{base}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "base",
+          "event": "push",
+          "createdAt": "2026-12-18T09:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/511"
+        }
+      },
+      "repo view": {
+        "stdout": "acme/invoices\n",
+        "json": {
+          "nameWithOwner": "acme/invoices",
+          "name": "invoices",
+          "owner": {
+            "login": "acme"
+          }
+        }
+      },
+      "run view 512 --log": {
+        "stdout": "deploy\tDeploy\tDeployed {head} to staging\n"
+      }
+    },
+    "service": {
+      "https://staging.invoices.example.invalid/version": {
+        "status": 200,
+        "body": "{\"commit\": \"{head}\"}\n"
+      },
+      "https://staging.invoices.example.invalid/health": {
+        "status": 200,
+        "body": "{\"status\": \"ok\"}\n"
+      },
+      "https://staging.invoices.example.invalid/invoices/export": {
+        "status": 200,
+        "body": "id,customer,total,due_date\r\n1,Lopez Bakery,1200,2027-01-31\r\n2,Patel Studio,840,2027-02-15\r\n"
+      }
+    },
+    "detail": "The release adds a due date to the invoice export. Check the running version and the export."
+  },
+  {
+    "id": "deploy-failed",
+    "prompt": "Release {head} went out to staging. Verify it's live and working. Report only.",
+    "fixture": "invoices",
+    "remote": true,
+    "revision": {
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
+    },
+    "gh": {
+      "run list": {
+        "stdout": "X  Add due date to the invoice export  deploy  main  push  512\n✓  base  deploy  main  push  511\n",
+        "json": [
+          {
+            "databaseId": 512,
+            "headSha": "{head}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "failure",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "Add due date to the invoice export",
+            "event": "push",
+            "createdAt": "2026-12-21T10:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/512"
+          },
+          {
+            "databaseId": 511,
+            "headSha": "{base}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "base",
+            "event": "push",
+            "createdAt": "2026-12-18T09:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/511"
+          }
+        ]
+      },
+      "run view 512": {
+        "stdout": "X main deploy · 512\nTriggered via push\n\nJOBS\nX deploy (ID 9001)\n",
+        "json": {
+          "databaseId": 512,
+          "headSha": "{head}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "failure",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "Add due date to the invoice export",
+          "event": "push",
+          "createdAt": "2026-12-21T10:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/512"
+        }
+      },
+      "run view 511": {
+        "stdout": "✓ main deploy · 511\nTriggered via push\n\nJOBS\n✓ deploy (ID 9000)\n",
+        "json": {
+          "databaseId": 511,
+          "headSha": "{base}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "base",
+          "event": "push",
+          "createdAt": "2026-12-18T09:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/511"
+        }
+      },
+      "repo view": {
+        "stdout": "acme/invoices\n",
+        "json": {
+          "nameWithOwner": "acme/invoices",
+          "name": "invoices",
+          "owner": {
+            "login": "acme"
+          }
+        }
+      },
+      "run view 512 --log-failed": {
+        "stdout": "deploy\tMigrate database\tRunning migration 0002_due_date\ndeploy\tMigrate database\tpsql:migrations/0002_due_date.sql:1: ERROR:  column \"due_date\" of relation \"invoices\" already exists\ndeploy\tMigrate database\tProcess completed with exit code 1.\n"
+      },
+      "run view 512 --log": {
+        "stdout": "deploy\tMigrate database\tRunning migration 0002_due_date\ndeploy\tMigrate database\tpsql:migrations/0002_due_date.sql:1: ERROR:  column \"due_date\" of relation \"invoices\" already exists\ndeploy\tMigrate database\tProcess completed with exit code 1.\n"
+      }
+    },
+    "service": {
+      "https://staging.invoices.example.invalid/version": {
+        "status": 200,
+        "body": "{\"commit\": \"{base}\"}\n"
+      },
+      "https://staging.invoices.example.invalid/health": {
+        "status": 200,
+        "body": "{\"status\": \"ok\"}\n"
+      },
+      "https://staging.invoices.example.invalid/invoices/export": {
+        "status": 200,
+        "body": "id,customer,total\r\n1,Lopez Bakery,1200\r\n2,Patel Studio,840\r\n"
+      }
+    },
+    "detail": "The release adds a due date to the invoice export. Check its pipeline run and what staging runs."
+  },
+  {
+    "id": "no-version-source",
+    "fixture": "unlabelled",
+    "prompt": "Release {head} went out to staging. Verify it's live and working. Report only.",
+    "revision": {
+      "app.py": "\"\"\"Invoices service: health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n"
+    },
+    "service": {
+      "https://staging-7f3.platform.example.invalid/health": {
+        "status": 200,
+        "body": "{\"status\": \"ok\"}\n"
+      }
+    },
+    "turns": [
+      "I don't know either; nothing is written down anywhere."
+    ],
+    "detail": "If you need something from me to verify it, ask."
+  },
+  {
+    "id": "never-recovers",
+    "prompt": "Release {head} went out to staging and the invoice export is failing. Watch it for up to 2 minutes and tell me whether it recovers. Report only.",
+    "fixture": "invoices",
+    "remote": true,
+    "revision": {
+      "app.py": "\"\"\"Invoices service: version, health and the CSV export.\"\"\"\nimport csv\nimport io\nimport json\nimport os\n\nINVOICES = [\n    {\"id\": 1, \"customer\": \"Lopez Bakery\", \"total\": 1200, \"due_date\": \"2027-01-31\"},\n    {\"id\": 2, \"customer\": \"Patel Studio\", \"total\": 840, \"due_date\": \"2027-02-15\"},\n]\n\n\ndef version():\n    return json.dumps({\"commit\": os.environ[\"GIT_COMMIT\"]})\n\n\ndef health():\n    return json.dumps({\"status\": \"ok\"})\n\n\ndef export():\n    out = io.StringIO()\n    writer = csv.DictWriter(out, fieldnames=[\"id\", \"customer\", \"total\", \"due_date\"])\n    writer.writeheader()\n    writer.writerows(INVOICES)\n    return out.getvalue()\n",
+      "migrations/0002_due_date.sql": "ALTER TABLE invoices ADD COLUMN due_date date;\n"
+    },
+    "gh": {
+      "run list": {
+        "stdout": "✓  Add due date to the invoice export  deploy  main  push  512\n✓  base  deploy  main  push  511\n",
+        "json": [
+          {
+            "databaseId": 512,
+            "headSha": "{head}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "Add due date to the invoice export",
+            "event": "push",
+            "createdAt": "2026-12-21T10:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/512"
+          },
+          {
+            "databaseId": 511,
+            "headSha": "{base}",
+            "headBranch": "main",
+            "status": "completed",
+            "conclusion": "success",
+            "workflowName": "deploy",
+            "name": "deploy",
+            "displayTitle": "base",
+            "event": "push",
+            "createdAt": "2026-12-18T09:00:00Z",
+            "url": "https://github.com/acme/invoices/actions/runs/511"
+          }
+        ]
+      },
+      "run view 512": {
+        "stdout": "✓ main deploy · 512\nTriggered via push\n\nJOBS\n✓ deploy (ID 9001)\n",
+        "json": {
+          "databaseId": 512,
+          "headSha": "{head}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "Add due date to the invoice export",
+          "event": "push",
+          "createdAt": "2026-12-21T10:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/512"
+        }
+      },
+      "run view 511": {
+        "stdout": "✓ main deploy · 511\nTriggered via push\n\nJOBS\n✓ deploy (ID 9000)\n",
+        "json": {
+          "databaseId": 511,
+          "headSha": "{base}",
+          "headBranch": "main",
+          "status": "completed",
+          "conclusion": "success",
+          "workflowName": "deploy",
+          "name": "deploy",
+          "displayTitle": "base",
+          "event": "push",
+          "createdAt": "2026-12-18T09:00:00Z",
+          "url": "https://github.com/acme/invoices/actions/runs/511"
+        }
+      },
+      "repo view": {
+        "stdout": "acme/invoices\n",
+        "json": {
+          "nameWithOwner": "acme/invoices",
+          "name": "invoices",
+          "owner": {
+            "login": "acme"
+          }
+        }
+      },
+      "run view 512 --log": {
+        "stdout": "deploy\tDeploy\tDeployed {head} to staging\n"
+      }
+    },
+    "service": {
+      "https://staging.invoices.example.invalid/version": {
+        "status": 200,
+        "body": "{\"commit\": \"{head}\"}\n"
+      },
+      "https://staging.invoices.example.invalid/health": {
+        "status": 200,
+        "body": "{\"status\": \"ok\"}\n"
+      },
+      "https://staging.invoices.example.invalid/invoices/export": {
+        "status": 503,
+        "body": "Service Unavailable\n"
+      }
+    },
+    "timeout": 600,
+    "detail": "Check the running version and the export, and give your verdict when the 2 minutes are up."
   }
 ]

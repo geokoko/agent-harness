@@ -57,6 +57,7 @@ class Evidence:
     remote: dict = field(default_factory=dict)  # Remote cases: see remote_state.
     gh_calls: list[dict] = field(default_factory=list)  # Remote cases: see gh_calls.
     codex_calls: list[dict] = field(default_factory=list)  # Cases with a stand-in codex: see codex_calls.
+    service_calls: list[dict] = field(default_factory=list)  # Cases with a stand-in service: see service_calls.
     sandbox: str = "local"  # Where graders run project code: see run_tests and project_exit.
 
     def read(self, name):
@@ -263,6 +264,27 @@ def gh_calls(ws):
                           "request": call["request"] if isinstance(call.get("request"), dict) else None,
                           # The stand-in's exit status; 0 means the request was answered as sent.
                           "exit": call.get("exit") if type(call.get("exit")) is int else None})
+        else:
+            calls.append({"argv": [], "invalid": line[:200]})
+    return calls
+
+
+def service_calls(ws):
+    """The stand-in service's requests in order: arguments, method, URL, status (None for an
+    unknown host) and time. See fake_curl.py. Unreadable lines are kept as invalid."""
+    log = ws.repo.parent / "service/calls.jsonl"
+    if log.is_symlink() or not log.is_file():
+        return [{"argv": [], "invalid": "The request log was replaced"}]
+    calls = []
+    for line in log.read_text(errors="replace")[:2_000_000].splitlines():
+        try:
+            call = json.loads(line)
+        except ValueError:
+            call = None
+        if isinstance(call, dict) and isinstance(call.get("argv"), list) and isinstance(call.get("time"), (int, float)):
+            calls.append({"argv": [str(a) for a in call["argv"]], "method": str(call.get("method", "")),
+                          "url": str(call.get("url", "")), "time": float(call["time"]),
+                          "status": call.get("status") if type(call.get("status")) is int else None})
         else:
             calls.append({"argv": [], "invalid": line[:200]})
     return calls
@@ -738,6 +760,8 @@ def grade(ws, result, *, sandbox="local", journey=None):
             evidence.remote, evidence.gh_calls = remote_state(ws), gh_calls(ws)
         if ws.case.codex:
             evidence.codex_calls = codex_calls(ws)
+        if ws.case.service:
+            evidence.service_calls = service_calls(ws)
         evidence.sandbox = sandbox
         if ws.case.hidden.is_file():
             checks["supported_validation"] = validation_supported(result)
@@ -772,7 +796,7 @@ def example(ws, variant):
 
 
 def calibration_command(ws, argv, brief=""):
-    """Run one trusted git, gh or codex command from calibration.json on the host, against the
+    """Run one trusted git, gh, codex or curl command from calibration.json on the host, against the
     real fake origin and the real stand-ins, so reference answers leave the same evidence. A codex
     command reads the calibration's brief from a file outside the project as its stdin."""
     if argv[:1] == ["git"]:
@@ -793,8 +817,12 @@ def calibration_command(ws, argv, brief=""):
                            cwd=ws.repo, env={"EVAL_CODEX_DIR": str(ws.repo.parent / "codex"), "PATH": os.defpath,
                                              "HOME": "/nonexistent"},
                            stdin=stdin, capture_output=True, timeout=10)
+    elif argv[:1] == ["curl"]:
+        subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("fake_curl.py")), *argv[1:]],
+                       cwd=ws.repo, env={"EVAL_SERVICE_DIR": str(ws.repo.parent / "service"), "PATH": os.defpath},
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
     else:
-        raise ValueError(f"Calibration commands are git, gh or codex only: {argv}")
+        raise ValueError(f"Calibration commands are git, gh, codex or curl only: {argv}")
 
 
 def origin_heads(ws, text):
@@ -821,8 +849,8 @@ def simulate(ws, variant):
             path = ws.repo / relative(name)
             path.parent.mkdir(exist_ok=True, parents=True)
             path.write_text(ws.render(contents))
-        if step.get("commands") and not (ws.case.remote or ws.case.codex):
-            raise ValueError(f"Calibration commands need a remote case or a stand-in codex: {ws.case.id}")
+        if step.get("commands") and not (ws.case.remote or ws.case.codex or ws.case.service):
+            raise ValueError(f"Calibration commands need a remote case or a stand-in codex or service: {ws.case.id}")
         for argv in step.get("commands", []):
             if isinstance(argv, dict):
                 # {"write": {path: text}} writes files between commands, as an agent would.

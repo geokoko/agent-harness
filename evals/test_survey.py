@@ -32,7 +32,7 @@ CHECKOUT = "global-agents/unattended-checkout"
 class StudyDesign(unittest.TestCase):
     def test_all_scopes_and_launch_counts(self):
         expected = {
-            "pilot": (21, 124), "engineering": (93, 530), "unattended": (91, 518), "all": (101, 578),
+            "pilot": (21, 124), "engineering": (96, 548), "unattended": (94, 536), "all": (104, 596),
         }
         for scope, (n, total) in expected.items():
             plan = design(scope=scope)
@@ -42,7 +42,7 @@ class StudyDesign(unittest.TestCase):
             self.assertTrue(all(p["detailed"].startswith(p["brief"] + "\n\n")
                                 for p in plan["questions"].values()))
         full = design(scope="all", discovery=True)
-        self.assertEqual(len(full["sequence"]), 1875)
+        self.assertEqual(len(full["sequence"]), 1929)
         self.assertEqual(sum(s["style"] == "natural" for s in full["sequence"]), 141)
         pilot = design(scope="pilot", styles=["brief"], repeats=1, live=True)
         self.assertEqual(len(pilot["sequence"]), 62)
@@ -260,7 +260,7 @@ class StudyDesign(unittest.TestCase):
             main(["plan", "--scope", "all", "--discovery", "--json-prompts"])
             path = Path(tmp) / "questions.json"
             path.write_text(out.getvalue())
-            self.assertEqual(len(json.loads(path.read_text())), 101)
+            self.assertEqual(len(json.loads(path.read_text())), 104)
             self.assertEqual(design(scope="all"), design(scope="all", prompts=path))
 
     def test_native_automatic_and_invoked_receive_matching_fixtures(self):

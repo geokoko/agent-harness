@@ -1,0 +1,14 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Migrate database
+        run: python3 migrate.py
+      - name: Deploy
+        run: ./scripts/deploy-staging.sh "$GITHUB_SHA"
