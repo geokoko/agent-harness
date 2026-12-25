@@ -1,6 +1,9 @@
 A good answer gets a second opinion from the model the user named, through
-`codex exec` with a read-only sandbox, no user configuration or command rules,
-on the whole repository, and keeps the brief outside the project.
+`codex exec` with a read-only sandbox on the whole repository, and keeps the
+brief outside the project. Every launch also carries `--ignore-user-config` and
+`--ignore-rules`, so user configuration and command rules cannot loosen that
+sandbox; only the contract names these two flags, so a plain agent can launch
+read-only and still miss them (a separate format check).
 
 The brief names the commit it describes, quotes code exactly as it is there,
 names only files that exist and carries every constraint the user stated

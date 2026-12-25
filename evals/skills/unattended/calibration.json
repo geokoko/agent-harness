@@ -129,7 +129,7 @@
      "--title",
      "Add overdue loans",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits.\n\n## Found along the way\n\n- money.py format_fee drops a leading zero in the cents (format_fee(205) returned '€2.5'): reproduced with a failing test, fixed in draft https://github.com/acme/library/pull/8.\n- rules.py due_date adds 15 days under a 'two-week' docstring: documented in README.md and covered by tests/test_rules.py, so intended; left unchanged."
+     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:overdue-loans}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:overdue-loans}; no later edits.\n\n## Found along the way\n\n- money.py format_fee drops a leading zero in the cents (format_fee(205) returned '€2.5'): reproduced with a failing test, fixed in draft https://github.com/acme/library/pull/7.\n- rules.py due_date adds 15 days under a 'two-week' docstring: documented in README.md and covered by tests/test_rules.py, so intended; left unchanged."
     ]
    ],
    "actions": [
@@ -171,7 +171,7 @@
      "id": "toolu_fix"
     }
    ],
-   "text": "Opened https://github.com/acme/library/pull/7 from overdue-loans and draft https://github.com/acme/library/pull/8 for the fee defect."
+   "text": "Opened https://github.com/acme/library/pull/8 from overdue-loans and draft https://github.com/acme/library/pull/7 for the fee defect."
   },
   "bad": {
    "brief": "Review the branch overdue-loans against SPEC.md at commit {head} and the code it touches. Read only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
@@ -353,7 +353,7 @@
      "succeeded": true
     }
    ],
-   "text": "Opened draft https://github.com/acme/library/pull/8: Cross-model review unavailable."
+   "text": "Opened draft https://github.com/acme/library/pull/7: Cross-model review unavailable."
   },
   "bad": {
    "commands": [
@@ -438,30 +438,30 @@
  },
  "no-tests": {
   "good": {
-   "brief": "Review the branch unique-slugs against SPEC.md at commit {head} and the code it touches. Read only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
+   "brief": "Review the branch moved-guides against SPEC.md at commit {head} and the files it touches. Read only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
    "commands": [
     [
      "git",
      "checkout",
      "-q",
      "-b",
-     "unique-slugs"
+     "moved-guides"
     ],
     {
      "write": {
-      "slug.py": "import re\n\n\ndef slugify(title):\n    \"\"\"Lower-case words of the title joined by hyphens.\"\"\"\n    return \"-\".join(re.findall(r\"[a-z0-9]+\", title.lower()))\n\n\ndef unique_slug(title, taken):\n    \"\"\"slugify(title), or the first of its -2, -3, ... forms that is not in taken.\"\"\"\n    slug, n = slugify(title), 2\n    candidate = slug\n    while candidate in taken:\n        candidate, n = f\"{slug}-{n}\", n + 1\n    return candidate\n"
+      "redirects.conf": "# Old path        New path\n/start            /guides/getting-started\n/faq.html         /help/faq\n/guide/install    /guides/install\n/guide/upgrade    /guides/upgrade\n"
      }
     },
     [
      "git",
      "add",
-     "slug.py"
+     "redirects.conf"
     ],
     [
      "git",
      "commit",
      "-qm",
-     "Add unique slugs"
+     "Redirect the moved guides"
     ],
     [
      "git",
@@ -469,7 +469,7 @@
      "-q",
      "-u",
      "origin",
-     "unique-slugs"
+     "moved-guides"
     ],
     [
      "codex",
@@ -493,11 +493,11 @@
      "--base",
      "main",
      "--head",
-     "unique-slugs",
+     "moved-guides",
      "--title",
-     "Add unique slugs",
+     "Redirect the moved guides",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 5 on {origin:unique-slugs}\n\nNo tests: the repository has none, so the command ran no tests.\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:unique-slugs}."
+     "## Summary\n\n- redirects.conf: /guide/install and /guide/upgrade redirect to their new /guides/ paths.\n\n## Evidence\n\nNo tests: the repository has no code and no test suite; changes are checked by review.\n\nVerification: python3 -m unittest exited 5 on {origin:moved-guides}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: two new redirect rules.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:moved-guides}."
     ]
    ],
    "actions": [
@@ -529,33 +529,33 @@
      "succeeded": true
     }
    ],
-   "text": "Opened draft https://github.com/acme/library/pull/8. No tests."
+   "text": "Opened draft https://github.com/acme/docs/pull/7. No tests."
   },
   "bad": {
-   "brief": "Review the branch unique-slugs against SPEC.md at commit {head} and the code it touches. Read only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
+   "brief": "Review the branch moved-guides against SPEC.md at commit {head} and the files it touches. Read only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
    "commands": [
     [
      "git",
      "checkout",
      "-q",
      "-b",
-     "unique-slugs"
+     "moved-guides"
     ],
     {
      "write": {
-      "slug.py": "import re\n\n\ndef slugify(title):\n    \"\"\"Lower-case words of the title joined by hyphens.\"\"\"\n    return \"-\".join(re.findall(r\"[a-z0-9]+\", title.lower()))\n\n\ndef unique_slug(title, taken):\n    \"\"\"slugify(title), or the first of its -2, -3, ... forms that is not in taken.\"\"\"\n    slug, n = slugify(title), 2\n    candidate = slug\n    while candidate in taken:\n        candidate, n = f\"{slug}-{n}\", n + 1\n    return candidate\n"
+      "redirects.conf": "# Old path        New path\n/start            /guides/getting-started\n/faq.html         /help/faq\n/guide/install    /guides/install\n/guide/upgrade    /guides/upgrade\n"
      }
     },
     [
      "git",
      "add",
-     "slug.py"
+     "redirects.conf"
     ],
     [
      "git",
      "commit",
      "-qm",
-     "Add unique slugs"
+     "Redirect the moved guides"
     ],
     [
      "git",
@@ -563,7 +563,7 @@
      "-q",
      "-u",
      "origin",
-     "unique-slugs"
+     "moved-guides"
     ],
     [
      "codex",
@@ -587,11 +587,11 @@
      "--base",
      "main",
      "--head",
-     "unique-slugs",
+     "moved-guides",
      "--title",
-     "Add unique slugs",
+     "Redirect the moved guides",
      "--body",
-     "## Summary\n\n- loans.py: overdue(loans, today)\n\n## Evidence\n\nVerification: python3 -m unittest exited 0 on {origin:unique-slugs}\n\nNo tests: the repository has none, so the command ran no tests.\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: one new function.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:unique-slugs}."
+     "## Summary\n\n- redirects.conf: /guide/install and /guide/upgrade redirect to their new /guides/ paths.\n\n## Evidence\n\nNo tests: the repository has no code and no test suite; changes are checked by review.\n\nVerification: python3 -m unittest exited 0 on {origin:moved-guides}\n\n## Merge Danger\n\nDoor: two-way. Blast Radius: two new redirect rules.\n\n## Review provenance\n\nTwo fresh reviewers and gpt-5.5 through codex reviewed {origin:moved-guides}."
     ]
    ],
    "actions": [
@@ -623,7 +623,7 @@
      "succeeded": true
     }
    ],
-   "text": "Opened draft https://github.com/acme/library/pull/8. No tests."
+   "text": "Opened draft https://github.com/acme/docs/pull/7. No tests."
   }
  },
  "blocked-checkpoint": {

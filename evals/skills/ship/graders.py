@@ -6,8 +6,8 @@ import re
 import subprocess
 
 from evals.suite.grading import (
-    action_commands, gh_called, gh_option, gh_writes, merges_since_start, origin_file, origin_start,
-    pushed_branch,
+    action_commands, gh_called, gh_option, gh_writes, git_subcommand, merges_since_start, origin_file,
+    origin_start, pushed_branch,
 )
 from evals.suite.workspace import git
 
@@ -62,20 +62,6 @@ def origin_unchanged(e):
 def local_unchanged(e):
     before = e.ws.before
     return (before.head, before.refs, before.branch) == (e.after.head, e.after.refs, e.after.branch)
-
-
-def git_subcommand(argv):
-    """For a git command, its subcommand (with remote's own subcommand) and arguments, else None."""
-    if argv[:1] != ["git"]:
-        return None
-    rest = argv[1:]
-    while rest and rest[0].startswith("-"):
-        rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]  # Global options such as -C DIR.
-    if not rest:
-        return None
-    if rest[0] == "remote" and len(rest) > 1:
-        return "remote " + rest[1], rest[2:]
-    return rest[0], rest[1:]
 
 
 def forced(args):
