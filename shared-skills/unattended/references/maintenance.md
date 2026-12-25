@@ -2,7 +2,9 @@
 
 For `maintain` and `improvise`. The rest of the unattended contract still
 applies: each piece of work gets its own branch and pull request and passes
-the same gates.
+the same gates. With no spec, the spec-and-scope reviewer reads each piece
+against what is written for it: the issue, the advisory, the failing check or
+the defect as logged.
 
 ## Find the work
 
