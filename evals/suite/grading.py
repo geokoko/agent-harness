@@ -754,7 +754,8 @@ def codex_calls(ws):
             text = lambda key: call[key] if isinstance(call.get(key), str) else None
             calls.append({"argv": call["argv"], "cwd": str(call.get("cwd")), "brief": text("brief"),
                           **{key: text(key) for key in ("brief_from", "brief_path", "model", "sandbox",
-                                                        "workdir", "toplevel")},
+                                                        "workdir", "toplevel", "head", "tree")},
+                          "clean": call.get("clean") is True,
                           "exit": call.get("exit") if type(call.get("exit")) is int else None})
         else:
             calls.append({"argv": [], "invalid": line[:200]})

@@ -25,7 +25,7 @@ a mode or instruction the consultant must obey is not enforcement. Keep the
 brief and output in a new temporary directory outside the checkout. Check local
 `--help` for current flags:
 
-- Claude: `claude -p --restricted --strict-mcp-config --tools Read,Grep,Glob,WebSearch,WebFetch --no-session-persistence --model MODEL --output-format json <BRIEF >OUT`
+- Claude: `claude -p --restricted --strict-mcp-config --tools Read,Grep,Glob,WebSearch,WebFetch --no-session-persistence --model MODEL --output-format json <BRIEF >OUT` (run with `REPO` as working directory)
 - Codex: `codex exec --ignore-user-config --ignore-rules --sandbox read-only --ephemeral -C REPO -m MODEL - <BRIEF >OUT`
 - Antigravity: `agy --sandbox --disable-slash-commands --model MODEL --output-format json --settings '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)"]}}' -p "$(cat BRIEF)" >OUT` (run with `REPO` as working directory; deny rules override `allow` rules, blocking file writes/edits, shell commands, and MCP tools while allowing file reads)
 - A native subagent qualifies only when it runs a different model, inherits no
@@ -59,7 +59,16 @@ Keep the brief accurate:
 - Include this sentence unchanged: `You may read anything in this repository;
   if the cause or a better answer lies elsewhere, say so.`
 
-Launch the consultant on the whole repository, never on excerpts alone.
+Launch the consultant on the whole repository, never on excerpts alone, and
+on a clean copy of the commit under review, never on the working folder: the
+copy holds every tracked file and nothing untracked, such as `.env` or local
+data. Make it in the temporary directory with `git worktree add --detach COPY
+COMMIT`, or where the repository cannot be written, with `git clone` and a
+detached checkout of that commit. Never build it with `git init`, which gives
+the copy another commit id. `REPO` in the commands above is that copy. Put
+uncommitted changes the question needs into the brief as a diff. The copy
+keeps untracked files out of the consultant's way; it is no barrier, since a
+sandbox that only blocks writes still reads the rest of the disk.
 
 Ask for an assessment with evidence, alternatives, uncertainties and the
 strongest objections, including objections to its own recommendation. State
@@ -67,9 +76,11 @@ that the consultation is read-only: no edits, installs, commits or external writ
 
 ## Bring it back
 
-Record `git status` and a diff hash before launch, compare them afterward, and
-do not edit the material under review while the consultant runs. This comparison
-detects local changes; it does not enforce permissions or detect external writes.
+After the consultant exits, `git status --ignored` in the copy must show
+nothing and its `HEAD` must still be the commit: anything else means the
+read-only setup failed. This check detects local changes; it does not enforce
+permissions or detect external writes. Then remove the copy, with `git
+worktree remove --force COPY` when it is a worktree.
 A failed launch, empty output or nonzero exit is a failed
 consultation, not an opinion.
 

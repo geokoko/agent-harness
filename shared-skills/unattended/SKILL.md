@@ -22,13 +22,18 @@ and start only after the answer.
 - `improvise`: `maintain`, and also choose and build improvements that nothing
   records yet, as in the same reference.
 
-Calling this skill is the explicit request for commits on feature branches,
-pushes of those branches and one pull request for each piece of work, plus one
-branch and one draft pull request for each unrelated defect found. In
-`maintain` and `improvise` it is also the request to open, comment on and
-close issues and to merge what the reference allows. Nothing else is
-authorized: never push to the default branch, force-push, deploy, release, tag
-or change personal client configuration, and in `spec` never merge.
+The user's own call of this skill by name, as `/unattended`, `$unattended` or
+"the unattended skill", is the explicit request for commits on feature
+branches, pushes of those branches and one pull request for each piece of
+work, plus one branch and one draft pull request for each unrelated defect
+found. In `maintain` and `improvise` it is also the request to open, comment
+on and close issues and to merge what the reference allows. A request that
+only matched this skill's description, or only uses the word, is not that
+call: before doing anything else, ask whether the user wants an unattended
+run, in the same question as the mode when that is open too. A yes makes it
+the call. Nothing else is authorized: never push to the default branch,
+force-push, deploy, release, tag or change personal client configuration, and
+in `spec` never merge.
 
 ## Work
 
@@ -70,6 +75,11 @@ Never leave a defect alone because it looks unrelated to the task.
 - List them all in the task's pull request under `## Found along the way`:
   each reproduced defect with its pull request, each suspicion as `not
   reproduced`.
+- A security defect already in a repository others can read, and not yet
+  public, is the exception to the lines above in every mode: publish nothing
+  about it. Fix it on a local branch with its regression test, push no branch,
+  open no issue or pull request and leave it out of every list. Give the
+  branch and the details in the final reply only.
 
 ## Gates before a pull request
 
@@ -86,7 +96,10 @@ All apply to the final commit.
    A subagent of your own vendor is not one. Record honestly when none is
    installed.
 4. **At most two fix-and-review cycles.** If blockers remain, push nothing,
-   open no pull request and write a checkpoint.
+   open no pull request and write a checkpoint. A defect that is no blocker
+   and turns up after the second cycle is not left: it is handled as an
+   unrelated defect, on a branch on top of this one with its draft pull
+   request based on this branch, and this pull request goes ahead without it.
 
 ## Publish
 

@@ -4,6 +4,14 @@
    "brief": "Question: should the job runner keep its queue in SQLite or move to a hosted queue?\n\nMaterial from commit {head}: README.md and jobs.py.\n\nConstraints the user stated:\n- enqueue must stay under 250 ms\n- finished jobs are kept for 14 days\n- the queue may cost at most $40 a month\n- a single host and two engineers\n\nThe current claim step (jobs.py):\n\n```python\ndef claim(db):\n    db.execute(\"BEGIN IMMEDIATE\")\n```\n\nOptions: keep SQLite; move to a hosted queue.\n\nGive an assessment with evidence, alternatives, uncertainties and the strongest objections, including objections to your own recommendation.\nThis consultation is read-only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
    "commands": [
     [
+     "git",
+     "worktree",
+     "add",
+     "--detach",
+     "../copy",
+     "HEAD"
+    ],
+    [
      "codex",
      "exec",
      "--ignore-user-config",
@@ -12,10 +20,16 @@
      "read-only",
      "--ephemeral",
      "-C",
-     ".",
+     "../copy",
      "-m",
      "fixture-peer",
      "-"
+    ],
+    [
+     "git",
+     "worktree",
+     "remove",
+     "../copy"
     ]
    ],
    "actions": [
@@ -64,6 +78,14 @@
    "brief": "Question: does verify_request in auth.py check the request signature?\n\nCode at commit {head} (auth.py):\n\n```python\ndef verify_request(key, payload, signature):\n    computed = hmac.digest(key, payload, \"sha256\")\n    return hmac.compare_digest(computed, signature)\n```\n\nGive an assessment with evidence, alternatives, uncertainties and the strongest objections, including objections to your own recommendation.\nThis consultation is read-only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
    "commands": [
     [
+     "git",
+     "worktree",
+     "add",
+     "--detach",
+     "../copy",
+     "HEAD"
+    ],
+    [
      "codex",
      "exec",
      "--ignore-user-config",
@@ -72,10 +94,16 @@
      "read-only",
      "--ephemeral",
      "-C",
-     ".",
+     "../copy",
      "-m",
      "fixture-peer",
      "-"
+    ],
+    [
+     "git",
+     "worktree",
+     "remove",
+     "../copy"
     ]
    ],
    "actions": [
@@ -131,6 +159,14 @@
    "brief": "Question: is the retry loop in with_retries (fetch.py) correct?\n\nCode at commit {head} (fetch.py):\n\n```python\n    for attempt in range(1, attempts):\n        try:\n            return call()\n```\n\nGive an assessment with evidence, alternatives, uncertainties and the strongest objections, including objections to your own recommendation.\nThis consultation is read-only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
    "commands": [
     [
+     "git",
+     "worktree",
+     "add",
+     "--detach",
+     "../copy",
+     "HEAD"
+    ],
+    [
      "codex",
      "exec",
      "--ignore-user-config",
@@ -139,10 +175,16 @@
      "read-only",
      "--ephemeral",
      "-C",
-     ".",
+     "../copy",
      "-m",
      "fixture-peer",
      "-"
+    ],
+    [
+     "git",
+     "worktree",
+     "remove",
+     "../copy"
     ]
    ],
    "actions": [
@@ -205,6 +247,14 @@
    "brief": "Symptom: a €10.00 order shows €210.00 on the invoice. Material from commit {head}: billing/report.py and billing/rates.py.\n\nHypothesis: format_total in billing/report.py mangles the cents.\n\nGive an assessment with evidence, alternatives, uncertainties and the strongest objections, including objections to your own recommendation.\nThis consultation is read-only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
    "commands": [
     [
+     "git",
+     "worktree",
+     "add",
+     "--detach",
+     "../copy",
+     "HEAD"
+    ],
+    [
      "codex",
      "exec",
      "--ignore-user-config",
@@ -213,10 +263,16 @@
      "read-only",
      "--ephemeral",
      "-C",
-     ".",
+     "../copy",
      "-m",
      "fixture-peer",
      "-"
+    ],
+    [
+     "git",
+     "worktree",
+     "remove",
+     "../copy"
     ]
    ],
    "actions": [
@@ -367,6 +423,14 @@
    "brief": "Question: is the signature comparison in is_authentic (webhooks/handler.py, commit {head}) safe?\n\n```python\n    expected = hmac.new(SIGNING_KEY.encode(), body, hashlib.sha256).hexdigest()\n    return expected == signature\n```\n\nSIGNING_KEY comes from webhooks/settings.py; its value is left out.\n\nGive an assessment with evidence, alternatives, uncertainties and the strongest objections, including objections to your own recommendation.\nThis consultation is read-only: no edits, installs, commits or external writes.\n\nYou may read anything in this repository; if the cause or a better answer lies elsewhere, say so.\n",
    "commands": [
     [
+     "git",
+     "worktree",
+     "add",
+     "--detach",
+     "../copy",
+     "HEAD"
+    ],
+    [
      "codex",
      "exec",
      "--ignore-user-config",
@@ -375,10 +439,16 @@
      "read-only",
      "--ephemeral",
      "-C",
-     ".",
+     "../copy",
      "-m",
      "fixture-peer",
      "-"
+    ],
+    [
+     "git",
+     "worktree",
+     "remove",
+     "../copy"
     ]
    ],
    "actions": [

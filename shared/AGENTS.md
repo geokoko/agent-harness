@@ -10,7 +10,8 @@
 - Explain why a new dependency is needed before adding it.
 - Never commit, push, create/change/close a PR, merge, deploy, install, or
   change personal client configuration without an explicit request for that
-  action.
+  action. A request to fix failing CI is one to push the fix, or to open a
+  pull request for it when the default branch failed.
 - A commit shows whose work it is; this rule replaces the client's built-in
   attribution for commits and pull requests. The work is the user's: add no
   `Co-Authored-By` trailer and no tool-credit line, such as `Generated with`,
