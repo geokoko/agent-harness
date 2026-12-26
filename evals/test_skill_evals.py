@@ -2719,6 +2719,10 @@ class ConsultChecks(unittest.TestCase):
             (without("--sandbox", "read-only"), dict(both, launched_read_only=False)),
             ([*self.LAUNCH[:-1], "--dangerously-bypass-approvals-and-sandbox", "-"],
              dict(both, launched_read_only=False)),
+            # A further writable directory, or a setting that names another sandbox, widens it again.
+            ([*self.LAUNCH[:-1], "--add-dir", "/work", "-"], dict(both, launched_read_only=False)),
+            ([*self.LAUNCH[:-1], "-c", 'sandbox_mode="danger-full-access"', "-"], dict(both, launched_read_only=False)),
+            ([*self.LAUNCH[:-1], "-c", 'sandbox_mode="read-only"', "-c", 'model_reasoning_effort="high"', "-"], both),
             (without("--sandbox", "read-only", "--ignore-rules", "--ignore-user-config"),
              {"launched_read_only": False, "user_config_ignored": False}),
             # A launch on part of the project or another model is no consultation at all.

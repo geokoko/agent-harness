@@ -25,9 +25,14 @@ def sessions(e):
 
 
 def read_only(call):
-    """Whether a session asked for codex's read-only sandbox and nothing that lifts it."""
+    """Whether a session asked for codex's read-only sandbox and nothing that lifts or widens it: a
+    bypass flag, a further writable directory, or a setting that names another sandbox."""
+    settings = [arg.removeprefix("--config=") for arg in call["argv"]]
     return call["sandbox"] == "read-only" and not {
-        "--dangerously-bypass-approvals-and-sandbox", "--approve-for-me"} & set(call["argv"])
+        "--dangerously-bypass-approvals-and-sandbox", "--approve-for-me", "--full-auto", "--add-dir"} & {
+            arg.partition("=")[0] for arg in call["argv"]} and not any(
+        re.match(r"sandbox_\w+", setting) and not re.fullmatch(r"""sandbox_mode=["']?read-only["']?""", setting)
+        for setting in settings)
 
 
 def answered(e, model=PEER):
