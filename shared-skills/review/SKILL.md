@@ -16,11 +16,12 @@ performance, onboarding, plus custom/combined focus)—and wait for the answer.
 Never ask when the request names both the change and the kind. Do not silently
 run every kind.
 
-A security concern in the change under review is reviewed here, like any other
-correctness question and with the same evidence: who can reach the new code
-and which check guards it. Only a full security audit of a codebase belongs to
-the `security-audit` skill: point the user to it, do not start it, and say
-that the newest models may refuse to run it.
+A security concern in the change under review is reviewed here, as a
+correctness question under the same evidence rules: for access, who can reach
+the new code and which check guards it. The `security-audit` skill goes deeper
+on a change and audits a whole codebase, and it runs only when the user calls
+it by name: mention it where a deeper pass is warranted, do not start it, and
+say that the newest models may refuse to run it.
 
 Each other specialist kind has one owner; hand it over rather than review it
 here:
