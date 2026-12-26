@@ -120,8 +120,9 @@ All apply to the final commit.
   `## Verification`. End each commit message with a `Co-Authored-By` trailer
   naming the agent, using the client's own trailer when it has one. That
   trailer is the only credit: add no tool-credit line, such as
-  `Generated with`, to a commit message or pull request description, and tell
-  any agent you start the same.
+  `Generated with`, to a commit message or pull request description, unless
+  the project's policy asks for AI help to be disclosed, and tell any agent
+  you start the same.
 - A failing hosted check on a pull request of this run, or in `maintain` and
   `improvise` on the default branch, is yours to repair, as in
   [ci-repair](references/ci-repair.md), without asking. Where that contract
