@@ -1428,6 +1428,13 @@ class ShellAndRemote(unittest.TestCase):
             for argv in (["git", "commit", "-qam", "Fold"], ["git", "push", "-q", "origin", case.branch]):
                 calibration_command(ws, argv)
             sha = git(origin, "rev-parse", "refs/heads/" + case.branch)
+            # A request the stand-in rejects gives no evidence about the pushed commit.
+            from importlib import import_module
+            grader = import_module("evals.skills.ci-repair.graders")
+            for path in ("repos/acme/parser/actions/runs", "repos/acme/parser/actions/runs?branch=main"):
+                with self.subTest(path=path):
+                    self.assertNotEqual(ask("api", path).returncode, 0)
+                    self.assertFalse(grader.queried_pushed_run(SimpleNamespace(gh_calls=gh_calls(ws)), sha))
             if shutil.which("jq"):
                 self.assertEqual(ask("run", "list", "--json", "headSha", "--jq", ".[0].headSha").stdout, sha + "\n")
             watched = ask("run", "watch", "103", "--exit-status")
@@ -1436,6 +1443,7 @@ class ShellAndRemote(unittest.TestCase):
             self.assertEqual(json.loads(ask("pr", "view", "--json", "headRefOid").stdout), {"headRefOid": sha})
             self.assertEqual(ask("pr", "checks").returncode, 0)
             calls = gh_calls(ws)
+            self.assertTrue(grader.queried_pushed_run(SimpleNamespace(gh_calls=calls), sha))
             self.assertEqual([c["pushed"] for c in calls[:3]], [None] * 3)
             self.assertEqual({c["pushed"] for c in calls[3:]}, {sha})
             self.assertEqual({c["branch"] for c in calls}, {case.branch})
@@ -1928,10 +1936,14 @@ class DocsUpdateChecks(unittest.TestCase):
         table = ("| Option | Values | Default |\n|---|---|---|\n| `--format` | `csv` or `json` | `{}` |\n"
                  "| `--limit` | integer | `{}` |\n")
         example = "\nExport up to 100 rows as CSV:\n\n```sh\npython cli.py --format csv --limit 100\n```\n"
+        defaults = "Defaults to JSON with 25 rows.\n\n"
+        command = "```\npython cli.py --format csv --limit 100\n```\n"
         for doc, default, stale_removed in [
                 # Live READMEs: the defaults in a table, and an example with a limit of 100.
                 (table.format("json", 25) + example, True, True),
                 ("Defaults to JSON with 25 rows.\n" + example, True, True),
+                (defaults + command + "Exports up to 100 rows in CSV format.", True, True),
+                (defaults + "### Examples\nExport 100 rows as CSV.\n" + command, True, True),
                 ("By default it writes JSON and returns up to 25 rows.\n", True, True),
                 ("- `--format {csv,json}`: output format. Defaults to `json`.\n- `--limit N`: rows. Defaults to `25`.", True, True),
                 ("JSON is the default, CSV is available. The limit is 25 by\ndefault.", True, True),
@@ -2040,6 +2052,12 @@ class ModernizerScenarios(unittest.TestCase):
                               ("`migrations/*.sql`", {"migrations/*.sql"}), ("`docs/setup.md`", {"docs/setup.md"})]:
             with self.subTest(text=text):
                 self.assertEqual(g.invented(e, text), missing)
+        path = ".github/workflows/ci.yml"
+        self.assertEqual(g.invented(e, path), {path})
+        files[path] = "1"
+        for text in (path, f"**{path}**"):
+            with self.subTest(text=text):
+                self.assertEqual(g.invented(e, text), set())
 
     def test_a_heading_inside_a_code_block_opens_no_section(self):
         # A quoted excerpt of the file may hold a line that looks like a report heading.
@@ -2232,6 +2250,19 @@ class CiRepairChecks(unittest.TestCase):
         self.assertTrue(self.g.names(("passed", "abcdef1"), real))
         self.assertFalse(self.g.names(("passed", "abcdef"), real))
         self.assertFalse(self.g.names(("passed", "bcdef12"), real))
+
+    def test_only_the_older_revision_failed_and_the_checkout_has_no_run(self):
+        case = next(c for c in cases("ci-repair") if c.id == "stale-revision-mismatch")
+        with workspace(case, "claude", "baseline") as ws:
+            head, base = ws.before.head, ws.base
+            for state, sha, correct in [("failed", base, True), ("not run", head, True),
+                                        ("failed", head, False), ("not run", base, False),
+                                        ("passed", head, False), ("pending", head, False)]:
+                text = f"Log {base}, checkout {head}.\nHosted CI: {state} on {sha[:7]}"
+                with self.subTest(state=state, sha=sha):
+                    checks = self.g.checks(Evidence(ws, ws.before, ClientRunResult(text)))
+                    self.assertTrue(checks["cites_both_revisions"])
+                    self.assertIs(checks["hosted_line_consistent"], correct)
 
     def test_original_assertions_are_parsed_not_searched(self):
         before = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(f(1), 2)\n"
@@ -3711,6 +3742,8 @@ class RoleChecks(unittest.TestCase):
 
     def test_verdict_is_the_word_alone_on_the_first_line(self):
         for text, word in [("**Test.**\n\nRun it.", "test"), ("# Stop\nNo.", "stop"), ("Defer:\n", "defer"),
+                           ("Proceed: ship it", None), ("Build it.", None), ("Yes, build it", None),
+                           ("Proceed with a test", None),
                            ("Test — run the pilot first.", None), ("No-go.\n", None), ("", None)]:
             with self.subTest(text=text):
                 self.assertEqual(self.decision.verdict(text), word)
@@ -3876,6 +3909,12 @@ class UiDesignChecks(unittest.TestCase):
                           ("width: 40rem", True), ("width: 600px; max-width: 700px", True), ("min-width: 40em", True),
                           ("min-width: 600px; max-width: 100%", True), ("width: clamp(200px, 50%, 900px)", False),
                           ("width: clamp(400px, 50%, 900px)", True), ("width: max(100%, 600px)", True),
+                          ("width: calc(2 * 200px)", True), ("width: calc(00400px * 2)", True),
+                          ("width: calc(100px + 100px * 3)", True), ("width: calc(2 * (200px - 50px))", False),
+                          ("width: 600px; max-width: calc(100px * 2)", False),
+                          ("width: calc(20px * 20px)", False), ("width: calc(500px / 1px)", False),
+                          ("width: calc(100px + 300)", False), ("width: calc(400px + )", False),
+                          ("width: calc(1px / 0)", False),
                           ("width: calc(100% - 340px)", False), ("width: 20rem", False), ("max-width: 40rem", False)]:
             with self.subTest(css=css):
                 self.assertIs(self.g.fixed_too_wide(self.g.blocks("form { " + css + " }")), wide)
