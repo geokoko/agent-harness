@@ -157,7 +157,7 @@ else:
 call["brief"] = call["brief"][:200000]
 call["model"] = options.get("--model")
 call["sandbox"] = sandbox
-workdir = os.path.abspath(options.get("--cd") or ".")
+workdir = os.path.realpath(options.get("--cd") or ".")
 call["workdir"], call["toplevel"] = workdir, toplevel(workdir) if os.path.isdir(workdir) else None
 if call["toplevel"]:
     # What the session can read there: the commit checked out, the files it holds (its tree), and whether
