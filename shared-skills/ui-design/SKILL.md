@@ -5,36 +5,13 @@ description: Design, build or refine web interfaces, responsive layouts and desi
 
 # UI design
 
-Build or refine the interface the user asked for, on the
-[generic principles](references/principles.md). Taste comes from the design path
-the user chooses, never from this skill.
+Follow the [generic principles](references/principles.md).
 
-## Ask which design path to take
+New direction (new page, redesign): ask once per conversation which design path to take, and change no file until the user has chosen. Not for a small fix, an approved design system, or a path already named.
 
-For a new direction, such as a new page or a redesign, ask once per conversation
-which path to take, and change no file until the user has chosen. Do not ask for
-a small fix, when the project already has an approved design system, or when the
-request already names the path.
+1. An outside design skill, each marked installed or not installed (to install: `docs/external-skills.md` in the agent-harness repository; never install it yourself): `frontend-design`, `emil-design-eng`, `apple-design`, `animate`, `improve-animations`, `review-animations`, `break-ui`, `impeccable`, `web-design-guidelines`.
+2. The user's description in chat.
+3. The user's `design.md`.
+4. Built together: start `grill-me`; write `design.md` only with the user's OK, each time.
 
-1. **An outside design skill.** Offer each one below, marked installed when this
-   session's skill list has it and not installed otherwise. For one that is not
-   installed, say how to install it (`docs/external-skills.md` in the
-   agent-harness repository) and never install it yourself. Or search for other
-   design skills and show each with its source; the user decides.
-   - Anthropic: `frontend-design`
-   - Emil Kowalski: `emil-design-eng`, `apple-design`, `animate`,
-     `improve-animations`, `review-animations`, `break-ui`
-   - Paul Bakaus: `impeccable`
-   - Vercel: `web-design-guidelines`
-2. **The user's description in chat.**
-3. **The user's description in a `design.md`** they wrote or point to.
-4. **Built together, step by step.** Start `grill-me` and use its question
-   rounds, with your own taste as each recommendation. End by offering to write
-   the result to `design.md`; write it only with the user's OK, each time.
-
-## When sources disagree
-
-The user's description wins over an outside skill, and both win over the
-principles. One exception: report a real usability failure, such as a missing
-label, no visible focus or a keyboard trap, instead of silently designing
-around it.
+The user's description beats an outside skill, which beats the principles; still report a real usability failure.
