@@ -40,7 +40,8 @@ symlinks:
   [claude/CLAUDE.md](../claude/CLAUDE.md) into `~/.claude/CLAUDE.md`.
 - **Antigravity:** review and manually merge or link
   [antigravity/GEMINI.md](../antigravity/GEMINI.md) into `~/.gemini/GEMINI.md`
-  (or `~/.gemini/AGENTS.md` / `~/.gemini/config/rules/` per your local setup).
+  (or `~/.gemini/config/GEMINI.md`, `~/.gemini/AGENTS.md` or
+  `~/.gemini/config/rules/` per your local setup).
 
 ### Verify discovery
 

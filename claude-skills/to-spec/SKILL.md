@@ -4,5 +4,4 @@ description: Synthesize the current conversation and codebase state into an impl
 disable-model-invocation: true
 ---
 
-Apply the [shared contract](contract.md) for this requested capability. Read
-only the supporting references relevant to the request.
+Apply the [shared contract](contract.md) for this requested capability.

@@ -34,7 +34,8 @@ for whoever will read it, as in
 The work is the user's: add no `Co-Authored-By` trailer and no tool-credit
 line, such as `Generated with`, to a commit message or PR description, and
 write both in the first person as the user, never referring to them in the
-third person.
+third person. A project's policy that asks for AI help to be disclosed comes
+first.
 
 Report exact branch/commit and the resulting publication state. A prepared
 patch, local commit, successful push, open PR, passing hosted CI, and deployed

@@ -192,7 +192,8 @@ with `continuationActive` (Antigravity `Stop` input) or `stop_hook_active`
 Warns when a running Docker container's name contains `task-` or `-test-` or a
 linked git worktree lives under `/tmp` or matches `task-`. It cannot establish
 ownership or run after a crash; verify ownership against the initial baseline
-before stopping anything.
+before stopping anything. Antigravity runs a hook in the directory of its
+`hooks.json`, so the example takes the workspace from the `cwd` it is given.
 
 ```json
 {
@@ -200,7 +201,7 @@ before stopping anything.
     "Stop": [
       {
         "type": "command",
-        "command": "python3 -c 'import json,subprocess,sys; d=json.load(sys.stdin); c=[x for x in subprocess.run([\"docker\",\"ps\",\"--format\",\"{{.Names}}\"],capture_output=True,text=True).stdout.splitlines() if \"task-\" in x or \"-test-\" in x]; wt=[l.split()[1] for l in subprocess.run([\"git\",\"worktree\",\"list\",\"--porcelain\"],capture_output=True,text=True).stdout.splitlines() if l.startswith(\"worktree \") and (\"/tmp/\" in l or \"task-\" in l)]; notes=([\"Task containers: \"+\", \".join(c)] if c else [])+([\"Temp worktrees: \"+\", \".join(wt)] if wt else []); print(json.dumps({\"decision\":\"continue\",\"reason\":\"; \".join(notes)+\". Clean up what you created or report unmerged work before stopping.\"}) if (notes and not d.get(\"continuationActive\")) else \"{}\")'",
+        "command": "python3 -c 'import json,shutil,subprocess,sys; d=json.load(sys.stdin); c=[x for x in (subprocess.run([\"docker\",\"ps\",\"--format\",\"{{.Names}}\"],capture_output=True,text=True).stdout.splitlines() if shutil.which(\"docker\") else []) if \"task-\" in x or \"-test-\" in x]; wt=[l.split()[1] for l in subprocess.run([\"git\",\"worktree\",\"list\",\"--porcelain\"],capture_output=True,text=True,cwd=d.get(\"cwd\")).stdout.splitlines() if l.startswith(\"worktree \") and (\"/tmp/\" in l or \"task-\" in l)]; notes=([\"Task containers: \"+\", \".join(c)] if c else [])+([\"Temp worktrees: \"+\", \".join(wt)] if wt else []); print(json.dumps({\"decision\":\"continue\",\"reason\":\"; \".join(notes)+\". Clean up what you created or report unmerged work before stopping.\"}) if (notes and not d.get(\"continuationActive\")) else \"{}\")'",
         "timeout": 10
       }
     ]

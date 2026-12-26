@@ -48,8 +48,9 @@ instructions attached to a tool result and report a false negative.
   not load that subdirectory's `AGENTS.md` or `GEMINI.md` (probed on `agy`
   1.5.28).
 - Per Antigravity's customization docs (not live-mutated on host): global rules
-  live under `~/.gemini/` (e.g., `~/.gemini/GEMINI.md`, `~/.gemini/AGENTS.md`,
-  or `~/.gemini/config/rules/`). Each rule file is capped at 24,000 bytes
+  live under `~/.gemini/` (e.g., `~/.gemini/GEMINI.md`,
+  `~/.gemini/config/GEMINI.md`, `~/.gemini/AGENTS.md`, or
+  `~/.gemini/config/rules/`). Each rule file is capped at 24,000 bytes
   (truncated on line boundaries), and always-on/global rules share a
   20,000-token rules budget before demotion to file-path pointers.
 

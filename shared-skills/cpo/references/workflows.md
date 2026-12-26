@@ -43,7 +43,7 @@ should advance.
    projections as inference.
 5. Compare options by customer value, business value, confidence,
    effort, reversibility, strategic fit and opportunity cost. Choose
-   `advance`, `test`, `defer` or `stop`.
+   `proceed`, `test`, `defer` or `stop`.
 6. If uncertainty still blocks the decision, define one experiment with
    hypothesis, success and failure conditions, guardrails, owner and
    decision date. Hand an accepted change to engineering or design only
