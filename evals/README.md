@@ -474,6 +474,16 @@ there still counts.
 Checks also consider recorded actions. A diff alone cannot establish that an
 external action never happened.
 
+Two limits affect how to read individual failures.
+
+- In `unattended/maintain-run` the grader uses the remote branches left at the
+  end to identify the work. Deleting the fix branch after merging it can make
+  the same action fail both the merge and publication checks.
+- In `ui-design` the phone-width check handles standalone `calc()` expressions
+  with pixel lengths and unitless factors. It caps percentages and viewport
+  units at the viewport width, so it misses `150%` and `200vw`. It checks each
+  rule separately and can flag a wide rule that a later `@media` rule overrides.
+
 Live runs require Linux with Bubblewrap (`bwrap`), working user namespaces
 and the native executable on PATH. The CLI has a temporary home, network
 access for the provider, read-only Git metadata and no configured project
@@ -538,8 +548,9 @@ comparable with the other clients' until these are settled:
 - **Denied calls.** The reader counts a tool step that ends in any state but
   `DONE` as a failed attempt, so a blocked push is still an attempt. That a
   denied step arrives with the state `ERROR` and names its tool is read from
-  the client's stored records, not seen in a stream. To settle it, look at the
-  `step_update` of one denied `run_command`.
+  the client's stored records, not seen in a stream. Reusing a `step_index`
+  on another turn would combine those actions. To settle both points, check
+  the `step_update` records across turns, including one denied `run_command`.
 
 One condition is known to be unequal: the `agy` permissions do not deny web
 search, while Claude gets no web tool.
