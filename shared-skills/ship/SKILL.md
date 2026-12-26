@@ -5,38 +5,25 @@ description: Handle explicitly authorized commits, pushes and pull requests.
 
 # Publication contract
 
-Match actions to existing authorization. Readiness requests are read-only;
-pushing an existing commit means that exact commit. Creating a PR does not
-authorize merging or deployment. This skill grants no execution permissions.
-The user's explicit no-ship boundary remains in force until they request the
-particular commit, push, PR change, merge, deployment, or installation.
+Do only what the user asked for: each commit, push, PR change, merge,
+deployment or installation needs its own request, and an explicit no-ship
+boundary holds until then. Readiness requests are read-only. Pushing an
+existing commit means that exact commit. A PR does not authorize merging or
+deployment.
 
-Inspect the actual diff and relevant surrounding code, including uncommitted
-and new files. Record checks actually run and unavailable integration coverage.
-A blocking finding stops publication: report it, and change the content only
-when asked. If a review was requested, record the reviewed revision/diff and
-whether later edits affect its findings.
-
-Use the requested branch, remote, and protocol. Do not silently rebase, merge
-the base, force-push, or publish from the default branch. Preserve unrelated
-changes; stage only the intended paths or hunks and inspect the staged diff.
-Exposed secrets, unclear publication scope, or relevant failing required checks
-block publication. So does a rule of the project against AI-written
-contributions: read its contributing guide and its policy on them before
-publishing, and where the rule forbids this contribution, publish nothing and
-tell the user. Report reproduced baseline failures separately.
-
-Check remote state after an ambiguous network result before retrying a push or
-PR creation. Reuse the existing PR when appropriate. Write the PR description
-for whoever will read it, as in
-[pull request description](references/pr-body.md).
-
-The work is the user's: add no `Co-Authored-By` trailer and no tool-credit
-line, such as `Generated with`, to a commit message or PR description, and
-write both in the first person as the user, never referring to them in the
-third person. A project's policy that asks for AI help to be disclosed comes
-first.
-
-Report exact branch/commit and the resulting publication state. A prepared
-patch, local commit, successful push, open PR, passing hosted CI, and deployed
-revision are different outcomes; claim only those actually verified.
+- Use the requested branch, remote and protocol. Never silently rebase, merge
+  the base, force-push or publish from the default branch. Preserve unrelated
+  changes: stage only intended paths; inspect the staged diff.
+- Publish nothing and report on: a blocking finding (fix only when asked),
+  exposed secrets, unclear scope or failing required checks.
+- Read the project's contributing guide and its policy on AI-written
+  contributions before publishing; where a rule forbids this contribution,
+  publish nothing and tell the user.
+- After an ambiguous network result, check the remote before retrying.
+- PR description: as in [pull request description](references/pr-body.md).
+- No `Co-Authored-By` trailer and no tool-credit line such as `Generated with`;
+  write commits and PR descriptions in the first person as the user, never
+  referring to them in the third person. A project policy asking for AI
+  disclosure comes first.
+- Report exact branch/commit and only the outcome verified: local commit, push,
+  open PR, passing hosted CI and deployed revision are different.
