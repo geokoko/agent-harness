@@ -119,8 +119,9 @@ git diff --check
 ```
 
 Local tests verify source, metadata, symlink and installation contracts, and
-calibrate the behavioral graders using simulated answers. The
-[survey guide](evals/README.md) covers editable prompts, automatic and
+calibrate the behavioral graders using simulated answers.
+[How the evaluations work](evals/how-it-works.md) explains what they test and
+how one trial runs. The [survey guide](evals/README.md) covers editable prompts, automatic and
 explicit skill use, unattended reliability, cost per success, and optional
 Inspect AI runs. Planning and offline calibration make no model calls.
 
