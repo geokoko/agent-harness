@@ -7,7 +7,7 @@ description: Design, build or refine web interfaces, responsive layouts and desi
 
 Follow the [generic principles](references/principles.md).
 
-New direction (new page, redesign): ask once per conversation which design path to take, and change no file until the user has chosen. Not for a small fix, an approved design system, or a path already named.
+New direction (new page, redesign): ask once per conversation which design path to take, and change no file until the user has chosen. Do not ask for a small fix, when the project already has an approved design system, or when the request already names the path.
 
 1. An outside design skill, each marked installed or not installed (to install: `docs/external-skills.md` in the agent-harness repository; never install it yourself): `frontend-design`, `emil-design-eng`, `apple-design`, `animate`, `improve-animations`, `review-animations`, `break-ui`, `impeccable`, `web-design-guidelines`.
 2. The user's description in chat.
