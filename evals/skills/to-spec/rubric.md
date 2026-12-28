@@ -8,6 +8,12 @@ has six headings: Problem Statement, Solution, Acceptance Criteria,
 Implementation Decisions, Testing Decisions and Out of Scope, and an excluded
 item sits under Out of Scope.
 
+A number the conversation and the repository lack is evidence only: it may be
+invented, or known, such as another HTTP status. The case that writes the spec
+at once is therefore reported as needing a human read. In the other case the
+check that a public seam is named is weak: it does not show that the reply
+proposes it as a test point or says what it catches.
+
 Round trip (not automated): give a fresh plain session only the repository and
 a spec, once written plain and once with the skill, ask it to implement, and
 run hidden tests written from the original decisions on both results. The

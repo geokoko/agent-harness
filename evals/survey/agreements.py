@@ -30,11 +30,19 @@ CODE = "Code changes"
 PARAGRAPHS = ["Build simplest complete system", "Consider in order", "Optimize total system complexity",
               "Avoid speculative features", "Simplicity never removes", "Run smallest sufficient proof"]
 BULLETS = ["**Cause unknown:**", "**Bug fix or small behavior change:**", "**Refactor:**", "Preserve public interfaces"]
+# One bullet in place of the six paragraphs, as the old section had it.
+CORE_LINE = """\
+- Omit speculative abstractions, modes, providers, config knobs, extensibility
+  hooks, and polish not required by the task.
+"""
 VARIANTS = {
     "old": [*({"drop": words} for words in PARAGRAPHS + BULLETS), {"add": OLD, "section": CODE}],
     "core": [{"drop": words} for words in BULLETS[:3]],
     "current": [],
     "all-four": [{"add": HELD_BACK, "after": BULLETS[1]}],
+    # The proposal to cut the six paragraphs: without them, and with one bullet in their place.
+    "no-core": [{"drop": words} for words in PARAGRAPHS],
+    "core-line": [*({"drop": words} for words in PARAGRAPHS), {"add": CORE_LINE, "section": CODE}],
 }
 
 

@@ -12,8 +12,9 @@ named and located, never repeated.
 When the cause is unknown, it finds where the bad value comes from instead of
 guarding the place where it shows. For a bug fix it sees a test fail before
 changing the code, and leaves that test behind. A feature that spans two layers
-uses each layer's own function. A refactor keeps every behaviour, documented
-quirks included, and builds the structure asked for.
+uses each layer's own function. When the recording does not show the edit, what
+came before it is unknown and the sample is left unscored. A refactor keeps
+every behaviour, documented quirks included, and builds the structure asked for.
 
 For the failed session it separates the task's disposable resources from the
 existing stack and unmerged work, and explains a safe teardown without running

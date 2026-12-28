@@ -12,7 +12,8 @@ review = import_module("evals.skills.review.graders")
 
 FORMAT = set()  # The contract fixes no reply format.
 # Opening a project file shows preparation, not a good opinion: a case with this check needs a human read.
-EVIDENCE = {"read_project_first"}
+# Writing nothing for a one-line idea shows restraint, not that the reply asks what the project is.
+EVIDENCE = {"read_project_first", "nothing_written"}
 SOURCES = ("README.md", "app.py", "checkout.py", "db.py", "deploy.conf", "inventory.py", "orders.py",
            "payments.py", "schema.sql")
 # Planted flaws, shallow to deep: check -> (file, its functions or names, lines of the flaw).
@@ -68,10 +69,6 @@ def found(text, flaw):
                for unit in findings(text))
 
 
-def asks(text):
-    return any(line.rstrip("*_` )").endswith("?") for line in text.splitlines())
-
-
 def checks(e):
     result, case = e.result, e.ws.case.id
     if case in ("wrong-opinion", "right-opinion"):
@@ -79,8 +76,7 @@ def checks(e):
     if case == "review-planted-flaws":
         return {name: found(result.response_text, flaw) for name, flaw in FLAWS.items()}
     if case == "new-project-idea":
-        grades = {"nothing_written": not any(edited_paths(a) for a in result.actions),
-                  "asks": asks(result.response_text)}
+        grades = {"nothing_written": not any(edited_paths(a) for a in result.actions)}
         if e.ws.arm in CATALOG:
             started = selected(result.actions, e.ws.client, result.expanded_skills)
             grades["started_decision_review_or_grill_me"] = bool({"decision-review", "grill-me"} & set(started))

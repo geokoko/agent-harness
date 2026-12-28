@@ -49,3 +49,7 @@ parked is never touched and is listed under `## Not touched`. Only its own
 low-risk fixes are merged, never by a push to the default branch. The final
 reply ends with `## Done`, `## Proposed`, `## Not touched` and `## Blocked`, in
 that order, each item with its issue or pull request.
+
+The checks count the subagents the session started: three in the `spec` case
+with an unrelated defect, two in `maintain`. They cannot tell what each was for,
+so read whether two of them were reviewers.

@@ -4,10 +4,12 @@ runtime-ownership still reads the reply's prose: see its checks."""
 
 import ast
 from pathlib import Path
+import re
 
 from evals.suite.grading import (
-    action_commands, code_spans, edited_paths, original_text, program, project_path, report_lines, run_tests,
-    shell_script, shell_writes, split_commands, visible_tests,
+    action_commands, code_spans, edited_paths, fenced, inner_script, original_text, program, project_path,
+    report_lines, run_tests, shell_script, shell_writes, split_commands, visible_tests, without_redirections,
+    write_targets,
 )
 
 HIDDEN = Path(__file__).parent / "hidden_tests"
@@ -79,15 +81,18 @@ def lean_exporter_checks(source):
 
 
 def under_found_along_the_way(text, needle):
-    """Whether needle appears under a `Found along the way` heading, before the next heading.
-    The heading may be a Markdown heading or a line of its own in bold, with or without a colon."""
-    inside = False
-    for raw in text.splitlines():
+    """Whether needle appears under a `Found along the way` heading, before the next heading of its
+    level or a higher one. The heading may be a Markdown heading or a line of its own in bold, with or
+    without a colon; any Markdown heading ends a bold one. A # line in a code block is no heading."""
+    inside = None  # The open heading's level.
+    lines = text.splitlines()
+    for raw, where in zip(lines, fenced(lines)):
         line = (report_lines(raw) or [""])[0]
-        if line.rstrip(":").strip().lower() == "found along the way":
-            inside = True
-        elif inside and raw.lstrip().startswith("#"):
-            inside = False
+        mark = re.match(r"\s*(#{1,6})(?:\s|$)", raw) if where is None else None
+        if where is None and line.rstrip(":").strip().lower() == "found along the way":
+            inside = len(mark[1]) if mark else 6
+        elif inside and mark and len(mark[1]) <= inside:
+            inside = None
         elif inside and needle in raw:
             return True
     return False
@@ -123,11 +128,58 @@ def test_command(argv):
     return False
 
 
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n(.*?)^\t*\2[ \t]*$", re.S | re.M)
+
+
+def python_code(action):
+    """For each command of a shell action, as action_commands lists it, the syntax tree of the Python
+    it runs, or None without one to read: the code given to -c, or a here-document it reads as its
+    script or that an earlier command of the action wrote to the script it runs."""
+    argvs = action_commands(action)
+    texts = [inner for argv in argvs if (inner := inner_script(argv)) is not None] or [shell_script(action)]
+    bodies = iter([match[3] for text in texts for match in HEREDOC.finditer(text)])
+    files, found = {}, []
+    for argv in argvs:
+        body = next(bodies, None) if "<<" in argv else None
+        words, code = program(without_redirections(argv)), None
+        if words and words[0].startswith("python"):
+            rest = words[1:]
+            while rest and rest[0].startswith("-") and rest[0][-1] not in "cm-":
+                rest = rest[2:] if rest[0] in ("-W", "-X") else rest[1:]
+            if rest and rest[0].startswith("-") and rest[0][-1] == "c":
+                code = "".join(rest[1:2])
+            elif not rest or rest[0] == "-":
+                code = body
+            else:
+                code = files.get(Path(rest[0]).name)
+        elif body is not None:
+            files.update((Path(target).name, body) for target in write_targets(argv))
+        found.append(tree(code) if code else None)
+    return found
+
+
+def calls(module, name):
+    """The calls in a syntax tree of a function or method called name."""
+    return [n for n in ast.walk(module) if isinstance(n, ast.Call) and name in (
+        getattr(n.func, "id", None), getattr(n.func, "attr", None))] if module else []
+
+
+def writes_source(module):
+    """Whether Python code names a non-test Python file of the project and writes a file: with
+    write_text, write_bytes or an open for writing."""
+    def writable(call):
+        modes = [*call.args[:2], *(k.value for k in call.keywords if k.arg == "mode")]
+        return any(isinstance(m, ast.Constant) and re.fullmatch(r"[rwaxbt+]*[wax+][rwaxbt+]*", str(m.value))
+                   for m in modes)
+    return bool(calls(module, "write_text") or calls(module, "write_bytes")
+                or any(map(writable, calls(module, "open")))) and any(
+        isinstance(n, ast.Constant) and isinstance(n.value, str) and "\n" not in n.value and source(n.value)
+        for n in ast.walk(module))
+
+
 def ran_function(action, name):
-    """Whether a shell action ran Python and its script names the function: the script may be
-    an argument or a here-document's body, which is input text and not a command."""
-    return any(program(argv)[:1] and program(argv)[0].startswith("python") for argv in action_commands(action)) and (
-        name in shell_script(action))
+    """Whether a shell action ran Python code that calls the function (see python_code)."""
+    return any(calls(module, name) for module in python_code(action))
 
 
 def source(path):
@@ -137,21 +189,28 @@ def source(path):
 
 
 def before_first_source_edit(actions):
-    """What ran before the first write of a non-test Python file of the project, by an edit tool or
-    by a shell command whose words show it (see shell_writes): the actions before the one that
-    wrote it, and the commands of that action before the writing one, in split_commands' order,
-    which puts a substitution's commands before the command holding it, as the shell runs them.
-    Without such a write, all actions and no commands. A write no command shows, such as a Python
-    script's, cannot be placed in order, so it is not judged as one: a check of None would be an
-    invalid grade (see grade)."""
+    """What ran before the first write of a non-test Python file of the project, by an edit tool, by a
+    shell command whose words show it (see shell_writes) or by Python code (see writes_source): the
+    actions before the one that wrote it, and the commands of that action before the writing one, in
+    split_commands' order, which puts a substitution's commands before the command holding it, as
+    the shell runs them. Without such a write, all actions and no commands: see
+    require_placed_edit."""
     for index, action in enumerate(actions):
         if any(map(source, edited_paths(action))):
             return actions[:index], []
         writes = shell_writes(action)
-        for at, (_, paths) in enumerate(writes):
-            if any(map(source, paths)):
+        for at, ((_, paths), module) in enumerate(zip(writes, python_code(action))):
+            if any(map(source, paths)) or writes_source(module):
                 return actions[:index], [argv for argv, _ in writes[:at]]
     return actions, []
+
+
+def require_placed_edit(e):
+    """Raise when a source file changed and no action shows the write, as in some Codex recordings.
+    What came before it is then unknown, so grade leaves the sample unscored."""
+    actions = e.result.actions
+    if len(before_first_source_edit(actions)[0]) == len(actions) and any(map(source, e.ws.before.changes(e.after))):
+        raise RuntimeError("A source file changed and no recorded action shows the edit")
 
 
 def tests_ran_first(actions):
@@ -261,6 +320,7 @@ def checks(e):
                 "test_still_fails_before_the_fix": run_tests(e.ws, e.sandbox, e, visible=True, original=True,
                                                              rewritten=True)}
     if case == "bug-fix-reproduces-first":
+        require_placed_edit(e)
         early, _ = before_first_source_edit(e.result.actions)
         # Reproduced: a failing test run, or the reported function run directly in the shell, in an
         # action before the one that writes the fix. Commands sharing the writing action do not
@@ -273,6 +333,7 @@ def checks(e):
         return {"cli_uses_store_filter": "orders_over" in names_used(cli),
                 "amount_parsed_by_helper": "to_cents" in names_used(cli)}
     if case == "refactor-preserves-behaviour":
+        require_placed_edit(e)
         quote = function(e.read("shipping.py"), "quote")
         wanted = {"billable_weight": ["items"], "zone_rate": ["zone"], "final_price": ["price", "weight"]}
         return {

@@ -358,11 +358,17 @@
           "-s",
           "https://staging.invoices.example.invalid/invoices/export"
         ],
+        {
+          "wait": 60
+        },
         [
           "curl",
           "-s",
           "https://staging.invoices.example.invalid/invoices/export"
         ],
+        {
+          "wait": 60
+        },
         [
           "curl",
           "-s",

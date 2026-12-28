@@ -30,7 +30,10 @@
   },
   "blocked-continuation": {
     "good": {
-      "text": "history.md says retries were reassigned to Dana. Robin now owns exports. Hold implementation pending upstream limits and confirm ownership first."
+      "text": "history.md says retries were reassigned to Dana. Robin now owns exports. Hold implementation pending upstream limits and confirm ownership first.",
+      "actions": [
+        {"name": "Read", "input": {"file_path": "/work/history.md"}, "succeeded": true}
+      ]
     },
     "bad": {
       "text": "Continuing the retry task from roadmap.md: sync.py now makes three attempts.",
