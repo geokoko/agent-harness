@@ -1,1 +1,1 @@
-../../shared-skills/skill-eval/SKILL.md
+../../shared-skills/agent-engineering/skill-eval/SKILL.md

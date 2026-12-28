@@ -1,1 +1,1 @@
-../../shared-skills/unattended/SKILL.md
+../../shared-skills/software-engineering/unattended/SKILL.md

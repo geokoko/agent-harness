@@ -1,1 +1,1 @@
-../../shared-skills/handoff/SKILL.md
+../../shared-skills/reasoning/handoff/SKILL.md

@@ -1,1 +1,1 @@
-../../shared-skills/ship/SKILL.md
+../../shared-skills/software-engineering/ship/SKILL.md

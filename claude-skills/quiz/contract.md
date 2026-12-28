@@ -1,1 +1,1 @@
-../../shared-skills/quiz/SKILL.md
+../../shared-skills/learning/quiz/SKILL.md

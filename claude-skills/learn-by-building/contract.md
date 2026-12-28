@@ -1,1 +1,1 @@
-../../shared-skills/learn-by-building/SKILL.md
+../../shared-skills/learning/learn-by-building/SKILL.md

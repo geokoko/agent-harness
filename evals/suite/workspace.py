@@ -355,7 +355,7 @@ def catalog(client):
 
     registry = ROOT / ("claude-skills" if client == "claude" else "codex-skills")
     entries = {}
-    for skill in sorted((ROOT / "shared-skills").glob("*/SKILL.md")):
+    for skill in sorted((ROOT / "shared-skills").glob("*/*/SKILL.md")):
         name = skill.parent.name
         source = registry / native_name(client, name)
         meta = frontmatter(source / "SKILL.md")

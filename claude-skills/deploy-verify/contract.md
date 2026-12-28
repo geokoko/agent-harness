@@ -1,1 +1,1 @@
-../../shared-skills/deploy-verify/SKILL.md
+../../shared-skills/software-engineering/deploy-verify/SKILL.md

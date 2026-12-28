@@ -47,6 +47,12 @@ billing.
 
 ## Skill lifecycle and client differences
 
+Each skill lives under `shared-skills/<category>/<name>/`. The two client
+registries stay flat, so a change of category preserves command names.
+`scripts/install` discovers categories from the directory tree and matches
+client entries through their links. It checks all selected destinations
+before writing. The full installers still support their original flags.
+
 [shared-skills/](shared-skills/) holds the canonical body for every skill in
 [the catalog](README.md#skill-catalog). Shared frontmatter contains only `name`
 and `description`. Cloudflare's `security-audit` skill keeps its upstream
@@ -99,7 +105,7 @@ Native subagents are useful for independent exploration, isolated review, or
 separable implementation, with no required panel or fixed phase schedule.
 Concurrent edits use separate worktrees when helpful; worktrees share Git
 metadata and may share ports, services, and credentials. A requested
-[consult](shared-skills/consult/SKILL.md) runs a different model in a fresh,
+[consult](shared-skills/reasoning/consult/SKILL.md) runs a different model in a fresh,
 enforced read-only context via CLI or a qualifying different-model subagent.
 
 The shell scripts (`scripts/install-codex`, `claude-skills/install.sh`,
@@ -112,7 +118,7 @@ existing files.
 Native session continuation is the default. Durable facts live in Git, source
 files, tests, and requested artifacts—not in a custom journal or state store.
 
-When explicitly requested, [handoff](shared-skills/handoff/SKILL.md) exports a
+When explicitly requested, [handoff](shared-skills/reasoning/handoff/SKILL.md) exports a
 concise, revision-linked snapshot to the requested/existing path (otherwise
 `HANDOFF.md` or a collision-safe task filename). A receiving session reconciles
 the snapshot against live Git state: saved checks apply only to their recorded

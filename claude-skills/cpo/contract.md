@@ -1,1 +1,1 @@
-../../shared-skills/cpo/SKILL.md
+../../shared-skills/product-design/cpo/SKILL.md

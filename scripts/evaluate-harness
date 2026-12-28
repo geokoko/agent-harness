@@ -20,15 +20,19 @@ def workload_metrics(root):
     # Both baseline and candidate can use either repository layout. The shared
     # instruction source marks the rebuild; required workload files stay strict.
     old = not (root / "shared/AGENTS.md").is_file()
+    def shared(category, name):
+        grouped = f"shared-skills/{category}/{name}/SKILL.md"
+        return grouped if (root / grouped).is_file() else f"shared-skills/{name}/SKILL.md"
+
     paths = {
         "implementation_plan": ["codex-skills/plan/SKILL.md"] if old else [],
-        "code_review": ["codex-skills/code-check/SKILL.md"] if old else ["shared-skills/review/SKILL.md"],
+        "code_review": ["codex-skills/code-check/SKILL.md"] if old else [shared("software-engineering", "review")],
         "dual_agent_coordination": ["shared-skills/dual-agent-software-engineering/SKILL.md",
             "shared-skills/dual-agent-software-engineering/references/phases.md"] if old else [],
         "public_page_extraction": ["codex-skills/scrape/SKILL.md"] if old else [],
         "study_notes": ["codex-skills/note-creation/SKILL.md",
                         "codex-skills/note-creation/references/note-template.md"],
-        "task_recovery": ["codex-skills/checkpoint/SKILL.md"] if old else ["shared-skills/handoff/SKILL.md"],
+        "task_recovery": ["codex-skills/checkpoint/SKILL.md"] if old else [shared("reasoning", "handoff")],
         "graph_workflow": ["claude-skills/graph-workflow/SKILL.md", "docs/graph-workflow.md"] if old else [],
     }
     result = {}

@@ -1,1 +1,1 @@
-../../shared-skills/to-spec/SKILL.md
+../../shared-skills/software-engineering/to-spec/SKILL.md

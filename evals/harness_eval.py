@@ -14,7 +14,8 @@ def run(command, **kwargs):
 
 
 def catalog(root, registry):
-    return sorted((root / registry).glob("*/SKILL.md"))
+    pattern = "*/*/SKILL.md" if registry == "shared-skills" else "*/SKILL.md"
+    return sorted((root / registry).glob(pattern))
 
 
 def frontmatter(path):

@@ -1,1 +1,1 @@
-../../shared-skills/cto/SKILL.md
+../../shared-skills/product-design/cto/SKILL.md

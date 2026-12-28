@@ -1,1 +1,1 @@
-../../shared-skills/shift-left/SKILL.md
+../../shared-skills/agent-engineering/shift-left/SKILL.md
