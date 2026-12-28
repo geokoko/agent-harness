@@ -5,6 +5,9 @@ and skill configurations. Run from the repository root. Planning needs only
 Python 3.12+ and Bash. Runs and report replay use the optional local Inspect
 environment. **The survey defaults to offline calibration.**
 
+New to the evaluations? [How the evaluations work](how-it-works.md) explains
+what they test, what happens in one trial and what a result can and cannot show.
+
 ## Start with an unattended survey
 
 ```bash
