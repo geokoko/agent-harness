@@ -56,6 +56,9 @@ def catalog(root):
     for client in CLIENTS:
         registry = root / (client + "-skills")
         for entry in sorted(registry.iterdir()):
+            # Match the shell installers' */SKILL.md glob. Hidden entries hold client state.
+            if entry.name.startswith("."):
+                continue
             if not entry.is_dir() and not entry.is_symlink():
                 continue
             if not (entry / "SKILL.md").is_file():

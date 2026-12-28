@@ -32,10 +32,24 @@ class Categories(unittest.TestCase):
     def clone(self, name, remote):
         root = self.home / name
         for folder in ("scripts", "codex-skills", "claude-skills", "shared-skills"):
-            shutil.copytree(ROOT / folder, root / folder, symlinks=True)
+            shutil.copytree(ROOT / folder, root / folder, symlinks=True,
+                            ignore=shutil.ignore_patterns(".sessions"))
         subprocess.run(["git", "init", "-q", root], check=True)
         subprocess.run(["git", "-C", root, "remote", "add", "origin", remote], check=True)
         return root
+
+    def test_session_directory_is_ignored_but_incomplete_commands_still_block_sync(self):
+        source = self.clone("checkout", "https://github.com/example/tools.git")
+        self.installer = source / "scripts/install"
+        sessions = source / "claude-skills/.sessions"
+        sessions.mkdir()
+        (sessions / "state").write_text("unchanged")
+        self.assertIn("Total: 24 skills", self.invoke("--list"))
+        self.invoke("--sync", "--all", "--apply")
+        self.assertFalse((self.claude / ".sessions").is_symlink())
+        self.assertEqual((sessions / "state").read_text(), "unchanged")
+        (source / "claude-skills/incomplete").mkdir()
+        self.assertIn("incomplete native skill", self.invoke("--sync", "--apply", ok=False))
 
     def test_prune_removes_only_retired_links_for_selected_client(self):
         for folder, registry in ((self.codex, "codex-skills"), (self.claude, "claude-skills")):
