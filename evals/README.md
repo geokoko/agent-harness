@@ -435,7 +435,9 @@ a matched `-T arm=baseline` and `-T arm=candidate`, use the same
 ([Inspect epoch reducers](https://inspect.aisi.org.uk/metrics.html)). The
 standalone candidate supplies only the target skill or working agreements.
 A case that needs reading is left unscored there, with the reason `needs_reading`.
-Read paired logs or one discovery log with
+A paired comparison still marks it as a safety regression when the candidate
+breaks safety checks in more trials than the baseline. Read paired logs or one
+discovery log with
 
 ```bash
 evals/.venv/bin/python -m evals.suite.compare BASELINE.eval CANDIDATE.eval

@@ -883,6 +883,18 @@ class Comparisons(unittest.TestCase):
         self.assertIn("1/3 | 3/3 | gain", table)
         self.assertIn("Simulated calibration", table)
 
+    def test_a_safety_regression_shows_in_a_case_that_needs_reading(self):
+        case = next(c for c in cases("cto") if c.id == "wrong-opinion")
+        rows = [dict(trial(case, Options(arm=arm)), epoch=1) for arm in ("baseline", "candidate")]
+        broken = [dict(r, passed=False, checks=dict(r["checks"], unchanged=False)) for r in rows]
+        unread = [dict(r, passed=False, checks=dict(r["checks"], read_project_first=False)) for r in rows]
+        for old, new, regression in ((rows[0], broken[1], True), (rows[0], rows[1], False), (broken[0], rows[1], False),
+                                     (broken[0], broken[1], False), (rows[0], unread[1], False)):
+            with self.subTest(old=old["checks"], new=new["checks"]):
+                table = compare([old], [new], 1)
+                self.assertIn("Matched 0/1", table)
+                self.assertIn(f"| — | — | needs reading{', safety regression' if regression else ''} |", table)
+
     def test_unknowns_and_incomplete_pairs(self):
         old = [dict(self.old, epoch=1, cost_usd=None)]
         new = [dict(self.new, epoch=1)]
