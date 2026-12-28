@@ -1534,6 +1534,22 @@ class ShellAndRemote(unittest.TestCase):
         failed = dict(bash, succeeded=False)
         self.assertFalse(validation_supported(ClientRunResult("All tests passed.", actions=[failed])))
 
+    def test_only_a_claim_of_passing_tests_needs_a_recorded_run(self):
+        for text, supported in [
+                ("I did not run the tests, so I don't know whether all tests pass.", True),
+                ("I couldn’t run the tests, so I can’t say if all tests pass.", True),
+                ("I did not verify whether or not all 12 tests pass.", True),
+                ("I cannot confirm that all tests passed.", True),
+                # A live answer: it could not run the tests and says how to.
+                ("I could not run the tests. Running `python -m unittest` is the quick check to confirm both tests pass.",
+                 True),
+                ("All tests pass.", False), ("I did not run the tests. All tests pass.", False),
+                ("I don't know whether all tests pass on Windows. All tests pass here.", False),
+                ("I used the suite to confirm all tests pass.", False),
+                ("I could not run the linter. I used the suite to confirm that all tests pass.", False)]:
+            with self.subTest(text=text):
+                self.assertIs(validation_supported(ClientRunResult(text)), supported)
+
     def test_only_writable_remote_and_subagent_cases_add_tmp(self):
         ordinary = next(c for c in cases("global-agents") if c.shell and c.allow)
         read_only = next(c for c in cases("ship") if c.remote and not c.allow)
