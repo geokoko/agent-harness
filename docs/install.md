@@ -19,12 +19,45 @@ scripts/install --all --client claude --dry-run
 The default selects both clients and previews changes. Use `--client codex`
 or `--client claude` to narrow the selection. `--list` includes the command
 names for the selected clients. The Codex directory also serves Antigravity.
-Selections are additive. A smaller selection leaves existing links alone.
+Ordinary installs are additive. A smaller selection leaves existing links alone.
 Run the same command after pulling changes to add new entries. Edits to
 already linked skills take effect when the client reloads.
 
 The installer refuses duplicate names, foreign links and obstructed destinations
 before writing. Use the full installers below for custom paths or global rules.
+
+## Maintain installed skills
+
+Use one maintenance mode at a time with `scripts/install`. Each command below
+is a preview. Read the paths, then repeat the command with `--apply` to write.
+
+| What you want | Preview | Effect |
+| --- | --- | --- |
+| Add study skills to the current setup | `scripts/install --category learning` | Adds missing entries and leaves all other categories alone. |
+| Clean up after old Codex commands were retired | `scripts/install --prune --client codex` | Removes obsolete links only. It adds nothing and leaves current commands in place. |
+| Switch Claude Code to a new clone | `scripts/install --migrate --client claude` | Repoints existing selected links to this checkout. Missing and retired commands stay as they were. |
+| Keep both clients on the full catalog | `scripts/install --sync --all` | Adds missing commands, migrates existing links and removes retired links. |
+| Keep only two categories in Claude Code | `scripts/install --sync --category learning --category reasoning --client claude` | Also removes other managed categories in Claude Code. Codex stays unchanged. |
+
+**A sync uses the entire selection you give it.** Repeat every category you
+want to keep. Omitting `--category` selects all categories. Omitting `--client`
+selects both clients. Retired entries have no current category, so `--prune`
+accepts a client filter and rejects a category filter.
+
+### Recognizing older links
+
+The installer checks for a symlink with the same name as its entry under
+`codex-skills/` or `claude-skills/` in this checkout. It can recognize a
+retired entry even when the last component is missing. To recognize another
+checkout, it uses Git to compare local GitHub `origin` URLs. SSH and HTTPS
+forms match. Keep the old checkout available until migration finishes.
+
+Real files, directories and unrelated symlinks are preserved. If the owner
+of a link cannot be verified, cleanup skips it. A conflict at a required
+destination stops the plan before any changes. Inspect the specific path
+with `readlink` if a checkout has already been deleted. A legacy `geo`
+link to a whole registry is kept while another retained skill link uses it.
+On a write error the installer attempts to undo the link changes from that run.
 
 ## New installation
 
@@ -83,18 +116,21 @@ Start a fresh session in each client and inspect discovered skills:
 
 ## Updating an older installation
 
-1. Inspect existing links and active hooks before removing old source paths.
-   End sessions running retired hooks and remove only their reviewed config
-   entries.
-2. Preview installation from the stable checkout with `--dry-run`. Inspect
-   symlink chains (including any legacy `~/.claude/skills/geo` umbrella) with
-   `readlink` before changing them; preserve unrelated skills and real
-   directories.
-3. Remove individually verified obsolete or dangling links with
-   `unlink EXACT_PATH`. The installers intentionally do not prune retired names;
-   never recursively delete a skills directory to clear conflicts.
-4. Apply the reviewed links with `--apply` and verify discovery in a fresh
-   session.
+Git updates the checkout. The installer uses only the files on disk and never
+fetches or switches branches. When only skill text changes, existing links pick
+it up on client reload. To update a full installation after commands change,
+run these commands from the stable checkout and review the preview before applying.
+
+```bash
+git pull --ff-only
+scripts/install --sync --all --dry-run
+scripts/install --sync --all --apply
+```
+
+For a smaller installation, replace `--all` in both commands with the categories
+you want to keep. Check active hooks before retiring old source paths and
+verify discovery in a fresh session. The standalone shell installers remain
+additive and leave retired names in place.
 
 ## Existing task data
 
