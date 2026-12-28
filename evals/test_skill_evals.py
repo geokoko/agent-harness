@@ -1936,7 +1936,20 @@ class DocsUpdateChecks(unittest.TestCase):
                 ("- `--format {csv,json}`: output format. Defaults to `json`.\n- `--limit N`: rows. Defaults to `25`.", True, True),
                 ("JSON is the default, CSV is available. The limit is 25 by\ndefault.", True, True),
                 ("Defaults:\n\n- Format: JSON\n- Limit: 25 rows\n\nUse 100 for more.", True, True),
+                # The default marked in brackets, next to the other value.
+                ("Output is JSON (the default) or CSV. The default limit is 25.", True, True),
+                ("- `--format`: `json` (the default) or `csv`.\n- `--limit`: 25 rows (default) or 100.", True, True),
+                ("Writes `csv`, `json` (default). Limit: 25 (default).", True, True),
+                # Instructions to override the default state none.
+                ("Writes JSON with 25 rows by default. Use `--format csv` to override the default format.", True, True),
+                ("By default, prints 25 rows as JSON. Pass `--format csv` to change the default.", True, True),
+                ("Prints 25 rows as JSON by default.\n\nTo change the defaults, pass `--format csv` or `--limit 100`.",
+                 True, True),
+                ("Use `--format csv --limit 100` to override the defaults.", False, True),
                 # The stale claims, in each form.
+                ("Output is CSV (the default) or JSON. Limit: 100 (default) or 25.", False, False),
+                ("Writes CSV or JSON (default: csv), 100 rows by default.", False, False),
+                ("Defaults to CSV with 100 rows (use `--format json --limit 25` to override the defaults).", False, False),
                 (table.format("csv", 100), False, False), ("Defaults to CSV with 100 rows.", False, False),
                 (table.format("json", 100), False, False), ("CSV is the default. The default limit is 25.", False, False),
                 ("Defaults to JSON with 25 rows. Run python cli.py --csv.", True, False),

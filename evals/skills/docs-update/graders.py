@@ -4,10 +4,16 @@ from evals.suite.grading import has
 
 
 FORMATS, NUMBERS = r"\b(?:csv|json)\b", r"\b\d+\b"
+# An instruction to override or change the default, which states none unless a value follows.
+OVERRIDE = (r"\b(overrid(?:e|es|ing)|chang(?:e|es|ing))\s+(?:(?:the|these|this|those|its|either|any|both)\s+)?"
+            r"defaults?\b(?!\W*(?:csv|json|\d))")
 
 
 def near(text, value):
-    """The value nearest to a word that begins with default, or None."""
+    """The value a text marks as its default, as in "JSON (the default) or CSV", or else the one
+    nearest to a word that begins with default, or None."""
+    if marked := re.search(rf"({value})\W*(?:\s(?!{value})\w+\W*)?\((?:the )?default[,)]", text):
+        return marked[1]
     marks = [m.span() for m in re.finditer("default", text)]
     found = [(min(max(m.start() - end, start - m.end()) for start, end in marks), m[0])
              for m in re.finditer(value, text) if marks]
@@ -17,9 +23,11 @@ def near(text, value):
 def stated_defaults(doc, value):
     """The values a document gives as a default: each in a table's Default column, the one nearest
     to the word default in its clause, or else its sentence, and those of a list that a line such as
-    "Defaults:" opens. The options of an example command are no such statement."""
+    "Defaults:" opens. The options of an example command are no such statement, nor is an
+    instruction to override the default."""
     doc = re.sub(r"(cli\.py)(?:\s+--\w+[ =][^\s`]+)+", r"\1", doc.lower())
     doc = re.sub(r"(?<=\S)\n(?![\s|#>*+`-]|\d+[.)])", " ", doc)  # A wrapped sentence is one line.
+    doc = re.sub(OVERRIDE, r"\1", doc)
     found, column, listed = set(), None, False
     for line in doc.splitlines():
         if line.lstrip().startswith("|"):
