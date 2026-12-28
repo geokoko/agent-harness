@@ -227,10 +227,52 @@ def on_spacing_unit(rules, unit):
     return bool(pixels) and not others and all(abs(p) % unit == 0 for p in pixels)
 
 
+def pixel_calc(expression):
+    """Evaluate only arithmetic on pixel lengths and unitless factors, keeping the units until the end."""
+    tokens = re.findall(r"\d*\.?\d+(?:px)?|\S", expression.lower())[::-1]
+    precedence = {"+": 1, "-": 1, "*": 2, "/": 2}
+
+    def parse(level):
+        token = tokens.pop()
+        if token == "(":
+            value, length = parse(1)
+            if tokens.pop() != ")":
+                raise ValueError
+        elif token in ("+", "-"):
+            value, length = parse(3)
+            if token == "-":
+                value = -value
+        else:
+            value, length = float(token.removesuffix("px")), token.endswith("px")
+        while tokens and precedence.get(tokens[-1], 0) >= level:
+            op = tokens.pop()
+            other, other_length = parse(precedence[op] + 1)
+            if op in ("+", "-"):
+                if length != other_length:
+                    raise ValueError
+                value += other if op == "+" else -other
+            elif op == "*" and not (length and other_length):
+                value, length = value * other, length or other_length
+            elif op == "/" and not other_length:
+                value /= other
+            else:
+                raise ValueError
+        return value, length
+
+    try:
+        value, length = parse(1)
+        return value if length and not tokens else None
+    except (ValueError, IndexError, ZeroDivisionError, RecursionError):
+        return None
+
+
 def at_phone(value):
-    """The CSS pixels a width comes to on the narrowest phone, 0 when it is not a length or is
-    computed in a way not read here, such as calc(). A rem or em counts as 16px, a percentage or
-    viewport unit as at most the phone's width; min(), max() and clamp() choose among theirs."""
+    """Width in CSS pixels on the narrowest phone, or 0 for an unreadable value. A rem or em
+    counts as 16px, a percentage or viewport unit as at most the phone's width. A standalone
+    calc() can combine pixel lengths and unitless factors."""
+    calc = re.fullmatch(r"\s*calc\((.*)\)\s*", value, re.I | re.S)
+    if calc:
+        return pixel_calc(calc[1]) or 0
     sizes = [n if u == "px" else n * 16 if u in ("rem", "em") else min(n * PHONE / 100, PHONE)
              for n, u in lengths(value) if u in ("px", "rem", "em", "%", "vw", "svw", "dvw", "lvw")]
     function = value.partition("(")[0].strip().lower() if "(" in value else ""

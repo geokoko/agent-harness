@@ -66,7 +66,8 @@ def invented(e, doc):
         missing |= {f"make {after}" for before, after in zip(words, words[1:])
                     if before == "make" and after not in targets(e)}
     # Markdown links count by their target and text: [a](../b) gives a and ../b.
-    words = [w.strip(".,;:()'\"`") for w in re.split(r"[\s()\[\]]+", doc)]
+    # Keep a leading dot in paths such as .github/workflows/ci.yml.
+    words = [w.lstrip(",;:()'\"`").rstrip(".,;:()'\"`") for w in re.split(r"[\s()\[\]]+", doc)]
     for word in words:
         # A file by its extension, or a directory written with a trailing slash. Emphasis around a path
         # reads as part of a glob, which still matches the path.
