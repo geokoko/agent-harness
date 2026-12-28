@@ -113,7 +113,7 @@ for skill_file in "$repo_root"/codex-skills/*/SKILL.md; do
   [[ -f $skill_file ]] || continue
   skill_dir=$(dirname "$skill_file")
   # Never link into a registry or skill tree, including through aliases.
-  for tree in "$repo_root/codex-skills" "$(dirname -- "$(realpath -- "$skill_dir")")"; do
+  for tree in "$repo_root/shared-skills" "$repo_root/codex-skills" "$(dirname -- "$(realpath -- "$skill_dir")")"; do
     if [[ $skills_path == "$tree" || $skills_path == "$tree"/* ]]; then
       printf 'conflict: skills destination %s is inside source tree %s\n' "$skills_dir" "$tree" >&2
       exit 1

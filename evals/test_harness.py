@@ -199,7 +199,7 @@ class HarnessContracts(unittest.TestCase):
                                             ("claude-skills/install.sh", "claude-skills", "cpo"),
                                             ("scripts/install-codex", "codex-skills", "review")):
                 for skills in (ROOT / registry / skill / "nested", ROOT / registry / "nested",
-                               ROOT / "shared-skills/review", alias / registry / skill):
+                               ROOT / "shared-skills/software-engineering/review", alias / registry / skill):
                     with self.subTest(script=script, skills=str(skills)):
                         result = run(["bash", str(ROOT / script), "--skills-dir", str(skills)])
                         self.assertNotEqual(result.returncode, 0)

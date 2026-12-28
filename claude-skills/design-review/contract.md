@@ -1,1 +1,1 @@
-../../shared-skills/design-review/SKILL.md
+../../shared-skills/product-design/design-review/SKILL.md

@@ -63,7 +63,7 @@ for skill_file in "$source_dir"/*/SKILL.md; do
   source=$(dirname "$skill_file")
   destination="$skills_dir/$(basename "$source")"
   # Never link into a registry or skill tree, including through aliases.
-  for tree in "$source_dir" "$(dirname -- "$(realpath -- "$source")")"; do
+  for tree in "$(dirname "$source_dir")/shared-skills" "$source_dir" "$(dirname -- "$(realpath -- "$source")")"; do
     if [[ $skills_path == "$tree" || $skills_path == "$tree"/* ]]; then
       printf 'conflict: skills destination %s is inside source tree %s\n' "$skills_dir" "$tree" >&2
       exit 1

@@ -1,1 +1,1 @@
-../../shared-skills/note-creation/SKILL.md
+../../shared-skills/learning/note-creation/SKILL.md

@@ -164,7 +164,7 @@ order (supported actions include `write_file(...)`, `command(...)`, and
 Keep interactive sessions lightweight and activate persistence, higher effort,
 and unattended PR/checkpoint contracts only on deliberate away-from-keyboard
 runs (pairing native client modes with the user-invoked
-[unattended](../shared-skills/unattended/SKILL.md) skill):
+[unattended](../shared-skills/software-engineering/unattended/SKILL.md) skill):
 
 - **Antigravity (`agy`):** `agy --mode auto --sandbox` (and `/goal` +
   `/unattended` inside the session; requires unprivileged user namespaces on

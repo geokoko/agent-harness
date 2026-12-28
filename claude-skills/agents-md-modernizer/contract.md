@@ -1,1 +1,1 @@
-../../shared-skills/agents-md-modernizer/SKILL.md
+../../shared-skills/agent-engineering/agents-md-modernizer/SKILL.md

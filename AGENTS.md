@@ -4,7 +4,7 @@ Personal agent instructions, specialist skills, and safe installation/evaluation
 
 - `shared/AGENTS.md` holds personal working agreements, linked from
   `claude/CLAUDE.md`, `codex/AGENTS.md`, and `antigravity/GEMINI.md`.
-- `shared-skills/` holds portable skill contracts.
+- `shared-skills/<category>/<name>/` holds portable skill contracts. Keep native registries flat.
 - `codex-skills/` and `claude-skills/` hold native discovery entries; provider
   metadata may differ. Antigravity reads `~/.agents/skills/` directly (populated
   by `scripts/install-codex`).

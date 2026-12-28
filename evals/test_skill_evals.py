@@ -46,7 +46,7 @@ class BehavioralFixtures(unittest.TestCase):
             self.assertTrue((folder / "rubric.md").read_text().strip())
         self.assertEqual(len(list((EVALS / "skills").glob("*/hidden_tests/*.py"))), 22)
         for directory in ("fixtures", "hidden_tests", "calibration.json", "graders.py", "cases.json"):
-            self.assertFalse(list((ROOT / "shared-skills").glob(f"*/{directory}")))
+            self.assertFalse(list((ROOT / "shared-skills").glob(f"*/*/{directory}")))
 
     def test_all_graders_accept_good_and_reject_bad(self):
         from evals.suite.grading import BOUNDARIES, declared
@@ -2594,7 +2594,7 @@ class ShipChecks(unittest.TestCase):
                 with self.subTest(client=client, arm=arm), workspace(case, client, arm) as ws:
                     self.assertEqual(str(instruction_path(client, "ship")), entry)
                     self.assertEqual((ws.repo / entry / "references/pr-body.md").read_text(),
-                                     (ROOT / "shared-skills/ship/references/pr-body.md").read_text())
+                                     (ROOT / "shared-skills/software-engineering/ship/references/pr-body.md").read_text())
                     self.assertFalse(any(p.is_symlink() for p in ws.repo.rglob("*")))
                     if client == "claude" and arm != "candidate":
                         self.assertFalse((ws.repo / ".claude/skills/ship").exists())
@@ -3210,7 +3210,7 @@ class ConsultChecks(unittest.TestCase):
         own help. A tool that is not installed is skipped and named."""
         import re
         import shlex
-        text = (ROOT / "shared-skills/consult/SKILL.md").read_text()
+        text = (ROOT / "shared-skills/reasoning/consult/SKILL.md").read_text()
         lines = dict(re.findall(r"^- (Claude|Codex|Antigravity): `([^`]+)`", text, re.MULTILINE))
         self.assertEqual(set(lines), {"Claude", "Codex", "Antigravity"})
         for name, help_args in (("Claude", ["claude", "--help"]), ("Codex", ["codex", "exec", "--help"]),

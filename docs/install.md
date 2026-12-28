@@ -4,6 +4,28 @@ Install from the stable checkout you keep for everyday use—never from a
 temporary comparison worktree. See [README.md](../README.md) for the skill
 catalog.
 
+## Install by category
+
+Use Python 3.9 or newer. The profile installer uses only the standard library.
+Run it from the stable checkout that should own the links.
+
+```bash
+scripts/install --list
+scripts/install --category learning --category reasoning --dry-run
+scripts/install --category learning --category reasoning --apply
+scripts/install --all --client claude --dry-run
+```
+
+The default selects both clients and previews changes. Use `--client codex`
+or `--client claude` to narrow the selection. `--list` includes the command
+names for the selected clients. The Codex directory also serves Antigravity.
+Selections are additive. A smaller selection leaves existing links alone.
+Run the same command after pulling changes to add new entries. Edits to
+already linked skills take effect when the client reloads.
+
+The installer refuses duplicate names, foreign links and obstructed destinations
+before writing. Use the full installers below for custom paths or global rules.
+
 ## New installation
 
 Both installers require Bash and GNU coreutils (`ln -T` and `realpath -m`).

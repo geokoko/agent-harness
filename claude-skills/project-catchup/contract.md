@@ -1,1 +1,1 @@
-../../shared-skills/project-catchup/SKILL.md
+../../shared-skills/software-engineering/project-catchup/SKILL.md

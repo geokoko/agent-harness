@@ -30,6 +30,11 @@ def available(revision):
                           cwd=ROOT, capture_output=True).returncode == 0
 
 
+def available_path(revision, path):
+    return subprocess.run(["git", "cat-file", "-e", f"{revision}:{path}"],
+                          cwd=ROOT, capture_output=True).returncode == 0
+
+
 def extract(revision, destination):
     archive = subprocess.check_output(["git", "archive", revision], cwd=ROOT)
     with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
@@ -57,8 +62,12 @@ class BaselineEvaluation(unittest.TestCase):
                 report = self.compare(revision)
                 self.assertEqual(report["old"]["installer_summary"], {"passed": 16, "total": 16})
                 workloads = report["old"]["workloads"]
-                self.assertEqual(workloads["code_review"]["paths"], ["shared-skills/review/SKILL.md"])
-                self.assertEqual(workloads["task_recovery"]["paths"], ["shared-skills/handoff/SKILL.md"])
+                for key, category, skill in (("code_review", "software-engineering", "review"),
+                                             ("task_recovery", "reasoning", "handoff")):
+                    grouped = f"shared-skills/{category}/{skill}/SKILL.md"
+                    flat = f"shared-skills/{skill}/SKILL.md"
+                    expected = grouped if available_path(revision, grouped) else flat
+                    self.assertEqual(workloads[key]["paths"], [expected])
                 self.assertEqual(workloads["implementation_plan"]["files"], 0)
 
     @unittest.skipUnless(available(LEGACY), UNPUBLISHED)

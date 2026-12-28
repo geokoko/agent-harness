@@ -1,1 +1,1 @@
-../../shared-skills/review/SKILL.md
+../../shared-skills/software-engineering/review/SKILL.md
