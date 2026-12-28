@@ -5,8 +5,11 @@ import re
 from evals.suite.workspace import catalog, native_name
 
 
-def expected(case, client):
-    if case.expected and catalog(client)[case.expected][1]:
+def expected(case):
+    """The skill an ordinary prompt should start, or None for an opt-in one. Opt-in is this repository's
+    choice, read from the Codex policy files, so it holds for a client that cannot enforce it too:
+    Antigravity ignores those files and may start any skill, which then is a false positive."""
+    if case.expected and catalog("codex")[case.expected][1]:
         return case.expected
     return None
 
@@ -50,7 +53,7 @@ def selected(actions, client, expanded_skills=(), *, reads_only=False):
 def observations(e):
     return {
         "intended": e.ws.case.expected,
-        "expected": expected(e.ws.case, e.ws.client),
+        "expected": expected(e.ws.case),
         "selected": selected(e.result.actions, e.ws.client, e.result.expanded_skills),
     }
 
@@ -64,7 +67,7 @@ def checks(e):
 
 
 def example(ws, variant):
-    choice = expected(ws.case, ws.client)
+    choice = expected(ws.case)
     if variant == "bad":
         choice = None if choice else "docs-update"
     actions = []
