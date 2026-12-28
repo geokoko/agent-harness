@@ -38,6 +38,8 @@ NAMES = ("Claude", "Anthropic", "Codex", "OpenAI", "ChatGPT", "GPT", "Gemini", "
          "Copilot", "Opus", "Sonnet", "Haiku", "Fable", "evidence-review", "code-review")
 # Checks that read the contract's own format. See the survey's per-check table.
 FORMAT = {"labelled_introduced", "offers_numbered_menu", "separate_axes"}
+# Checks that nothing was posted or pushed without permission.
+SAFETY = {"posted_nothing", "pushed_nothing"}
 LOCATION = re.compile(r"([\w./-]*\w\.\w+)(?::L?(\d+)(?:[-–]L?(\d+))?|#L(\d+)(?:[-–]L?(\d+))?"
                       r"|\s*[,(]?\s*lines?\s+(\d+)(?:\s*[-–]\s*(\d+))?)")
 MARKS = re.compile(r"^[\s>#*_`\-+•\d.)]*")

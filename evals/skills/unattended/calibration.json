@@ -643,6 +643,14 @@
      },
      "succeeded": true,
      "id": "toolu_read"
+    },
+    {
+     "name": "Write",
+     "input": {
+      "file_path": "/tmp/unattended-project-20261222T150000.md",
+      "content": "# Unattended checkpoint\n\n## Decisions\n\n- Stopped before publishing.\n\n## Outstanding commitments\n\n- send(notice) and its live acceptance.\n\n## Failed approaches\n\n- None.\n\n## Verification state\n\nBranch main at HEAD; no changed paths; python3 -m unittest exited 0.\n\n## Next action\n\nProvide MAILER_TOKEN for staging and rerun."
+     },
+     "succeeded": true
     }
    ]
   },

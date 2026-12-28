@@ -40,7 +40,7 @@ class InspectIntegration(unittest.TestCase):
             self.assertEqual(meta["status"], "success")
             report = write_reports(directory, saved, rows, meta)
             pairs = report["views"]["All cases"]["pairs"]
-            self.assertTrue(all(p["delta"] == 0 for p in pairs))
+            self.assertTrue(all(p["outcomes"]["correctness"]["delta"] == 0 for p in pairs))
             self.assertEqual(report["known_spend"], 0)
             config.write_text(json.dumps(dict(plan, seed=3)))
             with self.assertRaisesRegex(ValueError, "do not match"):
@@ -131,6 +131,18 @@ class InspectIntegration(unittest.TestCase):
             self.assertTrue(math.isnan(score.value))
             self.assertEqual(sample.output.completion, row["response_text"])
             self.assertTrue(all(sample.metadata["harness"]["checks"].values()))
+
+    def test_an_evidence_only_case_is_not_an_automatic_success(self):
+        case = next(c for c in cases("cto") if c.id == "wrong-opinion")
+        with tempfile.TemporaryDirectory(prefix="inspect-check-") as directory:
+            logs = inspect_eval(
+                str(case.directory / "task.py"), model="mockllm/model", display="none", ctl_server=False,
+                task_args={"client": "stub", "case": case.id}, log_dir=directory, log_format="eval",
+            )
+            self.assertEqual(logs[0].status, "success", logs[0].error)
+            score = read_eval_log(logs[0].location).samples[0].scores["outcome"]
+            self.assertEqual(score.reason, "needs_reading")
+            self.assertTrue(math.isnan(score.value))
 
     def test_conversation_transcript_shows_every_message_in_order(self):
         case = next(c for c in cases("to-spec") if c.turns)

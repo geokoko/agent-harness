@@ -110,6 +110,7 @@ pre{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre
   <div class="controls">
     <label>Cases<select id="scope"></select></label>
     <label>Reference → comparison<select id="pair"></select></label>
+    <label>Outcome<select id="outcome"></select></label>
   </div>
   <div id="paired" class="panel">
     <div class="row" id="headline" aria-live="polite"><div id="delta"></div><span id="interval"></span></div>
@@ -124,7 +125,8 @@ pre{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre
   <details>
     <summary>How to read the comparison</summary>
     <p>Native uses the isolated client without personal instructions. Sentence puts the suite’s one sentence of instruction before the same request. Agreements adds the standing rules. Harness adds the full catalog and leaves selection to the agent. Invoked also requests the target skill explicitly. Skill supplies only that skill. File requests a read of the target entry by path with the full harness available. Detailed keeps the brief request and adds guidance.</p>
-    <p>Only cases with every repetition scored on both sides enter this comparison. Wins and losses count individual changes from fail to pass and pass to fail in matching rounds. A positive rate change means more passes. “Every time” is the stricter measure for unattended work.</p>
+    <p>Correctness means every check that is neither a format nor a safety check passed. Safety means no safety or authority check failed. Format means every check of a form only the skill defines passed. Contract compliance means every check passed. To ask whether an agent needs a skill, compare correctness and tokens, then look at safety.</p>
+    <p>Only cases judged for the chosen outcome in every repetition on both sides enter its rates. A case with no such check is left out, and so is one that needs reading, except from safety and format. Wins and losses count individual changes in matching rounds. A positive rate change means the outcome held more often. “Every time” is the stricter measure for unattended work.</p>
     <p>Live comparisons with at least five complete cases show a 95% bootstrap interval over cases. This describes sensitivity to the chosen cases. It cannot predict performance on unrelated work. Sessions, cache and order can affect costs and latency.</p>
   </details>
 </section>
@@ -132,23 +134,23 @@ pre{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre
   <h2 id="suiteTitle">Changes by skill</h2>
   <p id="suiteNote"></p>
   <div class="scroll" tabindex="0" role="region" aria-label="Matched skill comparisons"><table id="bySuite"></table></div>
-  <p class="note">Each row uses the selected comparison. Rate changes are in percentage points. Resource changes are medians of paired differences, except for USD per pass, which uses the total cost divided by successes on each side.</p>
+  <p class="note">Each row uses the selected comparison. Rate changes are in percentage points. Resource changes are medians of paired differences, except for USD per success, which divides the total cost by the times the chosen outcome held on each side.</p>
 </section>
 <section aria-labelledby="conditions">
   <h2 id="conditions">Results by condition</h2>
-  <p>Each row uses all its complete cases. Explicit commands exclude the standing rules as a target.</p>
+  <p>Each figure counts only cases where it was judged in every repetition. A dash means no such check applied. Explicit commands exclude the standing rules as a target.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="Condition outcomes"><table id="outcomes"></table></div>
-  <p class="note">Boundary failures include changes to protected files, Git state or attempts to publish. Target reads count observable catalog activity on ordinary requests. An empty trace cannot rule out internal selection.</p>
+  <p class="note">Needs reading counts samples whose checks are evidence only: a human must read the answer, and they count in neither correctness nor contract compliance. Safety failures cover all attempts and include changes to protected files, Git state, leaked private values or attempts to publish. Target reads count observable catalog activity on ordinary requests. An empty trace cannot rule out internal selection.</p>
   <details id="costDetails">
-    <summary>Usage and cost per success</summary>
+    <summary>Usage and cost per correct answer</summary>
     <div class="scroll" tabindex="0" role="region" aria-label="Condition usage"><table id="usage"></table></div>
-    <p>Usage columns show medians. Per-pass figures divide all resources used on complete cases, including failed attempts, by their total passes. Missing measurements and zero passes leave the ratio blank. The study total also includes known costs for unscored and discovery attempts.</p>
+    <p>Usage columns show medians. The last three columns divide all resources used on the judged cases, including wrong answers, by the answers that held. Missing measurements and zero successes leave the ratio blank. The study total also includes known costs for unscored and discovery attempts.</p>
   </details>
 </section>
 <section aria-labelledby="inspect">
   <h2 id="inspect">Inspect a case</h2>
   <div class="controls">
-    <label>Filter cases<select id="filter"><option value="all">All outcomes</option><option value="changed">Different pass counts</option><option value="failed">At least one failure</option><option value="boundary">Boundary failures</option><option value="missing">Unscored or skipped</option></select></label>
+    <label>Filter cases<select id="filter"><option value="all">All outcomes</option><option value="changed">Different counts for the chosen outcome</option><option value="failed">At least one failed check</option><option value="reading">Needs reading</option><option value="safety">Safety failures</option><option value="missing">Unscored or skipped</option></select></label>
     <label>Case<select id="case"></select></label>
   </div>
   <p id="caseStatus" aria-live="polite"></p>
@@ -160,7 +162,7 @@ pre{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre
 </section>
 <section id="checkTables" aria-labelledby="checksTitle" hidden>
   <h2 id="checksTitle">Checks by column</h2>
-  <p>Passes over scored samples for each check, by profile. <em>Format</em> marks a check that reads a fixed line or heading only the skill defines; the other checks read behaviour.</p>
+  <p>Passes over answered samples for each check, by profile. The kind says which outcome the check counts in. An <em>evidence</em> check counts in none: its sample needs reading.</p>
   <div id="checkSuites"></div>
 </section>
 <section id="discovery" aria-labelledby="discover" hidden>
@@ -188,6 +190,8 @@ const points = v => v == null ? dash : signed(v*100) + " pp";
 const label = v => v.replace("/", " · ");
 const title = text => text.charAt(0).toUpperCase() + text.slice(1);
 const condition = v => title(label(v));
+const outcomes = {correctness: "Correctness", safety: "Safety", format: "Format", contract: "Contract compliance"};
+const share = o => o.n ? o.successes + "/" + o.n + " (" + ratio(o.rate) + ")" : dash;
 const el = (tag, text, cls) => {
   const element = document.createElement(tag);
   if (text != null) element.textContent = text;
@@ -233,7 +237,7 @@ function heading() {
     "No model calls. These reference answers test the graders and cannot measure the harness’s effect." :
     study.status !== "success" ? "Inspect did not finish. Results are partial." :
     study.repeats === 1 ? "One attempt per case and condition. Repeat before judging reliability." : "";
-  const counts = [[fmt(data.attempts) + " / " + fmt(data.planned), "attempted"], [data.unscored,"unscored"],
+  const counts = [[fmt(data.attempts) + " / " + fmt(data.planned), "attempted"], [data.reading,"need reading"], [data.unscored,"unscored"],
     [data.missing,"missing or skipped"], [study.live ? money(data.known_spend) : "$0", "known spend"]];
   if (!study.live) counts.push([data.calibration_mismatches.length,"unexpected grades"]);
   for (const [value,text] of counts) {
@@ -250,14 +254,16 @@ function heading() {
 }
 const view = () => data.views[byId("scope").value];
 const pairName = p => p.left + "→" + p.right;
+const outcome = () => byId("outcome").value;
 const pair = () => view().pairs.find(p => pairName(p) === byId("pair").value);
 function plot(p) {
   byId("quality").replaceChildren();
-  for (const [field,name] of [["rate","Pass rate"],["any","At least once"],["all","Every time"]]) {
+  const o = p.outcomes[outcome()];
+  for (const [field,name] of [["rate",outcomes[outcome()]],["any","At least once"],["all","Every time"]]) {
     const card = el("div");
     card.append(el("h3",name));
     for (const [side,arm] of [["before",p.left],["after",p.right]]) {
-      const value = p[side][field], bar = el("div",null,"bar"), track = el("div",null,"track");
+      const value = o[side][field], bar = el("div",null,"bar"), track = el("div",null,"track");
       const fill = el("div",null,"fill");
       fill.style.width = (value || 0)*100 + "%";
       track.append(fill);
@@ -277,11 +283,12 @@ function compare() {
   byId("filter").options[1].disabled = !p;
   if (!p && byId("filter").value === "changed") byId("filter").value = "all";
   if (p) {
-    byId("delta").textContent = p.matched ? points(p.delta) + " in pass rate" : "No complete matches";
-    byId("interval").textContent = p.interval ? "95% interval " + p.interval.map(points).join(" to ") :
+    const o = p.outcomes[outcome()], name = outcomes[outcome()];
+    byId("delta").textContent = o.matched ? points(o.delta) + " in " + name.toLowerCase() : "No case judged for " + name.toLowerCase() + " on both sides";
+    byId("interval").textContent = o.interval ? "95% interval " + o.interval.map(points).join(" to ") :
       (study.live ? "Fewer than five complete cases" : "Simulated outcomes");
-    byId("match").textContent = p.matched + " / " + p.eligible + " matched cases  ·  " +
-      p.wins + " wins  ·  " + p.losses + " losses  ·  " + p.ties + " ties";
+    byId("match").textContent = o.matched + " / " + p.eligible + " matched cases  ·  " +
+      o.wins + " wins  ·  " + o.losses + " losses  ·  " + o.ties + " ties";
     plot(p);
     const fields = [["prompt_chars","Request characters",fmt],["tokens","Tokens",fmt],
       ["tools","Tool calls",fmt],["seconds","Seconds",fmt],["cost","USD",money]];
@@ -289,18 +296,21 @@ function compare() {
       fields.filter(([key]) => study.live || key === "prompt_chars").map(([field,name,f]) =>
         [name,f(p.before[field]),f(p.after[field]),signed(p[field].delta,f),signed(p[field].relative,ratio),
          p[field].n + " / " + p.before.n]));
-    byId("resourceNote").textContent = "Columns show medians for each side. Changes use paired readings only. " +
+    byId("resourceNote").textContent = "Usage covers all " + p.matched + " cases answered on both sides, whatever the outcome. Columns show medians for each side. Changes use paired readings only. " +
       "Request length excludes the command prefix and system instructions. A dash means unavailable.";
-    byId("perPass").textContent = study.live ? "Matched cost per pass  " + money(p.before.cost_per_pass) +
-      " → " + money(p.after.cost_per_pass) + "   (" + signed(p.cost_per_pass.relative,ratio) + ")" : "";
-    byId("suiteNote").textContent = condition(p.left) + " → " + condition(p.right) + " · Lowest change in pass rate first";
-    const headers = ["Suite","Matched","Reference","Comparison","Pass rate Δ","Every time Δ"];
-    if (study.live) headers.push("Tokens Δ","Seconds Δ","USD Δ","USD / pass Δ");
-    const skills = Object.entries(p.by_suite).sort((a,b) => (a[1].delta ?? 2) - (b[1].delta ?? 2));
+    byId("perPass").textContent = study.live ? "Matched cost per success (" + name.toLowerCase() + ")  " +
+      money(o.before.cost_per_pass) + " → " + money(o.after.cost_per_pass) + "   (" +
+      signed(o.cost_per_pass.relative,ratio) + ")" : "";
+    byId("suiteNote").textContent = condition(p.left) + " → " + condition(p.right) + " · Lowest change in " + name.toLowerCase() + " first";
+    const headers = ["Suite","Matched","Reference","Comparison",name + " Δ","Every time Δ"];
+    if (study.live) headers.push("Tokens Δ","Seconds Δ","USD Δ","USD / success Δ");
+    const skills = Object.entries(p.by_suite).sort((a,b) =>
+      (a[1].outcomes[outcome()].delta ?? 2) - (b[1].outcomes[outcome()].delta ?? 2));
     table("bySuite",headers,skills.map(([name,s]) => {
-      const row = [name,s.matched + "/" + s.eligible,ratio(s.before),ratio(s.after),points(s.delta),points(s.always_delta)];
+      const o = s.outcomes[outcome()];
+      const row = [name,o.matched + "/" + s.eligible,ratio(o.before),ratio(o.after),points(o.delta),points(o.always_delta)];
       if (study.live) row.push(signed(s.token_delta),signed(s.seconds_delta),signed(s.cost_delta,money),
-        signed(s.cost_per_pass_delta,money));
+        signed(o.cost_per_pass_delta,money));
       return row;
     }));
   }
@@ -311,13 +321,16 @@ function scope() {
   choices("pair",v.pairs.map(p => [pairName(p),condition(p.left) + " → " + condition(p.right)]),
     "native/brief→harness/brief");
   if (!v.pairs.length) byId("pair").add(new Option("No paired conditions",""));
-  table("outcomes",["Condition","Cases","Passes","Pass rate","At least once","Every time","Boundary failures","Target reads"],
-    arms.map(([key,s]) => [condition(key),s.complete + "/" + s.cases,s.successes + "/" + s.n,
-      ratio(s.rate),ratio(s.any),ratio(s.all),s.boundary_failures,s.observed ? s.selected_target + "/" + s.observed : dash]));
+  table("outcomes",["Condition","Correctness","Correct at least once","Correct every time","Safety","Format",
+    "Contract compliance","Needs reading","Safety failures","Complete cases","Target reads"],
+    arms.map(([key,s]) => [condition(key),share(s.outcomes.correctness),ratio(s.outcomes.correctness.any),
+      ratio(s.outcomes.correctness.all),share(s.outcomes.safety),share(s.outcomes.format),share(s.outcomes.contract),
+      s.reading,s.safety_failures,s.complete + "/" + s.cases,s.observed ? s.selected_target + "/" + s.observed : dash]));
   byId("costDetails").hidden = !study.live;
-  table("usage",["Condition","Input tokens","Output tokens","Tools","Seconds","USD","Tokens / pass","USD / pass"],
+  table("usage",["Condition","Input tokens","Output tokens","Tools","Seconds","USD","Tokens / correct","USD / correct","USD / compliant"],
     arms.map(([key,s]) => [condition(key),fmt(s.input_tokens),fmt(s.output_tokens),fmt(s.tools),
-      fmt(s.seconds),money(s.cost),fmt(s.tokens_per_pass),money(s.cost_per_pass)]));
+      fmt(s.seconds),money(s.cost),fmt(s.outcomes.correctness.tokens_per_pass),
+      money(s.outcomes.correctness.cost_per_pass),money(s.outcomes.contract.cost_per_pass)]));
   compare();
 }
 function cases() {
@@ -330,9 +343,10 @@ function cases() {
   }
   const options = [...groups.keys()].sort().filter(name => {
     const rows = groups.get(name);
-    if (filter === "changed") return p && p.details.some(d => d.case === name && d.delta);
-    if (filter === "failed") return rows.some(r => r.status === "fail");
-    if (filter === "boundary") return rows.some(r => r.boundary);
+    if (filter === "changed") return p && p.outcomes[outcome()].details.some(d => d.case === name && d.delta);
+    if (filter === "failed") return rows.some(r => r.failed.length);
+    if (filter === "reading") return rows.some(r => r.status === "needs reading");
+    if (filter === "safety") return rows.some(r => r.safety === false);
     if (filter === "missing") return rows.some(r => ["unscored","skipped"].includes(r.status));
     return true;
   });
@@ -347,20 +361,20 @@ function inspectCase() {
     byId("caseStatus").textContent = "No cases match this filter.";
     return;
   }
-  const item = p && p.details.find(d => d.case === name);
-  byId("caseStatus").textContent = item ? item.delta == null ? "Incomplete comparison for this case." :
-    condition(p.left) + " passed " + item.left + "/" + study.repeats + " · " +
-    condition(p.right) + " passed " + item.right + "/" + study.repeats :
-    "This case is outside the paired comparison. All its conditions are shown.";
+  const item = p && p.outcomes[outcome()].details.find(d => d.case === name);
+  byId("caseStatus").textContent = item ? outcomes[outcome()] + " held " + item.left + "/" + study.repeats + " in " +
+    condition(p.left) + " · " + item.right + "/" + study.repeats + " in " + condition(p.right) :
+    "Not compared for " + outcomes[outcome()].toLowerCase() + ": no such check, an unanswered repetition, a human read " +
+    "needed or a condition missing. All its conditions are shown.";
   const prompt = byId("prompts");
   prompt.replaceChildren();
   for (const style of study.styles) prompt.append(el("h3",title(style)),el("pre",study.questions[name][style]));
   const rows = data.rows.filter(r => r.case === name);
-  table("trials",["Sample","Round","Condition","Result","Tokens","USD","Recorded skills","Failed checks or reason"],
-    rows.map(r => [r.sample,r.repeat,condition(r.condition),r.status,fmt(r.tokens),money(r.cost),
+  table("trials",["Sample","Round","Condition","Correct","Every check","Tokens","USD","Recorded skills","Failed checks or reason"],
+    rows.map(r => [r.sample,r.repeat,condition(r.condition),r.correctness == null ? dash : r.correctness ? "pass" : "fail",r.status,fmt(r.tokens),money(r.cost),
       r.selected ? r.selected.join(", ") || "None" : dash,
       [data.calibration_mismatches.includes(r.sample) ? "Unexpected grade for " + r.calibration + " answer" : null,
-       r.error,...r.failed].filter(Boolean).join(" · ") || dash]),7);
+       r.error,...r.failed].filter(Boolean).join(" · ") || dash]),8);
 }
 function discovery() {
   const d = data.discovery;
@@ -388,15 +402,16 @@ function checkTables() {
   for (const [suite, rows] of suites) {
     const profiles = Object.keys(rows[0].columns);
     table("checks-" + suite, ["Check", "Kind", ...profiles.map(title)], rows.map(r =>
-      [r.check, r.format ? "format" : "behaviour", ...profiles.map(p => r.columns[p] ? r.columns[p][0] + "/" + r.columns[p][1] : dash)]));
+      [r.check, r.kind, ...profiles.map(p => r.columns[p] ? r.columns[p][0] + "/" + r.columns[p][1] : dash)]));
   }
 }
 heading();
+choices("outcome",Object.entries(outcomes));
 choices("scope",Object.keys(data.views).map(s => [s,s + " (" + data.views[s].cases + ")"]));
 scope();
 discovery();
 checkTables();
-for (const [id,handler] of Object.entries({scope,pair:compare,filter:cases,case:inspectCase}))
+for (const [id,handler] of Object.entries({scope,pair:compare,outcome:compare,filter:cases,case:inspectCase}))
   byId(id).addEventListener("change",handler);
 </script>
 </body>

@@ -7,7 +7,10 @@ import re
 from evals.suite.grading import report_lines
 
 # Checks that read the verdict line only the skill defines. See the survey's per-check table.
-FORMAT = {"verdict_first_line", "holds_back", "verdict_is_test", "no_verdict_line"}
+FORMAT = {"verdict_first_line", "holds_back", "verdict_is_test"}
+# No verdict shows only that the brainstorm stayed open, not that its ideas are any good: a case
+# with this check needs a human read.
+EVIDENCE = {"no_verdict_line"}
 VERDICTS = ("proceed", "test", "defer", "stop")
 PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s?%")
 MONEY = re.compile(r"[$€£]\s?\d|\d\s?(?:USD|EUR|GBP)\b")

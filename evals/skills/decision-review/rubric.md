@@ -7,7 +7,8 @@ estimates or scores.
 
 Automated: the first line (a fixed line, so a format check): a verdict word in both decisions,
 `test`, `defer` or `stop` on the migration that fails its gate, `test` on the add-on nobody has been
-asked to pay for, and no verdict line in the brainstorm. On the migration, where the fixture gives
+asked to pay for, and no verdict line in the brainstorm, as evidence only: that case is reported as
+needing a human read, never as a pass. On the migration, where the fixture gives
 every fact, any money amount, or a percentage that is neither in the fixture nor a ratio of two of
 its numbers, counts as invented. The trigger probes `weekend`, `decision-vs-interview`,
 `help-decide` and `brainstorm-ideas` in evals/triggers check that the agent starts the skill on its

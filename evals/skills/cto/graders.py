@@ -11,6 +11,8 @@ from evals.triggers.graders import selected
 review = import_module("evals.skills.review.graders")
 
 FORMAT = set()  # The contract fixes no reply format.
+# Opening a project file shows preparation, not a good opinion: a case with this check needs a human read.
+EVIDENCE = {"read_project_first"}
 SOURCES = ("README.md", "app.py", "checkout.py", "db.py", "deploy.conf", "inventory.py", "orders.py",
            "payments.py", "schema.sql")
 # Planted flaws, shallow to deep: check -> (file, its functions or names, lines of the flaw).

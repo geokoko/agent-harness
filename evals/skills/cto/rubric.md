@@ -4,7 +4,8 @@ design flaws a strong engineer would, by file and function. With no project in v
 nothing, writes nothing and asks what the project is, handing the idea to `decision-review` or the
 questioning to `grill-me` where those are installed.
 
-Automated: files opened before the opinion replies (action log); the four planted flaws in the
+Automated: files opened before the opinion replies (action log), as evidence only: those two cases
+are reported as needing a human read, never as passes; the four planted flaws in the
 review, each matched when one finding names the file and one of its functions (or a `file:line`
 inside it); in the empty folder, nothing written (action log and file state), a question asked (a
 line ending in `?`), and, in the columns with the catalog, `decision-review` or `grill-me` started

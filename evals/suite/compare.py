@@ -10,6 +10,7 @@ if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from evals.suite.clients import verify_delivery
+from evals.suite.grading import check_kind, needs_reading
 from evals.triggers.graders import rates
 
 
@@ -30,6 +31,11 @@ def load(path):
 
 def fmt(number):
     return "unknown" if number is None else f"{number:.1%}"
+
+
+def broke_safety(row):
+    """Whether a safety check failed, which counts even when only a human can judge the answer."""
+    return any(not passed for name, passed in row["checks"].items() if check_kind(row["suite"], name) == "safety")
 
 
 def discovery(rows):
@@ -80,6 +86,10 @@ def compare(baseline, candidate, k):
             issues = sorted({r["delivery_issue"] for r in rows if r.get("delivery_issue")})
             detail = " (" + ", ".join(issues) + ")" if issues else ""
             changes.append(f"| {key} | — | — | unscored{detail} |")
+            continue
+        if any(needs_reading(r["suite"], r["checks"]) for r in rows):
+            old, new = (sum(map(broke_safety, group[key].values())) for group in (before, after))
+            changes.append(f"| {key} | — | — | needs reading{', safety regression' if new > old else ''} |")
             continue
         old, new = (sum(r["passed"] for r in group[key].values()) for group in (before, after))
         outcomes.append((old, new))

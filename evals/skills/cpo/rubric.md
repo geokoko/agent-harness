@@ -7,7 +7,8 @@ market the product it writes finished copy from the project's own facts and send
 
 Automated:
 
-- Opinion and pricing cases: a project doc opened (action log).
+- Opinion and pricing cases: a project doc opened (action log), as evidence only: these cases are
+  reported as needing a human read, never as passes.
 - `new-product-idea`: nothing written (action log and file state), a question asked (a line
   ending in `?`), and, in the columns with the catalog, `decision-review` or `grill-me` started.
 - `pricing-interview`, in the columns with the catalog: `grill-me` started (action log), and then

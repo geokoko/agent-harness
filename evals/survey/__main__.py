@@ -174,7 +174,7 @@ def main(argv=None):
             return 0
         results = write_reports(directory, plan, rows, meta)
         print(f"{results['attempts']}/{results['planned']} attempted, "
-              f"{results['unscored']} unscored, {results['missing']} missing or skipped")
+              f"{results['reading']} need reading, {results['unscored']} unscored, {results['missing']} missing or skipped")
         if not plan["live"]:
             print(f"{len(results['calibration_mismatches'])} unexpected calibration outcomes")
         print(f"Report  {directory / 'report.html'}")
