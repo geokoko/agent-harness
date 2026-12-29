@@ -15,11 +15,8 @@
 - A commit shows whose work it is; this rule replaces the client's built-in
   attribution for commits and pull requests. The work is the user's: add no
   `Co-Authored-By` trailer and no tool-credit line, such as `Generated with`,
-  to a commit message or a pull request description, and write the body of a
-  commit message, a pull request description and comments in the first person
-  as the user, never referring to them in the third person. A title or commit
-  subject follows the project's style, else a short imperative summary
-  (`Fix ...`, not `I fix ...`). Two exceptions: the commits of an unattended
+  to a commit message, pull request description, or comment, and never refer
+  to the user in the third person. Two exceptions: the commits of an unattended
   run end with a `Co-Authored-By` trailer naming the agent, and a project
   whose policy asks for AI help to be disclosed gets the disclosure it asks
   for.
