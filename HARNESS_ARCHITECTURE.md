@@ -51,7 +51,10 @@ Each skill lives under `shared-skills/<category>/<name>/`. The two client
 registries stay flat, so a change of category preserves command names.
 `scripts/install` discovers categories from the directory tree and matches
 client entries through their links. It checks all selected destinations
-before writing. The full installers still support their original flags.
+before writing. Additive installs remain the default. Explicit maintenance
+modes use the current catalog and symlink targets to recognize managed
+entries without a persistent installation manifest. The full installers
+still support their original flags.
 
 [shared-skills/](shared-skills/) holds the canonical body for every skill in
 [the catalog](README.md#skill-catalog). Shared frontmatter contains only `name`

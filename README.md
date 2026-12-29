@@ -120,6 +120,13 @@ scripts/install --category learning --category reasoning --apply
 scripts/install --all --client codex --dry-run
 ```
 
+An ordinary install adds missing links and keeps earlier selections. Use
+`scripts/install --prune` to remove retired links, `--migrate` to retarget
+existing links after switching checkouts, or `--sync` to match a selection
+exactly. All three preview changes unless you pass `--apply`. A category
+sync removes other managed categories for the selected clients. See the
+[maintenance examples](docs/install.md#maintain-installed-skills) before applying.
+
 The two original installers still support full installations and custom
 destinations. Both installers require Bash and GNU coreutils (`ln -T`, `realpath -m`). Stock
 macOS/BSD utilities do not satisfy this requirement. Run from your stable
