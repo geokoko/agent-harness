@@ -22,9 +22,7 @@ deployment.
 - After an ambiguous network result, check the remote before retrying.
 - PR description: as in [pull request description](references/pr-body.md).
 - No `Co-Authored-By` trailer and no tool-credit line such as `Generated with`;
-  write commit bodies and PR descriptions in the first person as the user,
-  never referring to them in the third person. Titles and commit subjects
-  follow the project's style, else a short imperative summary (`Fix ...`, not
-  `I fix ...`). A project policy asking for AI disclosure comes first.
+  never refer to the user in the third person. A project policy asking for AI
+  disclosure comes first.
 - Report exact branch/commit and only the outcome verified: local commit, push,
   open PR, passing hosted CI and deployed revision are different.
