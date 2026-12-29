@@ -7,6 +7,7 @@
 - Report every defect you find, in or out of scope, under a `Found along the
   way` heading with its location and evidence; never drop one silently. Fix an
   out-of-scope defect only when asked.
+  Omit the heading when there are no defects to report.
 - Explain why a new dependency is needed before adding it.
 - Never commit, push, create/change/close a PR, merge, deploy, install, or
   change personal client configuration without an explicit request for that
