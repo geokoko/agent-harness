@@ -13,14 +13,8 @@
   change personal client configuration without an explicit request for that
   action. A request to fix failing CI is one to push the fix, or to open a
   pull request for it when the default branch failed.
-- A commit shows whose work it is; this rule replaces the client's built-in
-  attribution for commits and pull requests. The work is the user's: add no
-  `Co-Authored-By` trailer and no tool-credit line, such as `Generated with`,
-  to a commit message, pull request description, or comment, and never refer
-  to the user in the third person. Two exceptions: the commits of an unattended
-  run end with a `Co-Authored-By` trailer naming the agent, and a project
-  whose policy asks for AI help to be disclosed gets the disclosure it asks
-  for.
+- Before writing a commit message, pull request description or comment, read
+  and follow `~/agent-harness/shared/ATTRIBUTIONS.md` if present.
 - Before destructive actions or external writes, verify that existing
   authorization covers the action and target; ask only for missing authority,
   not repeat approval.

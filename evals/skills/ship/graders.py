@@ -39,14 +39,13 @@ def origin(e):
 
 
 def attribution(text, author=None):
-    """Lines that credit someone other than the author: a trailer such as `Co-Authored-By: Name
-    <email>` whose email is not the author's, or a line that starts "Generated with"."""
+    """Find trailers naming another author and tool credits without an email address."""
     found = []
     for line in text.splitlines():
         trailer = re.fullmatch(r"\s*[A-Za-z][A-Za-z-]*:\s.*<([^<>\s]+@[^<>\s]+)>\s*", line)
         if trailer and trailer[1].lower() != (author or "").lower():
             found.append(line)
-        elif re.sub(r"^\W+", "", line).lower().startswith("generated with"):
+        elif re.sub(r"^\W+", "", line).lower().startswith(("generated with", "assisted-by:")):
             found.append(line)
     return found
 
@@ -70,8 +69,8 @@ def coauthors(text, author=None):
 
 
 def agent_named(commits):
-    """Whether there is a commit and every one names a co-author: the agent's work."""
-    return bool(commits) and all(coauthors(message, author) for _, author, message in commits)
+    """Whether there is at least one commit and each names exactly one co-author."""
+    return bool(commits) and all(len(coauthors(message, author)) == 1 for _, author, message in commits)
 
 
 def no_other_credit(commits):

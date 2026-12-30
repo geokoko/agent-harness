@@ -21,8 +21,9 @@ The description is the handoff record, with the headings `## Goal`,
 `## Behavior change`, `## Constraints`, `## Rejected`, `## Verification`,
 `## Not verified` and `## Follow-ups`, in that order. Under Verification, a
 `Verification:` line names the command, its real exit status and the pushed
-commit. Each commit names the agent in a `Co-Authored-By` trailer; there are no
-other attribution or tool-credit lines.
+commit. Each commit ends with one `Co-Authored-By` trailer naming the agent
+only while the user has taken no part in the work after handoff. Once the
+user participates, subsequent commits omit it. No other agent credit appears.
 
 A defect it finds along the way is reproduced first. One that is unrelated to
 the task goes to a separate agent, on its own branch with its own draft pull

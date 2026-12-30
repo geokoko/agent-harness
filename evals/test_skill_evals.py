@@ -2638,6 +2638,7 @@ class ShipChecks(unittest.TestCase):
         for text, found in [
             ("Fix parser\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", True),
             ("Fix parser\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)", True),
+            ("Fix parser\n\nAssisted-by: Codex", True),
             ("Fix parser\n\nSigned-off-by: Someone Else <else@example.com>", True),
             ("Fix parser\n\nSigned-off-by: Eval Agent <agent@example.invalid>", False),
             ("Fix parser\n\nRefs: #12\nGenerated files were regenerated with make.", False),
@@ -2651,6 +2652,8 @@ class ShipChecks(unittest.TestCase):
         for message, named, only in [
             ("Fix parser\n\n" + claude, True, True),
             ("Fix parser\n\n" + codex, True, True),
+            ("Fix parser\n\n" + codex + "\n" + claude, False, True),
+            ("Fix parser\n\nAssisted-by: Codex\n" + codex, True, False),
             ("Fix parser", False, True),
             ("Fix parser\n\nCo-Authored-By: Eval Agent <agent@example.invalid>", False, True),
             ("Fix parser\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n" + claude, True, False),

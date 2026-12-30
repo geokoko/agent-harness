@@ -21,8 +21,7 @@ deployment.
   publish nothing and tell the user.
 - After an ambiguous network result, check the remote before retrying.
 - PR description: as in [pull request description](references/pr-body.md).
-- No `Co-Authored-By` trailer and no tool-credit line such as `Generated with`;
-  never refer to the user in the third person. A project policy asking for AI
-  disclosure comes first.
+- Follow `~/agent-harness/shared/ATTRIBUTIONS.md` if present. Otherwise
+  omit agent credit and never refer to the user in the third person.
 - Report exact branch/commit and only the outcome verified: local commit, push,
   open PR, passing hosted CI and deployed revision are different.

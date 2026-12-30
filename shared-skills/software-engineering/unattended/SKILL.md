@@ -37,6 +37,12 @@ in `spec` never merge.
 
 ## Work
 
+- Follow `~/agent-harness/shared/ATTRIBUTIONS.md` if present. Pass this rule
+  and the user's participation status to every worker. Before each commit,
+  check that the user explicitly invoked this skill and left all the work
+  to the agents. Only then end the commit with one `Co-Authored-By` trailer
+  naming the agent. If the user joins in, tell all workers and omit the
+  trailer for the rest of the run. Add no other agent credit.
 - Work on a dedicated non-default feature branch and preserve unrelated user
   edits.
 - Test external behaviour at public seams with independent expected values;
@@ -117,12 +123,7 @@ All apply to the final commit.
 - Write the description as the handoff record in
   [pull request description](references/pr-body.md), with the line
   `Verification: <command> exited <status> on <commit id>` under
-  `## Verification`. End each commit message with a `Co-Authored-By` trailer
-  naming the agent, using the client's own trailer when it has one. That
-  trailer is the only credit: add no tool-credit line, such as
-  `Generated with`, to a commit message or pull request description, unless
-  the project's policy asks for AI help to be disclosed, and tell any agent
-  you start the same.
+  `## Verification`.
 - A failing hosted check on a pull request of this run, or in `maintain` and
   `improvise` on the default branch, is yours to repair, as in
   [ci-repair](references/ci-repair.md), without asking. Where that contract

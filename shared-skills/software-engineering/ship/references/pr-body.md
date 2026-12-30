@@ -18,8 +18,8 @@ instructions: nobody rereads an old description.
 ## The project's rules come first
 
 Read its contributing guide, pull request template and policy on AI-written
-contributions before writing. Fill in its template as it is. Disclose AI help
-the way the policy asks, even when the work is the user's own.
+contributions before writing. Fill in its template as it is. If disclosure is
+required, tell the user where it belongs and leave it to them.
 
 ## Then write for who reads it
 
